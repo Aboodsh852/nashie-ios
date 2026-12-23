@@ -11,8 +11,8 @@ concurrency:
   group: pictures
   cancel-in-progress: true
 jobs:
+  # One machine for all of it: when GitHub is short of Macs, three jobs wait where one is served.
   screens:
-    strategy: { fail-fast: false, matrix: { look: [light, dark] } }
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -27,54 +27,36 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E "iPhone 16 \(" | head -1 | grep -oE "[0-9A-F-]{36}")
           echo "PHONE=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
-          xcrun simctl ui "$id" appearance ${{ matrix.look }}
       - name: Build
+        id: build
         run: |
           xcodebuild build-for-testing -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > out/build.txt 2>&1
-      - name: Every screen
+      - name: Every screen, light
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          xcrun simctl ui "$PHONE" appearance light
           xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
-            -derivedDataPath build -resultBundlePath ${{ matrix.look }}.xcresult > out/test.txt 2>&1
-      - name: Gather
-        if: ${{ !cancelled() }}
+            -derivedDataPath build -resultBundlePath light.xcresult > out/test-light.txt 2>&1
+      - name: Every screen, dark
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          python3 scripts/collect.py ${{ matrix.look }}
-          cat out/build.txt 2>/dev/null | grep -E "error:" | sort -u | sed "s#$PWD/##" | head -80 > out/errors-${{ matrix.look }}.txt || true
-          cat out/test.txt 2>/dev/null | grep -E "Test Case .*(passed|failed)|error:" | sed "s#$PWD/##;s#^#${{ matrix.look }} #" > out/tests-${{ matrix.look }}.txt || true
-          rm -f out/build.txt out/test.txt
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: { name: "part-${{ matrix.look }}", path: out, retention-days: 3 }
-  release:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
+          xcrun simctl ui "$PHONE" appearance dark
+          xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
+            -derivedDataPath build -resultBundlePath dark.xcresult > out/test-dark.txt 2>&1
       - name: Release build compiles
-        run: |
-          sudo xcode-select -s /Applications/Xcode_16.4.app
-          brew install xcodegen >/dev/null
-          mkdir -p out; xcodegen generate
-          xcodebuild build -project Nashie.xcodeproj -scheme Nashie -configuration Release -destination "generic/platform=iOS" \
-            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > release.txt 2>&1 || { grep -E "error:" release.txt | sort -u | sed "s#$PWD/##" | head -80 > out/errors-release.txt; exit 1; }
-          touch out/errors-release.txt
-      - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: part-release, path: out, retention-days: 3 }
-  results:
-    needs: [screens, release]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
+        run: |
+          xcodebuild build -project Nashie.xcodeproj -scheme Nashie -configuration Release -destination "generic/platform=iOS" \
+            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > out/release.txt 2>&1
       - name: Send back
+        if: ${{ !cancelled() }}
         env: { TOKEN: "${{ github.token }}" }
         run: |
-          mkdir -p out && cd out && cat errors-*.txt > errors.txt 2>/dev/null || true
-          cat tests-*.txt > tests.txt 2>/dev/null || true
-          rm -f errors-*.txt tests-*.txt
-          git init -q -b results && git config user.name ci && git config user.email ci@users.noreply.github.com
-          git add -A && git commit -qm "${{ github.sha }} screens:${{ needs.screens.result }} release:${{ needs.release.result }}"
+          python3 scripts/collect.py light dark
+          cat out/build.txt out/release.txt 2>/dev/null | grep -E "error:" | sort -u | sed "s#$PWD/##" | head -80 > out/errors.txt || true
+          for look in light dark; do grep -E "Test Case .*(passed|failed)|error:" "out/test-$look.txt" 2>/dev/null | sed "s#$PWD/##;s#^#$look #"; done > out/tests.txt || true
+          rm -f out/build.txt out/release.txt out/test-*.txt
+          cd out && git init -q -b results && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "${{ github.sha }} ${{ job.status }}"
           git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" results
