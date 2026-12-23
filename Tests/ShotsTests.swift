@@ -1,0 +1,46 @@
+import XCTest
+
+/// Opens every screen of every role from the saved answers of the real server and keeps a picture of each.
+/// Run it with scripts/ios-shots.sh; it reads and writes nothing on the platform.
+final class ShotsTests: XCTestCase {
+    override func setUp() { continueAfterFailure = true }
+
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name; shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func walk(_ role: String, limit: Int = 60) throws {
+        let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role]
+        app.launch()
+        let next = app.buttons["next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "\(role): the first screen did not open")
+        let count = Int(next.label.split(separator: "/").last ?? "") ?? 0
+        XCTAssertGreaterThan(count, 0, "\(role): no saved screens")
+        for number in 1...max(1, min(count, limit)) {
+            Thread.sleep(forTimeInterval: number == 1 ? 1.8 : 1.1)
+            XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists, "\(role) \(number): a failure screen")
+            keep(String(format: "%@-%02d", role, number))
+            if number < min(count, limit) { next.tap() }
+        }
+    }
+
+    func testStudent() throws { try walk("student") }
+    func testStudentGirl() throws { try walk("student-girl", limit: 4) }
+    func testParent() throws { try walk("parent", limit: 14) }
+    func testTeacher() throws { try walk("teacher") }
+    func testSupervisor() throws { try walk("supervisor") }
+    func testAdmin() throws { try walk("admin") }
+
+    func testSignIn() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_DOOR": "1"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["الدخول إلى حسابك"].waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        keep("door-signin")
+    }
+}

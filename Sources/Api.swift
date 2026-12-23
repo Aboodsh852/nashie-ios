@@ -1,0 +1,176 @@
+import Foundation
+import Security
+import SwiftUI
+
+struct ApiError: LocalizedError { let status: Int; let code: String?; let message: String; var errorDescription: String? { message } }
+
+/// The tree the server sends: read as it comes, drawn by each view.
+struct J: Identifiable {
+    let raw: [String: Any]
+    let id = UUID()
+    init(_ raw: [String: Any]) { self.raw = raw }
+    func s(_ key: String) -> String? { if let v = raw[key] as? String { return v }; if let v = raw[key] as? NSNumber { return v.stringValue }; return nil }
+    func i(_ key: String) -> Int? { (raw[key] as? NSNumber)?.intValue }
+    func d(_ key: String) -> Double? { (raw[key] as? NSNumber)?.doubleValue }
+    func b(_ key: String) -> Bool { (raw[key] as? NSNumber)?.boolValue ?? false }
+    func o(_ key: String) -> J? { (raw[key] as? [String: Any]).map(J.init) }
+    func a(_ key: String) -> [J] { (raw[key] as? [[String: Any]])?.map(J.init) ?? [] }
+    func strings(_ key: String) -> [String] { raw[key] as? [String] ?? [] }
+    var type: String { s("type") ?? "" }
+}
+
+enum Keychain {
+    private static let service = "org.alerteqaa.nashie"
+    static func read(_ key: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key, kSecReturnData as String: true]
+        var out: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+    static func write(_ key: String, _ value: String?) {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
+        SecItemDelete(query as CFDictionary)
+        guard let value else { return }
+        var add = query
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+@MainActor final class Session: ObservableObject {
+    static let shared = Session()
+    @Published var signedIn = Keychain.read("token") != nil
+    @Published var online = true
+    @Published var shell: J?
+    @Published var toast: String?
+    /// While the wird or a recitation is open the dock steps aside.
+    @Published var alone = false
+    /// Counts the moments of joy: something was finished.
+    @Published var cheers = 0
+    /// The child or the halaqa chosen on one tab is the one the others open on.
+    @Published var chosen: [String: String] = [:]
+    static let sharedParams: [String: Set<String>] = ["student": ["home", "file", "notebook"], "halaqa": ["today", "halaqa"]]
+
+    /// The server: NASHIE_BASE in project.yml, or this computer's own while developing.
+    let base: String = {
+        #if DEBUG
+        return "http://localhost:3031"
+        #else
+        return Bundle.main.object(forInfoDictionaryKey: "NashieBase") as? String ?? "https://nashie.example"
+        #endif
+    }()
+
+    var token: String? { Keychain.read("token") }
+    private var cacheDir: URL { let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("screens"); try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true); return url }
+
+    func say(_ message: String) { toast = message; UIImpactFeedbackGenerator(style: .light).impactOccurred(); Task { try? await Task.sleep(nanoseconds: 2_600_000_000); if toast == message { toast = nil } } }
+
+    private func request(_ path: String, method: String = "GET", body: Any? = nil) -> URLRequest {
+        var req = URLRequest(url: URL(string: path.hasPrefix("http") ? path : base + path)!)
+        req.httpMethod = method
+        req.setValue("app", forHTTPHeaderField: "X-Nashie-Client")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body { req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.httpBody = try? JSONSerialization.data(withJSONObject: body) }
+        return req
+    }
+
+    private func call(_ req: URLRequest) async throws -> (Int, Data) {
+        do {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            online = true
+            return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+        } catch { online = false; throw ApiError(status: 0, code: "offline", message: "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول.") }
+    }
+
+    private func parse(_ status: Int, _ data: Data) throws -> [String: Any] {
+        let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if (200...299).contains(status) { return body ?? [:] }
+        if status == 401 { expire() }
+        throw ApiError(status: status, code: body?["code"] as? String, message: body?["error"] as? String ?? "تعذّر إتمام الطلب الآن؛ حاول بعد قليل.")
+    }
+
+    private func expire() {
+        Keychain.write("token", nil); Keychain.write("account", nil); Keychain.write("outbox", nil)
+        try? FileManager.default.removeItem(at: cacheDir)
+        shell = nil; chosen = [:]; signedIn = false
+    }
+
+    func login(number: String, password: String) async throws {
+        let (status, data) = try await call(request("/api/auth/login", method: "POST", body: ["identifier": number, "password": password]))
+        if status == 401 { let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]; throw ApiError(status: 401, code: nil, message: body?["error"] as? String ?? "الرقم أو كلمة المرور غير صحيحة.") }
+        let body = try parse(status, data)
+        Keychain.write("token", body["token"] as? String)
+        Keychain.write("account", (body["me"] as? [String: Any])?["id"] as? String)
+        signedIn = true
+    }
+
+    func signOut() async { _ = try? await call(request("/api/auth/logout", method: "POST", body: [String: String]())); expire() }
+
+    static func key(_ id: String, _ params: [String: String]) -> String { id + params.sorted { $0.key < $1.key }.map { "|\($0.key)=\($0.value)" }.joined() }
+    private func cacheURL(_ key: String) -> URL { cacheDir.appendingPathComponent(String(UInt(bitPattern: key.hashValueStable)) + ".json") }
+    func restoreShell() { if shell == nil { shell = cached("shell")?.o("shell") } }
+    func cached(_ key: String) -> J? {
+        #if DEBUG
+        if Tour.on { return Tour.answer(key) }
+        #endif
+        guard let data = try? Data(contentsOf: cacheURL(key)), let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }; return J(raw) }
+
+    func screen(_ id: String, params: [String: String], rev: Int? = nil) async throws -> J? {
+        #if DEBUG
+        if Tour.on { return rev == nil ? Tour.answer(Self.key(id, params)) : nil }
+        #endif
+        var parts = URLComponents(string: base + "/api/app/screen")!
+        var items = [URLQueryItem(name: "id", value: id)] + params.map { URLQueryItem(name: $0.key, value: $0.value) }
+        if let rev { items.append(URLQueryItem(name: "rev", value: String(rev))) }
+        parts.queryItems = items
+        let (status, data) = try await call(request(parts.url!.absoluteString))
+        if status == 204 { return nil }
+        let body = try parse(status, data)
+        try? data.write(to: cacheURL(Self.key(id, params)))
+        let result = J(body)
+        if let shell = result.o("shell") { self.shell = shell; try? data.write(to: cacheURL("shell")) }
+        return result
+    }
+
+    /// One change, as the site sends it; the same id on every retry, so that it is applied once.
+    @discardableResult func command(_ name: String, _ args: [Any]) async throws -> Any? {
+        #if DEBUG
+        if Tour.on { return nil }
+        #endif
+        let payload: [String: Any] = ["name": name, "args": args, "ids": [String](), "requestId": "ios-" + UUID().uuidString]
+        do { return try await send(payload) }
+        catch let error as ApiError where error.status == 0 || error.status >= 500 { enqueue(payload); throw ApiError(status: 0, code: "queued", message: "سيُرسل حين يعود الاتصال.") }
+    }
+
+    private func send(_ payload: [String: Any]) async throws -> Any? {
+        var wait: UInt64 = 400_000_000
+        for attempt in 0..<3 {
+            var req = request("/api/command", method: "POST", body: payload)
+            req.setValue(Keychain.read("account") ?? "", forHTTPHeaderField: "X-Nashie-Account")
+            let (status, data) = try await call(req)
+            let code = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["code"] as? String
+            if status < 500 && status != 429 && !(status == 409 && code == "conflict") { return try parse(status, data)["result"] }
+            if attempt < 2 { try? await Task.sleep(nanoseconds: wait); wait *= 3 } else { throw ApiError(status: status, code: nil, message: "تعذّر الحفظ الآن؛ سنعيد المحاولة.") }
+        }
+        return nil
+    }
+
+    private func readOutbox() -> [[String: Any]] { guard let text = Keychain.read("outbox"), let data = text.data(using: .utf8) else { return [] }; return ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]) ?? [] }
+    private func writeOutbox(_ list: [[String: Any]]) { Keychain.write("outbox", list.isEmpty ? nil : (try? JSONSerialization.data(withJSONObject: list)).flatMap { String(data: $0, encoding: .utf8) }) }
+    private func enqueue(_ payload: [String: Any]) { writeOutbox(readOutbox() + [payload]) }
+
+    /// What was done offline goes out in order; a refused change is dropped, as on the site.
+    func flushOutbox() async {
+        var list = readOutbox()
+        while let first = list.first {
+            do { _ = try await send(first) } catch let error as ApiError where error.status == 0 || error.status >= 500 { return } catch {}
+            list.removeFirst(); writeOutbox(list)
+        }
+    }
+
+    func rest(_ method: String, _ path: String, body: [String: Any]) async throws { let (status, data) = try await call(request(path, method: method, body: body)); _ = try parse(status, data) }
+}
+
+extension String { var hashValueStable: Int { var h = 5381; for b in utf8 { h = (h &* 33) &+ Int(b) }; return h } }

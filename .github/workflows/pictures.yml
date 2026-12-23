@@ -1,0 +1,59 @@
+# Builds the app and pictures every screen on a simulator, in light and in dark. The pictures, the errors and the test
+# lines come back on the branch «results»: all of it is drawn from made-up answers.
+name: Pictures
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: pictures
+  cancel-in-progress: true
+jobs:
+  pictures:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project, fonts of the mushaf pages, phone
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          brew install xcodegen >/dev/null
+          mkdir -p out
+          for page in Mushaf/*.json; do n=$(basename "$page" .json); curl -fsSL --retry 3 -o "Mushaf/p$n.woff" "https://verses.quran.foundation/fonts/quran/hafs/v1/woff/p$((10#$n)).woff"; done
+          xcodegen generate
+          id=$(xcrun simctl list devices available | grep -E "iPhone 16 \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "PHONE=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > out/build.txt 2>&1
+      - name: Release build compiles
+        run: |
+          xcodebuild build -project Nashie.xcodeproj -scheme Nashie -configuration Release -destination "generic/platform=iOS" \
+            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > out/release.txt 2>&1
+      - name: Every screen, light
+        run: |
+          xcrun simctl ui "$PHONE" appearance light
+          xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
+            -derivedDataPath build -resultBundlePath light.xcresult > out/test-light.txt 2>&1
+      - name: Every screen, dark
+        if: ${{ !cancelled() && hashFiles('light.xcresult/**') != '' }}
+        run: |
+          xcrun simctl ui "$PHONE" appearance dark
+          xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
+            -derivedDataPath build -resultBundlePath dark.xcresult > out/test-dark.txt 2>&1
+      - name: Send back
+        if: ${{ !cancelled() }}
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          python3 scripts/collect.py light dark
+          cat out/build.txt out/release.txt 2>/dev/null | grep -E "error:" | sort -u | sed "s#$PWD/##" | head -80 > out/errors.txt || true
+          cat out/test-*.txt 2>/dev/null | grep -E "Test Case .*(passed|failed)|error:" | sed "s#$PWD/##" > out/tests.txt || true
+          rm -f out/build.txt out/release.txt out/test-*.txt
+          cd out && git init -q -b results && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "${{ github.sha }} ${{ job.status }}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" results
