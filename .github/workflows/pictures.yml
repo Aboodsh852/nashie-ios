@@ -13,8 +13,9 @@ concurrency:
 jobs:
   # One machine for all of it: when GitHub is short of Macs, three jobs wait where one is served.
   screens:
-    runs-on: macos-15
-    timeout-minutes: 60
+    # A commit whose message says [intel] asks for an Intel Mac, which GitHub often has when the others run out.
+    runs-on: ${{ contains(github.event.head_commit.message, '[intel]') && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Project, fonts of the mushaf pages, phone
