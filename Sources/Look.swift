@@ -44,17 +44,17 @@ struct Lattice: View {
     }
 }
 
-/// Two large quiet circles behind every screen.
+/// The soft light of the site's opening behind every screen: blue from one side, green from the other.
 struct BrandPage: View {
     @Environment(\.palette) private var p
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
-            let strength = p.dark ? 0.06 : 0.028
+            let strength = p.dark ? 0.16 : 0.1
             ZStack {
                 p.paper
-                Circle().fill(Brand.blue.opacity(strength)).frame(width: side * 1.1, height: side * 1.1).position(x: geo.size.width * 0.05, y: geo.size.height * 0.1)
-                Circle().fill(Brand.green.opacity(strength)).frame(width: side * 0.7, height: side * 0.7).position(x: geo.size.width * 0.97, y: geo.size.height * 0.74)
+                RadialGradient(colors: [Brand.blue.opacity(strength), .clear], center: UnitPoint(x: 0.12, y: 0.16), startRadius: 0, endRadius: side * 0.95)
+                RadialGradient(colors: [Brand.green.opacity(strength * 1.5), .clear], center: UnitPoint(x: 0.96, y: 0.92), startRadius: 0, endRadius: side * 0.85)
             }
         }.ignoresSafeArea().environment(\.layoutDirection, .leftToRight).accessibilityHidden(true)
     }

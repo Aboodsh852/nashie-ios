@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Security
 import SwiftUI
 
@@ -170,7 +171,27 @@ enum Keychain {
         }
     }
 
-    func rest(_ method: String, _ path: String, body: [String: Any]) async throws { let (status, data) = try await call(request(path, method: method, body: body)); _ = try parse(status, data) }
+    @discardableResult func rest(_ method: String, _ path: String, body: [String: Any]) async throws -> [String: Any] {
+        #if DEBUG
+        if Tour.on { return [:] }
+        #endif
+        let (status, data) = try await call(request(path, method: method, body: body))
+        return try parse(status, data)
+    }
+    /// The application form for a family with no account yet; nil when this server does not offer it to apps.
+    func joinForm() async throws -> J? {
+        let (status, data) = try await call(request("/api/app/join"))
+        return status == 200 ? J((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]).o("action") : nil
+    }
+    private let network = NWPathMonitor()
+    /// The network came back by itself: what waited is sent, and the open screen asks again.
+    func watchNetwork() {
+        network.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor [weak self] in guard let self else { return }; if !self.online { self.online = true } }
+        }
+        network.start(queue: DispatchQueue(label: "network"))
+    }
 }
 
 extension String { var hashValueStable: Int { var h = 5381; for b in utf8 { h = (h &* 33) &+ Int(b) }; return h } }

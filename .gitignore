@@ -1,5 +1,7 @@
-/build/
-/out/
-*.xcodeproj/
-*.xcresult/
+build/
+raw-*/
+out/
+*.xcodeproj
+*.xcresult
+Mushaf/*.woff
 .DS_Store

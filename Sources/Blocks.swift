@@ -26,6 +26,7 @@ struct ScreenView: View {
     @State private var form: J?
     @State private var confirm: J?
     @State private var spanning: J?
+    @State private var revealed: Reveal?
     @State private var pushed: Route?
     @State private var account = false
 
@@ -40,7 +41,7 @@ struct ScreenView: View {
         Group {
             if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx) }
             else if let screen {
-                let blocks = route.id == "account" ? withLook(screen.a("blocks")) : screen.a("blocks")
+                let blocks = route.id == "account" ? withLook(screen.a("blocks")) : withCircle(route.id, screen.a("blocks"))
                 // A conversation fills the screen; the «read» command that comes with unread messages is sent by opening it.
                 if let chat = blocks.first(where: { $0.type == "chat" }) { ChatView(block: chat, read: readCommand(blocks), run: reload, perform: perform) }
                 else if blocks.contains(where: { $0.type == "garden" }) { GardenHost(blocks: blocks, perform: perform, setParam: setParam) }
@@ -58,9 +59,11 @@ struct ScreenView: View {
         .navigationTitle(screen?.s("title") ?? route.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(isRoot ? .hidden : .automatic, for: .navigationBar)
+        .onChange(of: session.online) { _, online in if online { reload() } }
         .navigationDestination(item: $pushed) { next in destination(next) }
         .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب")) }
-        .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents([.medium, .large]).presentationCornerRadius(26) }
+        .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
+        .sheet(item: $revealed) { RevealSheet(reveal: $0).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
         .sheet(item: $spanning) { action in SpanSheet(action: action) { kind, surah, from, to in spanning = nil; take(action, kind, surah, from, to) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
         .alert(confirm?.o("confirm")?.s("title") ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), presenting: confirm) { action in
             Button(action.o("confirm")?.s("yes") ?? "نعم", role: action.o("confirm")?.b("destructive") == true ? .destructive : nil) { execute(action) }
@@ -144,7 +147,7 @@ struct ScreenView: View {
             execute(J(raw))
         }
     }
-    private static let cheered: Set<String> = ["openChest", "markHome", "closeSitting", "completeEnrollment", "signPledge"]
+    private static let cheered: Set<String> = ["openChest", "markHome", "submit", "closeSitting", "completeEnrollment", "signPledge"]
     private func execute(_ action: J) {
         Task {
             do {
@@ -160,7 +163,8 @@ struct ScreenView: View {
         do {
             if action.type == "apiForm" {
                 let body = substitute(action.raw["body"] ?? [String: Any](), values) as? [String: Any] ?? [:]
-                try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: body)
+                let answer = try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: body)
+                if let what = action.o("reveal") { revealed = Reveal(what: what, answer: J(answer)) }
                 if action.b("signOutAfter") { await session.signOut(); return nil }
             } else {
                 let args = substitute(action.raw["args"] ?? [Any](), values) as? [Any] ?? []
@@ -183,60 +187,6 @@ struct Skeleton: View {
     var body: some View { VStack(spacing: 14) { ForEach(0..<5, id: \.self) { n in RoundedRectangle(cornerRadius: n == 0 ? 28 : 22, style: .continuous).fill(n == 0 ? p.accentSoft : p.card).frame(height: n == 0 ? 210 : 74).opacity(on ? 0.95 : 0.45) }; Spacer() }.padding(18).onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever()) { on = true } } }
 }
 
-/* ——— A form ——— */
-struct FormSheet: View {
-    @Environment(\.palette) private var p
-    @Environment(\.dismiss) private var dismiss
-    let action: J; let submit: ([String: Any]) async -> String?
-    @State private var busy = false; @State private var refused: String?
-    @State private var text: [String: String] = [:]; @State private var sets: [String: Set<String>] = [:]; @State private var flags: [String: Bool] = [:]; @State private var dates: [String: Date] = [:]
-    private static let format: DateFormatter = { let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
-    private var fields: [J] { action.a("fields") }
-    private var ready: Bool { fields.allSatisfy { f in guard f.b("required"), let key = f.s("key") else { return true }; switch f.s("kind") { case "multi": return !(sets[key] ?? []).isEmpty; case "date", "toggle": return true; default: return !(text[key] ?? "").isEmpty } } }
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(action.s("title") ?? "").font(.title2b).foregroundStyle(p.ink)
-                if let sub = action.s("sub") { Text(sub).font(.body2).foregroundStyle(p.muted) }
-                ForEach(fields) { field(for: $0) }
-                if let refused { Text(refused).font(.body2).foregroundStyle(p.warn).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(p.warnSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous)) }
-                BrandButton(label: busy ? "لحظة…" : action.s("submitLabel") ?? "احفظ", enabled: ready && !busy) { finish() }
-            }.padding(20)
-        }.background(p.card).onAppear(perform: prepare)
-    }
-    private func prepare() {
-        for f in fields { guard let key = f.s("key") else { continue }
-            switch f.s("kind") { case "multi": sets[key] = Set(f.strings("value")); case "toggle": flags[key] = f.b("value"); case "date": dates[key] = Self.format.date(from: f.s("value") ?? "") ?? Date(); default: text[key] = f.s("value") ?? "" } }
-    }
-    @ViewBuilder private func field(for f: J) -> some View {
-        let key = f.s("key") ?? ""
-        VStack(alignment: .leading, spacing: 6) {
-            switch f.s("kind") {
-            case "choice": Text(f.s("label") ?? "").font(.titleS).foregroundStyle(p.ink); Flow { ForEach(f.a("options")) { o in Chip(label: o.s("label") ?? "", selected: text[key] == o.s("value")) { text[key] = o.s("value") } } }
-            case "multi": Text(f.s("label") ?? "").font(.titleS).foregroundStyle(p.ink); Flow { ForEach(f.a("options")) { o in let v = o.s("value") ?? ""; Chip(label: o.s("label") ?? "", selected: sets[key]?.contains(v) == true) { if sets[key]?.contains(v) == true { sets[key]?.remove(v) } else { sets[key, default: []].insert(v) } } } }
-            case "toggle": Toggle(f.s("label") ?? "", isOn: Binding(get: { flags[key] ?? false }, set: { flags[key] = $0 })).font(.plex(15))
-            case "date": DatePicker(f.s("label") ?? "", selection: Binding(get: { dates[key] ?? Date() }, set: { dates[key] = $0 }), displayedComponents: .date).font(.plex(14))
-            default: InputField(label: f.s("label") ?? "", text: Binding(get: { text[key] ?? "" }, set: { text[key] = $0 }), keyboard: f.s("kind") == "number" ? .asciiCapableNumberPad : f.s("kind") == "phone" ? .phonePad : .default, secret: f.s("kind") == "password", multiline: f.s("kind") == "multiline")
-            }
-            if let hint = f.s("hint") { Text(hint).font(.small).foregroundStyle(p.muted) }
-        }
-    }
-    private func finish() {
-        var values: [String: Any] = [:]
-        for f in fields { guard let key = f.s("key") else { continue }
-            switch f.s("kind") {
-            case "multi": values[key] = Array(sets[key] ?? [])
-            case "toggle": values[key] = flags[key] ?? false
-            case "date": values[key] = Self.format.string(from: dates[key] ?? Date())
-            case "number": let t = latin(text[key] ?? ""); if let v = Int(t) { values[key] = v } else if let v = Double(t) { values[key] = v } else { values[key] = t }
-            default: values[key] = text[key] ?? ""
-            } }
-        // The sheet stays, with everything written in it, until the server has accepted it.
-        busy = true; refused = nil
-        Task { let answer = await submit(values); busy = false; refused = answer; if answer == nil { dismiss() } }
-    }
-}
-
 /* ——— The blocks ——— */
 struct BlockView: View {
     let block: J; let perform: (J?) -> Void; let setParam: (String, String) -> Void
@@ -255,6 +205,8 @@ struct BlockView: View {
         case "buttons": Buttons(b: block, perform: perform)
         case "garden": GardenView(b: block).frame(height: 260).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         case "theme": ThemeCard()
+        case "circle": if let seats = seatsOf(block.a("rows")) { HalaqaCircle(seats: seats, line: block.s("line"), perform: perform) }
+        case "text": TextLines(lines: block.strings("lines"))
         case "chest": ChestCard(b: block, perform: perform)
         case "mates": Mates(b: block)
         case "trend": Trend(b: block)
@@ -736,9 +688,20 @@ private struct ChestCard: View {
     }
 }
 
+/// The student's own circle: the same ring as the teacher's, their place at its front.
 private struct Mates: View {
+    @Environment(\.dynamicTypeSize) private var type
     let b: J
-    var body: some View { WhiteCard(padding: 14) { ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 16) { ForEach(b.a("items")) { MateFace(m: $0) } } } } }
+    private var round: [Seat]? {
+        let all = b.a("items")
+        guard (3...12).contains(all.count), type <= .xLarge else { return nil }
+        let me = all.filter { $0.b("me") }, others = all.filter { !$0.b("me") }, half = others.count / 2
+        let ring = Array(others.prefix(half)) + me + Array(others.dropFirst(half))
+        return ring.enumerated().map { at, m in Seat(id: "\(at)", name: m.s("name") ?? "", letter: String((m.s("name") ?? "").prefix(1)), girl: m.b("girl"), place: .present, me: m.b("me"), star: m.s("star") != nil) }
+    }
+    private var line: String? { b.a("items").first { $0.b("me") }?.s("star").map { "نجمك هذا الأسبوع: \($0)" } }
+    var body: some View { if let round { HalaqaCircle(seats: round, line: line, perform: { _ in }) } else { faces } }
+    private var faces: some View { WhiteCard(padding: 14) { ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 16) { ForEach(b.a("items")) { MateFace(m: $0) } } } } }
 }
 private struct MateFace: View {
     @Environment(\.palette) private var p
@@ -805,6 +768,20 @@ private struct StageLine: View {
             ZStack { Circle().fill(done ? Brand.greenStrong : Color.white.opacity(0.16)); if done { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)) } else { Text(ar(index + 1)).font(.labelM) } }.frame(width: 28, height: 28)
             Text(item.s("label") ?? "").font(.titleS)
         }.foregroundStyle(.white)
+    }
+}
+
+/// A matn line by line, in the face kept for it.
+private struct TextLines: View {
+    @Environment(\.palette) private var p
+    let lines: [String]
+    var body: some View {
+        WhiteCard {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                if index > 0 { Divider().overlay(p.line.opacity(0.6)) }
+                Text(line).font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 22)).foregroundStyle(p.head).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 8)
+            }
+        }
     }
 }
 

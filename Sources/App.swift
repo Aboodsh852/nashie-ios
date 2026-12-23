@@ -31,6 +31,7 @@ struct Root: View {
         .environment(\.layoutDirection, .rightToLeft)
         .environment(\.locale, Locale(identifier: "ar"))
         .tint(palette.accent)
+        .task { session.watchNetwork() }
         .onChange(of: session.online) { _, online in if online { Task { await session.flushOutbox() } } }
     }
 }
@@ -48,37 +49,52 @@ extension Root {
 struct SignIn: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
-    @State private var number = ""; @State private var password = ""; @State private var busy = false; @State private var error: String?; @State private var risen = false
+    @State private var number = ""; @State private var password = ""; @State private var busy = false; @State private var error: String?; @State private var risen = false; @State private var joining: J?
     var body: some View {
-        // The deep field with the logo, and the form as a card that rises over its edge.
-        ScrollView {
-            VStack(spacing: 0) {
-                VStack(spacing: 2) {
-                    NashieMark(size: 82).frame(width: 118, height: 118).background(.white, in: RoundedRectangle(cornerRadius: 36, style: .continuous)).scaleEffect(risen ? 1 : 0.8).opacity(risen ? 1 : 0).padding(.bottom, 16)
-                    Text("ناشئ وناشئة").font(.display).foregroundStyle(.white)
-                    Text("بناء الشخصية المسلمة").font(.titleM).foregroundStyle(Brand.green)
+        // As the site opens: the name in the logo's two colours, its line drawn in ink, its promise between two leaves; then the form.
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 0) {
+                    NashieMark(size: 84).scaleEffect(risen ? 1 : 0.8).opacity(risen ? 1 : 0).padding(.bottom, 10)
+                    BrandName(drawn: risen)
+                    form.padding(.top, 24).offset(y: risen ? 0 : 40).opacity(risen ? 1 : 0)
+                    BrandButton(label: "طلب انضمامٍ جديد", style: "ghost", enabled: !busy) { join() }.padding(.top, 14)
+                    Text("نسيت كلمة المرور؟ تعيدها لك الإدارة، ورمز الطالب يضعه وليّ أمره.").font(.small).foregroundStyle(p.muted).multilineTextAlignment(.center).padding(.top, 14).padding(.horizontal, 12)
                 }
-                .frame(maxWidth: .infinity).padding(.top, 110).padding(.bottom, 88)
-                .background { ZStack { heroFill; Lattice() }.clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 40, bottomTrailingRadius: 40, style: .continuous)) }
-                form.offset(y: risen ? -56 : 4).opacity(risen ? 1 : 0)
-                Text("نسيت كلمة المرور؟ تعيدها لك الإدارة، ويضع وليّ الأمر رمز ابنه من حسابه.").font(.small).foregroundStyle(p.muted).multilineTextAlignment(.center).padding(.horizontal, 34).offset(y: -36)
-            }
+                .frame(maxWidth: 460).padding(.horizontal, 22).padding(.vertical, 24).frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }.scrollBounceBehavior(.basedOnSize)
         }
-        .ignoresSafeArea(edges: .top).background(BrandPage()).scrollBounceBehavior(.basedOnSize)
+        .background(BrandPage())
+        .sheet(item: $joining) { action in FormSheet(action: action) { values in await apply(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.78)) { risen = true } }
     }
     private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("الدخول إلى حسابك").font(.headline2).foregroundStyle(p.head)
-            Text("بابٌ واحد للأهل والطلاب وفريق البرنامج").font(.body2).foregroundStyle(p.muted).padding(.bottom, 16)
+            Text("الدخول إلى حسابك").font(.headline2).foregroundStyle(p.head).padding(.bottom, 14)
             InputField(label: "رقم الدخول", text: $number, keyboard: .numberPad).accessibilityIdentifier("number")
-            Text("الأهل والطلاب: رقم الطالب الأكاديمي").font(.small).foregroundStyle(p.muted).padding(.leading, 6).padding(.top, 5).padding(.bottom, 12)
+            Text("للأهل والطلاب: رقم الطالب الأكاديمي").font(.small).foregroundStyle(p.muted).padding(.leading, 6).padding(.top, 5).padding(.bottom, 12)
             InputField(label: "كلمة المرور أو الرمز", text: $password, secret: true).accessibilityIdentifier("password")
             if let error { Text(error).font(.titleS).foregroundStyle(p.accent).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(p.accentSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(.top, 12) }
             BrandButton(label: busy ? "لحظة…" : "دخول", enabled: !busy && !number.isEmpty && !password.isEmpty) { submit() }.padding(.top, 18)
         }
-        .padding(20).background(p.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).shadow(color: Brand.navy.opacity(p.dark ? 0 : 0.14), radius: 16, y: 8)
-        .frame(maxWidth: 480).padding(.horizontal, 20)
+        .padding(20).background(p.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous)).shadow(color: Brand.navy.opacity(p.dark ? 0 : 0.12), radius: 18, y: 9)
+    }
+    /// A server that does not offer the form to apps yet has it on its site.
+    private func join() {
+        busy = true; error = nil
+        Task {
+            do { if let action = try await session.joinForm() { joining = action } else if let url = URL(string: session.base + "/register") { await UIApplication.shared.open(url) } } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+    /// The application makes the family's account; they are signed in with the number it is given.
+    private func apply(_ action: J, _ values: [String: Any]) async -> String? {
+        do {
+            let body = substitute(action.raw["body"] ?? [String: Any](), values) as? [String: Any] ?? [:]
+            let answer = J(try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: body))
+            if let given = answer.o("result")?.s("number") { try await session.login(number: given, password: values["password"] as? String ?? "") }
+            return nil
+        } catch { return error.localizedDescription }
     }
     private func submit() {
         busy = true; error = nil
@@ -106,6 +122,19 @@ struct InputField: View {
 struct Shell: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
+    /// The first opening needs the network once; without it, it says so and offers to try again.
+    @State private var failure: String?
+    private var opening: some View {
+        VStack(spacing: 14) {
+            if let failure { Image(systemName: "icloud.slash").font(.system(size: 38)).foregroundStyle(p.muted); Text(failure).font(.plex(15)).foregroundStyle(p.muted).multilineTextAlignment(.center); BrandButton(label: "حاول مرّة أخرى") { Task { await begin() } }.frame(width: 200) }
+            else { ProgressView().tint(p.accent) }
+        }.padding(32).frame(maxWidth: .infinity, maxHeight: .infinity).background(BrandPage()).task(id: session.online) { await begin() }
+    }
+    private func begin() async {
+        failure = nil; session.restoreShell()
+        if session.shell != nil { return }
+        do { _ = try await session.screen("home", params: [:]) } catch { failure = error.localizedDescription }
+    }
     @State private var tab = ""
     @State private var loaded = false
     var body: some View {
@@ -122,7 +151,7 @@ struct Shell: View {
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) { if !session.alone { Dock(tabs: tabs, active: current) { tab = $0 }.transition(.move(edge: .bottom).combined(with: .opacity)) } }
                 .animation(.easeInOut(duration: 0.25), value: session.alone)
-            } else { ProgressView().tint(p.accent).task { session.restoreShell(); _ = try? await session.screen("home", params: [:]) } }
+            } else { opening }
         }
     }
 }
@@ -132,3 +161,42 @@ struct Route: Hashable {
     var kind = "screen"; var native: NativeBox? = nil
 }
 final class NativeBox: Hashable { let value: J; init(_ value: J) { self.value = value }; static func == (a: NativeBox, b: NativeBox) -> Bool { a === b }; func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) } }
+
+/// «ناشئ» in blue, «وناشئة» in green with two strokes of ink under it, and the promise between two leaves.
+struct BrandName: View {
+    @Environment(\.palette) private var p
+    let drawn: Bool
+    private var blue: Color { p.dark ? Brand.blue200 : Brand.blue }
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 10) {
+                Text("ناشئ").foregroundStyle(blue)
+                Text("وناشئة").foregroundStyle(Brand.green).overlay(alignment: .bottom) {
+                    ZStack {
+                        InkLine(lift: 7).trim(from: 0, to: drawn ? 1 : 0).stroke(Brand.green, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        InkLine(lift: 5).trim(from: 0, to: drawn ? 1 : 0).stroke(Brand.green.opacity(0.55), style: StrokeStyle(lineWidth: 2.4, lineCap: .round)).padding(.horizontal, 14).offset(y: 5)
+                    }.frame(height: 9).offset(y: 5).animation(.easeInOut(duration: 1).delay(0.35), value: drawn)
+                }
+            }.font(.plex(42, .bold)).accessibilityElement(children: .ignore).accessibilityLabel("ناشئ وناشئة")
+            HStack(spacing: 8) {
+                Leaf(turned: false).fill(Brand.green).frame(width: 9, height: 9)
+                Text("بناء الشخصية").foregroundStyle(blue)
+                Text("المسلمة").foregroundStyle(p.dark ? Brand.green : Brand.greenStrong)
+                Leaf(turned: true).fill(blue).frame(width: 9, height: 9)
+            }.font(.titleM)
+        }
+    }
+}
+/// Drawn from the right, as it is written.
+private struct InkLine: Shape {
+    let lift: CGFloat
+    func path(in rect: CGRect) -> Path { var path = Path(); path.move(to: CGPoint(x: rect.maxX, y: rect.maxY)); path.addCurve(to: CGPoint(x: rect.minX, y: rect.maxY), control1: CGPoint(x: rect.minX + rect.width * 0.7, y: rect.maxY - lift), control2: CGPoint(x: rect.minX + rect.width * 0.34, y: rect.maxY - lift)); return path }
+}
+private struct Leaf: Shape {
+    let turned: Bool
+    func path(in rect: CGRect) -> Path {
+        var path = Path(); let a = CGPoint(x: turned ? rect.minX : rect.maxX, y: rect.minY), b = CGPoint(x: turned ? rect.maxX : rect.minX, y: rect.maxY)
+        path.move(to: a); path.addQuadCurve(to: b, control: CGPoint(x: a.x, y: b.y)); path.addQuadCurve(to: a, control: CGPoint(x: b.x, y: a.y)); path.closeSubpath()
+        return path
+    }
+}
