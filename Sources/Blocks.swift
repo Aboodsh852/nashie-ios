@@ -449,7 +449,7 @@ private struct RowView: View {
                 Spacer(minLength: 0)
                 if let badge = row.i("badge"), badge > 0 { Text(ar(badge)).font(.labelM).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 1).background(Brand.greenStrong, in: Capsule()) }
                 if let trailing = row.s("trailing") { Text(trailing).font(figureIn(trailing) != nil ? .title2b : .labelM).foregroundStyle(figureIn(trailing) != nil ? p.accent : p.muted) }
-                if beside { SegmentBar(segments: segments, compact: true, isOn: isOn, touch: touch) }
+                if beside { SegmentBar(segments: segments, compact: true, isOn: isOn, touch: touch).fixedSize().layoutPriority(1) }
                 if let only { single(only) }
                 if segments.isEmpty, let type = row.o("action")?.type, Self.leads.contains(type) { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.muted) }
             }

@@ -91,7 +91,7 @@ struct GardenHost: View {
     private var stage: some View {
         ZStack {
             LinearGradient(colors: p.dark ? [Brand.navy, Brand.blueStrong] : [Color(hex: 0x7DB4F0), Color(hex: 0xD3E6FB)], startPoint: .top, endPoint: .bottom)
-            if !bridge.failed { GardenPage(bridge: bridge).environment(\.layoutDirection, .leftToRight).accessibilityElement().accessibilityLabel("بستانٌ ثلاثيّ الأبعاد فيه \(ar(held)) من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها.") }
+            if !bridge.failed { GardenPage(bridge: bridge).environment(\.layoutDirection, .leftToRight).accessibilityElement().accessibilityLabel("بستانٌ ثلاثيّ الأبعاد فيه \(ar(held)) من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها.").accessibilityIdentifier(bridge.drawn ? "garden3d-drawn" : "garden3d") }
             // Until the first frame is drawn, and on a phone that cannot draw it, the flat garden.
             if !bridge.drawn || bridge.failed { GardenView(b: garden).transition(.opacity) }
         }

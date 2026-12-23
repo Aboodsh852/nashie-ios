@@ -33,8 +33,9 @@ func withCircle(_ id: String, _ blocks: [J]) -> [J] {
 /// Both sides of the ring fill alike, the front last.
 func seatAngles(_ count: Int) -> [Double] {
     guard count > 1 else { return [180] }
-    let step = (360 - 76) / Double(count - 1)
-    return (0..<count).map { 38 + Double($0) * step }
+    // Few of them sit to the sides, clear of the teacher and of the carpet.
+    let open = 38 + 7.5 * Double(max(0, 8 - count)), step = (360 - 2 * open) / Double(count - 1)
+    return (0..<count).map { open + Double($0) * step }
 }
 
 struct HalaqaCircle: View {
@@ -72,7 +73,7 @@ struct HalaqaCircle: View {
     }
     private func path(_ index: Int, _ size: CGSize) -> CGPoint { let from = spot(index, size); return CGPoint(x: from.x + (size.width / 2 - from.x) * voice, y: from.y + (30 - from.y) * voice) }
     private func carpet(_ size: CGSize) -> some View {
-        let w = size.width * 0.6, h = size.height * 0.5
+        let w = size.width * 0.5, h = size.height * 0.42
         return ZStack {
             Ellipse().fill(LinearGradient(colors: girls ? [Brand.greenStrong, Brand.greenMid] : [Brand.blue, Brand.blueMid], startPoint: .top, endPoint: .bottom)).frame(width: w, height: h)
             Ellipse().stroke(.white.opacity(0.55), lineWidth: 1.2).frame(width: w * 0.9, height: h * 0.9)

@@ -22,6 +22,12 @@ final class ShotsTests: XCTestCase {
         XCTAssertGreaterThan(count, 0, "\(role): no saved screens")
         for number in 1...max(1, min(count, limit)) {
             Thread.sleep(forTimeInterval: number == 1 ? 1.8 : 1.1)
+            // The garden in three dimensions takes the simulator some seconds to draw; one that never comes is said, not hidden.
+            if app.descendants(matching: .any)["garden3d"].exists || app.descendants(matching: .any)["garden3d-drawn"].exists {
+                let drawn = app.descendants(matching: .any)["garden3d-drawn"].waitForExistence(timeout: 40)
+                XCTAssertTrue(drawn, "\(role) \(number): the 3D garden was not drawn")
+                Thread.sleep(forTimeInterval: 4)
+            }
             XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists, "\(role) \(number): a failure screen")
             keep(String(format: "%@-%02d", role, number))
             if number < min(count, limit) { next.tap() }

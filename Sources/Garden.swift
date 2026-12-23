@@ -3,7 +3,6 @@ import SwiftUI
 /// The flat garden: a tree for every juz held; the one in progress grows with the portion held of it.
 struct GardenView: View {
     let b: J
-    @State private var grow: CGFloat = 0
     @State private var resting = false
     var body: some View {
         let juz = b.i("juz") ?? 0, part = CGFloat(min(1, max(0, b.d("part") ?? 0))), decor = Set(b.strings("decor"))
@@ -27,7 +26,7 @@ struct GardenView: View {
                         let y = size.height * (0.42 + 0.55 * depth)
                         let scale = 0.55 + 0.5 * depth
                         if index <= juz {
-                            let height = scale * tall * 34 * grow * (index == juz ? 0.25 + 0.75 * part : 1)
+                            let height = scale * tall * 34 * (index == juz ? 0.25 + 0.75 * part : 1)
                             tree(&context, CGPoint(x: x, y: y), height, CGFloat(sway) * (1.5 + depth), index < juz && index % 3 == 2 ? Brand.green : Brand.greenStrong, fruited: index < juz && index % 2 == 0)
                         } else { context.fill(dot(CGPoint(x: x, y: y), 2.5 * scale), with: .color(Brand.greenDeep.opacity(0.5))) }
                     }
@@ -38,7 +37,6 @@ struct GardenView: View {
             }
         }
         .background(LinearGradient(colors: [Brand.blueDeep, Brand.blue, Brand.blue300], startPoint: .top, endPoint: .bottom))
-        .onAppear { withAnimation(.spring(response: 1.4, dampingFraction: 0.72)) { grow = 1 } }
         .task { try? await Task.sleep(nanoseconds: 20_000_000_000); resting = true }
     }
 

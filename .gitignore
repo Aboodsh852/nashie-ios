@@ -1,7 +1,12 @@
+/build/
+/out/
+*.xcodeproj/
+*.xcresult/
+.DS_Store
 build/
+build-release/
 raw-*/
 out/
 *.xcodeproj
 *.xcresult
 Mushaf/*.woff
-.DS_Store
