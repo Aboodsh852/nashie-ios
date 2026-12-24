@@ -28,6 +28,8 @@ func withCircle(_ id: String, _ blocks: [J]) -> [J] {
     let line = "حضر \(ar(came)) من \(ar(seats.count))" + (heard > 0 ? "، وسُمّع \(ar(heard))" : "")
     var out = blocks
     out[at] = J(["type": "circle", "rows": list.raw["rows"] ?? [Any](), "line": line])
+    // Whose turn it is comes first, then the circle.
+    if out.indices.contains(at + 1), out[at + 1].type == "steps" { out.swapAt(at, at + 1) }
     return out
 }
 /// Both sides of the ring fill alike, the front last.
@@ -56,7 +58,7 @@ struct HalaqaCircle: View {
                     ForEach(Array(seats.enumerated()), id: \.element.id) { index, seat in SeatFace(seat: seat) { perform(seat.action) }.position(spot(index, geo.size)) }
                     if let speaking { Circle().fill(Brand.green).frame(width: 14, height: 14).position(path(speaking, geo.size)).allowsHitTesting(false) }
                 }
-            }.frame(height: seats.count > 8 ? 330 : 290)
+            }.frame(height: seats.count > 8 ? 330 : seats.count > 5 ? 290 : 262)
             if let line { Text(line).font(.titleS).foregroundStyle(p.greenInk).frame(maxWidth: .infinity).padding(.vertical, 4) }
         }
         .onAppear { withAnimation(still ? nil : .spring(response: 0.7, dampingFraction: 0.8)) { open = true } }

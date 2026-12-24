@@ -81,6 +81,16 @@ let surahNames = ["الفاتحة","البقرة","آل عمران","النسا�
 
 func surahGlyph(_ n: Int) -> String { String(UnicodeScalar(UInt32(n <= 37 ? 0xFB8D + n - 1 : 0xFBD3 + n - 38))!) }
 
+/// A count of marks as Arabic says it.
+func marksSaid(_ n: Int) -> String { n == 1 ? "علامة واحدة" : n == 2 ? "علامتان" : (3...10).contains(n % 100) ? "\(ar(n)) علامات" : "\(ar(n)) علامة" }
+
+/// Where a word that carries a wash stands. All of them are painted under the whole page before any letter, so that a wash never pales the tails of the line above.
+struct WashSpot { let line: Int; let focus: Bool; let color: Color?; let at: Anchor<CGRect> }
+struct WashKey: PreferenceKey {
+    static let defaultValue: [WashSpot] = []
+    static func reduce(value: inout [WashSpot], nextValue: () -> [WashSpot]) { value += nextValue() }
+}
+
 struct WordMark { var tone: String? = nil; var hidden = false; var active = false; var focus = false }
 /// The same four tones as the site's marks: each stays distinct by day and by night.
 func toneColor(_ tone: String?, _ dark: Bool) -> Color {
@@ -107,7 +117,7 @@ struct PageView: View {
                     let rows = CGFloat(max(15, page.lines.count)), rowHeight = max(geo.size.height / rows, geo.size.width * 0.084), tall = rowHeight * rows > geo.size.height + 1
                     let size = min(geo.size.width * 2048 / CGFloat(page.width), rowHeight * 2.2)
                     let lines = VStack(spacing: 0) {
-                        ForEach(Array(page.lines.enumerated()), id: \.offset) { _, line in
+                        ForEach(Array(page.lines.enumerated()), id: \.offset) { index, line in
                             Group {
                                 switch line {
                                 case .surah(let n):
@@ -116,11 +126,13 @@ struct PageView: View {
                                     else { Text("سورة \(surahNames[n - 1])").font(.plex(min(17, rowHeight * 0.5), .bold)).foregroundStyle(p.ink).frame(maxWidth: .infinity, maxHeight: rowHeight * 0.86).overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.accent, lineWidth: 1.4)) }
                                 case .basmala: if let bsml { Text("\u{FB51}\u{FB52}\u{FB53}").font(.custom(bsml, fixedSize: geo.size.width * 0.066)).foregroundStyle(p.ink).fixedSize().accessibilityLabel("بسم الله الرحمن الرحيم") }
                                     else { Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ").font(.custom("KFGQPCHAFSUthmanicScript-Regula", fixedSize: min(24, rowHeight * 0.72))).foregroundStyle(p.ink).fixedSize() }
-                                case .words(let words, let width): HStack(spacing: 0) { ForEach(words) { word in wordView(word, page: page, size: CGFloat(width) > CGFloat(page.width) * 1.004 ? size * CGFloat(page.width) / CGFloat(width) : size) } }.environment(\.layoutDirection, .rightToLeft)
+                                case .words(let words, let width): HStack(spacing: 0) { ForEach(words) { word in wordView(word, line: index, page: page, size: CGFloat(width) > CGFloat(page.width) * 1.004 ? size * CGFloat(page.width) / CGFloat(width) : size) } }.environment(\.layoutDirection, .rightToLeft)
                                 }
                             }.frame(height: rowHeight)
                         }
                     }
+                    .backgroundPreferenceValue(WashKey.self) { spots in GeometryReader { box in washes(spots.map { ($0, box[$0.at]) }, rowHeight) } }
+                    .environment(\.layoutDirection, .leftToRight)
                     if tall { ScrollView(.vertical, showsIndicators: false) { lines.frame(maxWidth: .infinity) } } else { lines.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 } else if failed { Text("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.").foregroundStyle(p.muted).frame(maxWidth: .infinity, maxHeight: .infinity) }
                 else { ProgressView().tint(p.accent).frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -137,19 +149,31 @@ struct PageView: View {
         if state.tone != nil { return toneColor(state.tone, p.dark) }
         return p.ink
     }
-    private func washOf(_ state: WordMark?) -> Color {
-        guard let state else { return .clear }
+    private func washOf(_ state: WordMark?) -> Color? {
+        guard let state else { return nil }
         if state.hidden { return p.accentSoft }
         if state.active { return Brand.blue }
-        if state.tone != nil { return toneColor(state.tone, p.dark).opacity(0.14) }
-        if state.focus { return Brand.green100.opacity(p.dark ? 0.2 : 0.75) }
-        return .clear
+        if state.tone != nil { return toneColor(state.tone, p.dark).opacity(0.16) }
+        return nil
     }
-    @ViewBuilder private func wordView(_ word: Word, page: Page, size: CGFloat) -> some View {
+    /// What is to be recited is one quiet band on each line, as high as the line's own row; a marked word is a tile of its own.
+    private func washes(_ spots: [(WashSpot, CGRect)], _ row: CGFloat) -> some View {
+        Canvas { context, _ in
+            for (_, group) in Dictionary(grouping: spots.filter { $0.0.focus }, by: { $0.0.line }) {
+                guard let left = group.map({ $0.1.minX }).min(), let right = group.map({ $0.1.maxX }).max(), let middle = group.first?.1.midY else { continue }
+                context.fill(Path(CGRect(x: left - 3, y: middle - row / 2, width: right - left + 6, height: row)), with: .color(Brand.green100.opacity(p.dark ? 0.14 : 0.8)))
+            }
+            for (spot, box) in spots {
+                guard let color = spot.color else { continue }
+                context.fill(Path(roundedRect: CGRect(x: box.minX + 0.5, y: box.midY - row / 2 + 1, width: box.width - 1, height: row - 2), cornerRadius: 6), with: .color(color))
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+    @ViewBuilder private func wordView(_ word: Word, line: Int, page: Page, size: CGFloat) -> some View {
         let state = word.key.flatMap(mark)
         Text(word.glyph).font(.custom(page.fontName, fixedSize: size)).fixedSize()
             .foregroundStyle(inkOf(state))
-            .background(washOf(state))
+            .anchorPreference(key: WashKey.self, value: .bounds) { at in let color = washOf(state), focus = state?.focus == true; return color == nil && !focus ? [] : [WashSpot(line: line, focus: focus, color: color, at: at)] }
             .contentShape(Rectangle())
             .onTapGesture { onWord?(word, page) }
             .environment(\.layoutDirection, .leftToRight)
@@ -209,7 +233,7 @@ struct Timing { let from, to: Double; let words: [(Int, Double, Double)] }
 struct MushafTab: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
-    let ctx: J
+    let ctx: J; let account: () -> Void
     @State private var page = 1; @State private var ready = false; @State private var past = true; @State private var tool = "none"; @State private var level = 1; @State private var rounds = 3; @State private var peeks: Set<String> = []; @State private var picking = false; @State private var started = Date()
     @State private var peekPage = 0; @State private var choosing = false; @State private var picked: Int?
     @State private var carry = false
@@ -229,12 +253,14 @@ struct MushafTab: View {
         let tone = Dictionary(ctx.a("marked").compactMap { m in m.s("key").map { ($0, m.s("tone")) } }, uniquingKeysWith: { a, _ in a })
         let own = Set(ctx.strings("self"))
         VStack(spacing: 0) {
-            HStack {
-                Button { picking = true } label: { VStack(alignment: .leading, spacing: 0) { Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.titleM).foregroundStyle(p.head); Text(pageLine).font(.labelS).foregroundStyle(p.muted) } }.buttonStyle(Press())
+            // The surah itself is the screen's title: one bar, and the rest is the page's.
+            HStack(spacing: 8) {
+                Button { picking = true } label: { VStack(alignment: .leading, spacing: 0) { Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.headline2).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.7); Text(pageLine).font(.small).foregroundStyle(p.muted) } }.buttonStyle(Press())
                 Spacer()
                 if let planned = ctx.o("planned"), let target = planned.i("page") { Chip(label: "وِرد اليوم", selected: false, tone: "green") { withAnimation { page = target } } }
                 Chip(label: "المواضع", selected: past) { past.toggle() }
-            }.padding(.horizontal, 14).padding(.vertical, 4)
+                Button(action: account) { Image(systemName: "person").font(.system(size: 18, weight: .medium)).foregroundStyle(p.accent).frame(width: 44, height: 44).background(p.card, in: Circle()).overlay(Circle().stroke(p.line.opacity(0.7))) }.buttonStyle(Press()).accessibilityLabel("الحساب").accessibilityIdentifier("account")
+            }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 8)
             if ready {
                 TabView(selection: $page) { ForEach(1...604, id: \.self) { n in PageView(number: n, mark: { key in WordMark(tone: past && tool != "test" ? tone[key] ?? nil : nil, hidden: tool == "test" && veiled(key, level) && !peeks.contains(key), active: player.active == key, focus: past && tool != "test" && own.contains(key)) }, onWord: handler).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
             } else { Color.clear }
@@ -363,7 +389,7 @@ struct ReciteScreen: View {
             }
             VStack(spacing: 8) {
                 if !target.b("home") { InputField(label: "ملاحظة (اختياري)", text: $note) }
-                BrandButton(label: saving ? "لحظة…" : marks.isEmpty ? "سُمّع بلا علامة" : "احفظ (\(ar(marks.count)) علامات)", style: "green", enabled: !saving) { save(span.raw) }
+                BrandButton(label: saving ? "لحظة…" : marks.isEmpty ? "سُمّع بلا علامة" : "احفظ (\(marksSaid(marks.count)))", style: "green", enabled: !saving) { save(span.raw) }
             }.padding(14)
         }.background(p.paper).navigationTitle(target.s("label") ?? "").navigationBarTitleDisplayMode(.inline)
         // Marks not yet saved are not dropped in silence.

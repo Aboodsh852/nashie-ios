@@ -60,4 +60,76 @@ final class ShotsTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         keep("door-signin")
     }
+
+    /* ——— In use, not only in pictures ——— */
+    /// The app from its door, with its own network code; the answers and what is sent stay inside it.
+    private func enter(_ role: String, refusedFirst: Bool = false) throws -> XCUIApplication {
+        let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil))
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role, "NASHIE_USE": "1"]
+        app.launch()
+        let number = app.textFields["number"], password = app.secureTextFields["password"]
+        XCTAssertTrue(number.waitForExistence(timeout: 25), "the door did not open")
+        number.tap(); number.typeText("260001")
+        password.tap(); password.typeText(refusedFirst ? "wrong" : "studio")
+        app.buttons["دخول"].tap()
+        if refusedFirst {
+            XCTAssertTrue(app.staticTexts["الرقم أو كلمة المرور غير صحيحة."].waitForExistence(timeout: 10), "a wrong password is not said")
+            XCTAssertEqual(number.value as? String, "260001"); keep("use-0-refused-" + role)
+            password.tap(); password.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "studio")
+            app.buttons["دخول"].tap()
+        }
+        return app
+    }
+    private func wrote(_ app: XCUIApplication, _ what: String, _ timeout: TimeInterval = 20) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'writes' AND label CONTAINS %@", what)).firstMatch.waitForExistence(timeout: timeout)
+    }
+    private func said(_ app: XCUIApplication, _ text: String, _ timeout: TimeInterval = 10) -> Bool { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: timeout) }
+
+    /// A wrong password, the right one, a recitation heard with one word marked, and the mark reaches the server.
+    func testTeacherHearsAndTheMarkIsSent() throws {
+        let app = try enter("teacher", refusedFirst: true)
+        let start = app.buttons["primary"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20)); keep("use-1-sitting")
+        start.tap()
+        let save = app.buttons["سُمّع بلا علامة"]
+        XCTAssertTrue(save.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 3)
+        // A line of the recitation, in the lower half of the page.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
+        let marked = app.buttons["احفظ (علامة واحدة)"]
+        XCTAssertTrue(marked.waitForExistence(timeout: 6), "the touch marked nothing"); keep("use-2-marked")
+        marked.tap()
+        XCTAssertTrue(wrote(app, "recite#1"), "the mark did not reach the server")
+    }
+    /// The network goes, the app says so and keeps the change; it comes back, and the change goes out once.
+    func testOfflineIsKeptAndSentOnce() throws {
+        let app = try enter("teacher")
+        XCTAssertTrue(app.buttons["primary"].waitForExistence(timeout: 20))
+        app.buttons["net"].tap()
+        let absent = app.buttons["غائب"].firstMatch
+        for _ in 0..<6 where !(absent.exists && absent.isHittable) { app.swipeUp(velocity: .slow) }
+        absent.tap()
+        XCTAssertTrue(said(app, "بلا اتصال"), "nothing says the network is gone"); keep("use-3-offline")
+        XCTAssertFalse(wrote(app, "setAttendance", 2))
+        app.buttons["net"].tap()
+        XCTAssertTrue(wrote(app, "setAttendance"), "what was done offline was lost")
+        Thread.sleep(forTimeInterval: 2)
+        let all = app.descendants(matching: .any)["writes"].label
+        XCTAssertEqual(all.components(separatedBy: "setAttendance").count - 1, 1, all); keep("use-4-back")
+    }
+    /// A family asks for a meeting: nothing goes out until it is complete.
+    func testParentSendsARequest() throws {
+        let app = try enter("parent")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'احجزوا لقاءً'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        row.tap()
+        let submit = app.buttons["احجز"]
+        XCTAssertTrue(submit.waitForExistence(timeout: 8)); submit.tap()
+        XCTAssertFalse(wrote(app, "bookSlot", 2), "an empty request went out")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'الثلاثاء'")).firstMatch.tap(); keep("use-5-request")
+        submit.tap()
+        XCTAssertTrue(wrote(app, "bookSlot"), "the request did not reach the server")
+    }
 }

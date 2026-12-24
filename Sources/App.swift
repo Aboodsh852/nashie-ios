@@ -2,6 +2,9 @@ import SwiftUI
 
 @main struct NashieApp: App {
     @StateObject private var session = Session.shared
+    #if DEBUG
+    init() { if Tour.use { URLProtocol.registerClass(StudioServer.self) } }
+    #endif
     var body: some Scene { WindowGroup { Root().environmentObject(session) } }
 }
 
@@ -39,7 +42,7 @@ struct Root: View {
 extension Root {
     @ViewBuilder fileprivate var inside: some View {
         #if DEBUG
-        if Tour.on { TourView() } else if session.signedIn, ProcessInfo.processInfo.environment["NASHIE_DOOR"] == nil { Shell() } else { SignIn() }
+        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .topLeading) { StudioKnobs() } } else if Tour.on { TourView() } else if session.signedIn, ProcessInfo.processInfo.environment["NASHIE_DOOR"] == nil { Shell() } else { SignIn() }
         #else
         if session.signedIn { Shell() } else { SignIn() }
         #endif

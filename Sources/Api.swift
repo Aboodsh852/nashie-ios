@@ -22,13 +22,23 @@ struct J: Identifiable {
 
 enum Keychain {
     private static let service = "org.alerteqaa.nashie"
+    #if DEBUG
+    /// The simulator's unsigned build has no keychain; the test in use keeps its own, and starts empty.
+    nonisolated(unsafe) private static var studio: [String: String] = [:]
+    #endif
     static func read(_ key: String) -> String? {
+        #if DEBUG
+        if Tour.use { return studio[key] }
+        #endif
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key, kSecReturnData as String: true]
         var out: AnyObject?
         guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
     static func write(_ key: String, _ value: String?) {
+        #if DEBUG
+        if Tour.use { studio[key] = value; return }
+        #endif
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
         SecItemDelete(query as CFDictionary)
         guard let value else { return }
@@ -109,7 +119,7 @@ enum Keychain {
 
     func signOut() async { _ = try? await call(request("/api/auth/logout", method: "POST", body: [String: String]())); expire() }
 
-    static func key(_ id: String, _ params: [String: String]) -> String { id + params.sorted { $0.key < $1.key }.map { "|\($0.key)=\($0.value)" }.joined() }
+    nonisolated static func key(_ id: String, _ params: [String: String]) -> String { id + params.sorted { $0.key < $1.key }.map { "|\($0.key)=\($0.value)" }.joined() }
     private func cacheURL(_ key: String) -> URL { cacheDir.appendingPathComponent(String(UInt(bitPattern: key.hashValueStable)) + ".json") }
     func restoreShell() { if shell == nil { shell = cached("shell")?.o("shell") } }
     func cached(_ key: String) -> J? {

@@ -179,7 +179,9 @@ struct Dock: View {
             .padding(5).background(p.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(p.line.opacity(0.7)))
             .shadow(color: Brand.navy.opacity(p.dark ? 0 : 0.12), radius: 12, y: 5)
-            .frame(maxWidth: 560).padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity)
+            // What runs on beneath the dock fades out before it.
+            .background { LinearGradient(stops: [.init(color: p.paper.opacity(0), location: 0), .init(color: p.paper.opacity(0.86), location: 0.3), .init(color: p.paper, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
     }
     private func item(_ tab: J) -> some View {
         let id = tab.s("id") ?? ""

@@ -39,14 +39,14 @@ struct ScreenView: View {
 
     var body: some View {
         Group {
-            if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx) }
+            if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx) { account = true } }
             else if let screen {
                 let blocks = route.id == "account" ? withLook(screen.a("blocks")) : withCircle(route.id, screen.a("blocks"))
                 // A conversation fills the screen; the «read» command that comes with unread messages is sent by opening it.
                 if let chat = blocks.first(where: { $0.type == "chat" }) { ChatView(block: chat, read: readCommand(blocks), run: reload, perform: perform) }
                 else if blocks.contains(where: { $0.type == "garden" }) { GardenHost(blocks: blocks, perform: perform, setParam: setParam) }
                 else {
-                    ScrollView { LazyVStack(spacing: 12) { ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in BlockView(block: block, perform: perform, setParam: setParam).modifier(Arrive(index: index)) } }.padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 30).frame(maxWidth: 720).frame(maxWidth: .infinity) }
+                    ScrollView { LazyVStack(spacing: 12) { ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in Group { if block.type == "empty" && blocks.count > 2 { QuietEmpty(b: block, perform: perform) } else { BlockView(block: block, perform: perform, setParam: setParam) } }.modifier(Arrive(index: index)) } }.padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 30).frame(maxWidth: 720).frame(maxWidth: .infinity) }
                         .environment(\.wallet, wallet(blocks))
                         .refreshable { await load() }
                 }
@@ -54,7 +54,7 @@ struct ScreenView: View {
             else if let failure { VStack(spacing: 12) { Image(systemName: "icloud.slash").font(.system(size: 38)).foregroundStyle(p.muted); Text(failure).font(.plex(15)).foregroundStyle(p.muted).multilineTextAlignment(.center); BrandButton(label: "حاول مرّة أخرى") { Task { await load() } }.frame(width: 200) }.padding(32) }
             else { Skeleton() }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { if isRoot { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } } }
+        .safeAreaInset(edge: .top, spacing: 0) { if isRoot && screen?.s("native") != "mushaf" { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } } }
         .background(BrandPage())
         .navigationTitle(screen?.s("title") ?? route.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -188,6 +188,57 @@ struct Skeleton: View {
 }
 
 /* ——— The blocks ——— */
+/// A row that slides sideways runs to the screen's own edges, not to the page's margins, where it would look cut.
+private struct Bleed: ViewModifier { func body(content: Content) -> some View { content.contentMargins(.horizontal, 18, for: .scrollContent).padding(.horizontal, -18) } }
+
+struct Fact { let label: String; let value: String; var icon: String? = nil; var sub: String? = nil; var strong = true }
+/// A label and what stands against it, from a count's tile; a report that has not come is said so.
+private func fact(_ item: J) -> Fact { let value = item.s("value") ?? "—"; return value == "—" ? Fact(label: "تقرير اليوم", value: "لم يصل بعد", strong: false) : Fact(label: item.s("label") ?? "", value: value) }
+/// Facts to be read, not touched: one card, a line for each.
+struct Facts: View {
+    @Environment(\.palette) private var p
+    let facts: [Fact]
+    var body: some View {
+        WhiteCard(padding: 0) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { index, item in
+                if index > 0 { Rectangle().fill(p.line.opacity(0.6)).frame(height: 1).padding(.horizontal, 18) }
+                line(item)
+            }
+        }
+    }
+    private func line(_ f: Fact) -> some View {
+        // A line with words of its own under it is a title; one with only a value is that value's label.
+        let title = f.value.isEmpty || f.sub != nil, strong = f.strong && !title
+        return HStack(spacing: 12) {
+            if let icon = f.icon { Image(systemName: symbol(icon)).font(.system(size: 17, weight: .medium)).foregroundStyle(p.accent).frame(width: 24) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(f.label).font(title ? .titleM : .body2).foregroundStyle(title ? p.head : p.muted)
+                if let sub = f.sub { Text(sub).font(.small).foregroundStyle(p.muted) }
+            }.multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if !f.value.isEmpty { Text(rtl(f.value)).font(strong ? .titleM : .titleS).foregroundStyle(strong ? p.head : p.muted).multilineTextAlignment(.trailing) }
+        }.padding(.horizontal, 18).padding(.vertical, 13).accessibilityElement(children: .combine)
+    }
+}
+/// Neighbouring rows that only tell something go together as one card; whatever can be touched keeps its own.
+func runsOf(_ rows: [J]) -> [[J]] {
+    func told(_ r: J) -> Bool { r.o("action") == nil && r.a("segments").isEmpty && r.o("avatar") == nil && (r.i("badge") ?? 0) == 0 && figureIn(r.s("trailing")) == nil && !["muted", "warn"].contains(r.s("tone") ?? "") && r.s("icon") != "medal" }
+    var out: [[J]] = []
+    for row in rows { if told(row), let last = out.last?.last, told(last) { out[out.count - 1].append(row) } else { out.append([row]) } }
+    return out
+}
+/// Something still to come, on a page that has more to say: written quietly, in a line of its own.
+struct QuietEmpty: View {
+    @Environment(\.palette) private var p
+    let b: J; let perform: (J?) -> Void
+    var body: some View {
+        WhiteCard(padding: 18) {
+            Text(b.s("title") ?? "").font(.titleS).foregroundStyle(p.greenInk)
+            if let text = b.s("text") { Text(text).font(.title2b).foregroundStyle(p.head).padding(.top, 2) }
+            if let action = b.o("action") { BrandButton(label: action.s("label") ?? "", style: "soft") { perform(action.o("action")) }.padding(.top, 14) }
+        }
+    }
+}
 struct BlockView: View {
     let block: J; let perform: (J?) -> Void; let setParam: (String, String) -> Void
     var body: some View {
@@ -262,7 +313,7 @@ private struct Hero: View {
 
 private struct Kids: View {
     let b: J; let perform: (J?) -> Void
-    var body: some View { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { ForEach(b.a("items")) { kid in KidCard(kid: kid) { perform(kid.o("action")) } } } } }
+    var body: some View { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { ForEach(b.a("items")) { kid in KidCard(kid: kid) { perform(kid.o("action")) } } } }.modifier(Bleed()) }
 }
 private struct KidCard: View {
     @Environment(\.palette) private var p
@@ -390,7 +441,7 @@ private struct SectionHead: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) { Text(b.s("title") ?? "").font(.title2b).foregroundStyle(p.head); if let sub = b.s("sub") { Text(sub).font(.small).foregroundStyle(p.muted) } }
             Spacer()
-            if let a = b.o("action") { Button { perform(a.o("action")) } label: { Text(a.s("label") ?? "").font(.plex(14, .bold)).foregroundStyle(p.accent).padding(.horizontal, 16).frame(minHeight: 40).background(p.accentSoft, in: Capsule()) }.buttonStyle(Press()) }
+            if let a = b.o("action") { Button { perform(a.o("action")) } label: { Text(a.s("label") ?? "").font(.plex(14, .bold)).foregroundStyle(p.accent).padding(.horizontal, 16).frame(minHeight: 40).background(p.card, in: Capsule()).overlay(Capsule().stroke(p.line)) }.buttonStyle(Press()) }
         }.padding(.top, 12).padding(.leading, 6)
     }
 }
@@ -409,7 +460,7 @@ private struct Rows: View {
             if let hint = b.s("searchable") { InputField(label: hint, text: $query) }
             if medals { Medals(rows: rows) }
             else {
-                ForEach(Array(shown.enumerated()), id: \.offset) { _, row in line(row) }
+                ForEach(Array(runsOf(shown).enumerated()), id: \.offset) { _, group in if group.count > 1 { Facts(facts: group.map { r in Fact(label: r.s("title") ?? "", value: r.s("trailing") ?? "", icon: r.s("icon"), sub: r.s("sub").flatMap { $0.isEmpty ? nil : $0 }) }) } else if let row = group.first { line(row) } }
                 if shown.count < rows.count { BrandButton(label: "اعرض الباقي (\(ar(rows.count - shown.count)))", style: "soft") { all = true } }
             }
             if rows.isEmpty { Text("لا نتائج").font(.body2).foregroundStyle(p.muted).padding(20) }
@@ -435,23 +486,29 @@ private struct RowView: View {
     private var segments: [J] { fairRating(row.a("segments")) }
     /// Three short words fit beside a name; anything longer goes under it.
     private var beside: Bool { let s = segments; return (2...3).contains(s.count) && row.o("avatar") != nil && s.reduce(0) { $0 + ($1.s("label") ?? "").count } <= 16 && type <= .xLarge && UIScreen.main.bounds.width >= 360 }
-    private static let leads: Set<String> = ["open", "wird", "recite", "video", "link", "tab", "mushaf"]
+    /// What takes something away is offered quietly, not in the green of what is good to do.
+    private static let undoing: Set<String> = ["إلغاء", "ألغِ", "أغلقه", "أخرِجه", "أخرِجها", "احذف", "حذف"]
     var body: some View {
         let action = row.o("action")
-        Group { if action != nil { Button { perform(action) } label: { card }.buttonStyle(Press()) } else { card } }
+        // A row with choices of its own is not one button: each choice stays within reach, by touch and by VoiceOver.
+        Group {
+            if action == nil { card }
+            else if segments.isEmpty { Button { perform(action) } label: { card }.buttonStyle(Press()) }
+            else { card.onTapGesture { perform(action) } }
+        }
             .onChange(of: state) { _, _ in touched = nil }
     }
     private var card: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 lead
-                words
+                if row.o("action") != nil && !segments.isEmpty { words.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { perform(row.o("action")) } } else { words }
                 Spacer(minLength: 0)
                 if let badge = row.i("badge"), badge > 0 { Text(ar(badge)).font(.labelM).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 1).background(Brand.greenStrong, in: Capsule()) }
                 if let trailing = row.s("trailing") { Text(trailing).font(figureIn(trailing) != nil ? .title2b : .labelM).foregroundStyle(figureIn(trailing) != nil ? p.accent : p.muted) }
                 if beside { SegmentBar(segments: segments, compact: true, isOn: isOn, touch: touch).fixedSize().layoutPriority(1) }
                 if let only { single(only) }
-                if segments.isEmpty, let type = row.o("action")?.type, Self.leads.contains(type) { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.muted) }
+                if segments.isEmpty, let type = row.o("action")?.type, type != "command", type != "api" { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.muted) }
             }
             if !segments.isEmpty && !beside && only == nil { under }
         }
@@ -462,12 +519,12 @@ private struct RowView: View {
     private var isSwitch: Bool { ["مفعّل", "موقوف"].contains(segments.first?.s("label") ?? "") }
     private var only: J? { let s = segments; return s.count == 1 && (isSwitch || (s[0].s("label") ?? "").count <= 8) ? s[0] : nil }
     @ViewBuilder private func single(_ s: J) -> some View {
-        let on = isOn(s)
+        let on = isOn(s), undo = Self.undoing.contains(s.s("label") ?? "") || s.o("action")?.o("confirm")?.b("destructive") == true
         if isSwitch { Toggle(row.s("title") ?? "", isOn: Binding(get: { on }, set: { _ in touch(s) })).labelsHidden().tint(Brand.greenStrong) }
         else {
             Button { touch(s) } label: {
                 HStack(spacing: 4) { if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }; Text(s.s("label") ?? "").font(.plex(14, .bold)) }
-                    .foregroundStyle(on ? .white : p.greenInk).padding(.horizontal, 16).frame(minHeight: 42).background(on ? Brand.greenStrong : p.greenSoft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .foregroundStyle(on ? .white : undo ? p.muted : p.greenInk).padding(.horizontal, 16).frame(minHeight: 42).background(on ? Brand.greenStrong : undo ? p.tint : p.greenSoft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             }.buttonStyle(Press())
         }
     }
@@ -550,10 +607,13 @@ private struct MedalCard: View {
 }
 
 private struct Stats: View {
+    @Environment(\.wallet) private var wallet
     let b: J
     var body: some View {
         let items = b.a("items")
-        if items.count == 1, let one = items.first {
+        // How the day went is words, not figures: it is written out, line by line.
+        if (items.count == 1 && wallet == nil) || !items.contains(where: { ($0.s("value") ?? "").contains(where: \.isNumber) }) { Facts(facts: items.map(fact)) }
+        else if items.count == 1, let one = items.first {
             HeroCard { Text(one.s("label") ?? "").font(.titleS).foregroundStyle(Brand.green); Text(rtl(one.s("value") ?? "")).font(.display).foregroundStyle(.white) }
         } else {
             // Four are two and two, so that no figure is broken over lines.
@@ -629,7 +689,7 @@ private struct FilterBar: View {
         let options = b.a("options")
         Group {
             if options.count <= 3 { HStack(spacing: 0) { ForEach(options) { segment($0) } }.padding(4).background(p.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.line.opacity(0.7))) }
-            else { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(options) { chip($0) } } } }
+            else { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(options) { chip($0) } } }.modifier(Bleed()) }
         }.onChange(of: b.s("value")) { _, _ in picked = nil }
     }
     private func isOn(_ o: J) -> Bool { o.s("value") == (picked ?? b.s("value")) }
@@ -771,6 +831,8 @@ private struct StageLine: View {
     }
 }
 
+/// The two halves of a couplet, each on its own line.
+func halves(_ line: String) -> String { line.components(separatedBy: "۞").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n") }
 /// A matn line by line, in the face kept for it.
 private struct TextLines: View {
     @Environment(\.palette) private var p
@@ -779,7 +841,7 @@ private struct TextLines: View {
         WhiteCard {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 if index > 0 { Divider().overlay(p.line.opacity(0.6)) }
-                Text(line).font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 22)).foregroundStyle(p.head).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 8)
+                Text(halves(line)).font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 22)).lineSpacing(6).foregroundStyle(p.head).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 8)
             }
         }
     }
