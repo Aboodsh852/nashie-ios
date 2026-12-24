@@ -51,8 +51,16 @@ func woffToTtf(_ woff: Data) -> Data {
         if Tour.on { guard let saved = Tour.page(path) else { throw URLError(.fileDoesNotExist) }; try FileManager.default.copyItem(at: saved, to: file); return }
         #endif
         let (data, response) = try await URLSession.shared.data(from: URL(string: Session.shared.base + path)!); guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }; try data.write(to: file, options: .atomic) }
+    private var comingFonts: [String: Task<String, Error>] = [:]
     func font(_ name: String) async throws -> String {
         if let known = names[name] { return known }
+        if let task = comingFonts[name] { return try await task.value }
+        let task = Task { try await fetchFont(name) }
+        comingFonts[name] = task
+        defer { comingFonts[name] = nil }
+        return try await task.value
+    }
+    private func fetchFont(_ name: String) async throws -> String {
         let ttf = dir.appendingPathComponent(name + ".ttf")
         if !FileManager.default.fileExists(atPath: ttf.path) { let woff = dir.appendingPathComponent(name + ".woff"); try await fetch("/fonts/nashie/mushaf/\(name).woff", to: woff); try woffToTtf(Data(contentsOf: woff)).write(to: ttf, options: .atomic); try? FileManager.default.removeItem(at: woff) }
         guard let descriptors = CTFontManagerCreateFontDescriptorsFromURL(ttf as CFURL) as? [CTFontDescriptor], let first = descriptors.first, let postscript = CTFontDescriptorCopyAttribute(first, kCTFontNameAttribute) as? String else { throw URLError(.cannotDecodeContentData) }
@@ -60,8 +68,17 @@ func woffToTtf(_ woff: Data) -> Data {
         names[name] = postscript
         return postscript
     }
+    /// The page, its neighbours and the bar may ask for one page at once: it is fetched once, and all of them wait for it.
+    private var coming: [Int: Task<Page, Error>] = [:]
     func load(_ number: Int) async throws -> Page {
         if let page = pages[number] { return page }
+        if let task = coming[number] { return try await task.value }
+        let task = Task { try await fetchPage(number) }
+        coming[number] = task
+        defer { coming[number] = nil }
+        return try await task.value
+    }
+    private func fetchPage(_ number: Int) async throws -> Page {
         let file = dir.appendingPathComponent(pad(number) + ".json")
         try await fetch("/data/nashie/mushaf/\(pad(number)).json", to: file)
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]

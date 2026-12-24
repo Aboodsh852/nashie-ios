@@ -58,7 +58,7 @@ struct HalaqaCircle: View {
                     ForEach(Array(seats.enumerated()), id: \.element.id) { index, seat in SeatFace(seat: seat) { perform(seat.action) }.position(spot(index, geo.size)) }
                     if let speaking { Circle().fill(Brand.green).frame(width: 14, height: 14).position(path(speaking, geo.size)).allowsHitTesting(false) }
                 }
-            }.frame(height: seats.count > 8 ? 330 : seats.count > 5 ? 290 : 262)
+            }.frame(height: seats.count > 8 ? 330 : seats.count > 5 ? 290 : 262).frame(maxWidth: 440).frame(maxWidth: .infinity)
             if let line { Text(line).font(.titleS).foregroundStyle(p.greenInk).frame(maxWidth: .infinity).padding(.vertical, 4) }
         }
         .onAppear { withAnimation(still ? nil : .spring(response: 0.7, dampingFraction: 0.8)) { open = true } }
