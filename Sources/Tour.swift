@@ -102,8 +102,7 @@ struct TourView: View {
         let tabs = session.shell?.a("tabs") ?? []
         let key = keys.indices.contains(at) ? keys[at] : ""
         let isTab = tabs.contains { $0.s("id") == key }
-        NavigationStack { ScreenView(route: route(key), isRoot: isTab) }.id(at)
-            .safeAreaInset(edge: .bottom, spacing: 0) { Dock(tabs: tabs, active: isTab ? key : (tabs.first?.s("id") ?? "")) { _ in } }
+        DockFrame(tabs: tabs, active: isTab ? key : (tabs.first?.s("id") ?? ""), hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: route(key), isRoot: isTab) }.id(at) }
         .overlay(alignment: .bottomLeading) {
             Button { at += 1 } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel("\(at + 1)/\(keys.count)")
         }

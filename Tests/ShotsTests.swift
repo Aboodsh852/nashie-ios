@@ -43,6 +43,8 @@ final class ShotsTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 3)
                 XCTAssertGreaterThan(greenShare(), 0.08, "\(role) \(number): the 3D garden says it is drawn, and the sky is empty")
             }
+            let listen = app.buttons.matching(NSPredicate(format: "label IN {'استمع', 'استمعي'}")).firstMatch, dock = app.buttons["tab-mushaf"]
+            if listen.exists && dock.exists { XCTAssertLessThan(listen.frame.maxY, dock.frame.minY + 1, "\(role) \(number): the mushaf's tools are behind the dock") }
             XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists, "\(role) \(number): a failure screen")
             keep(String(format: "%@-%02d", role, number))
             if number < min(count, limit) { next.tap() }

@@ -170,6 +170,37 @@ struct RootBar: View {
     }
 }
 
+/// How much of the screen's foot the dock covers. Each screen keeps that much clear itself: an inset put on a navigation
+/// stack from outside does not reach what is inside it.
+struct DockKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues { var dock: CGFloat { get { self[DockKey.self] } set { self[DockKey.self] = newValue } } }
+struct AboveDock: ViewModifier {
+    @Environment(\.dock) private var dock
+    @State private var typing = false
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: typing ? 0 : dock).allowsHitTesting(false) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+    }
+}
+/// Screens with the dock floating over their foot; it stays where it is while one types.
+struct DockFrame<Content: View>: View {
+    let tabs: [J]; let active: String; let hidden: Bool; let pick: (String) -> Void
+    @ViewBuilder var content: Content
+    @State private var height: CGFloat = 88
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            content.environment(\.dock, hidden ? 0 : height)
+            if !hidden {
+                Dock(tabs: tabs, active: active, pick: pick)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                    .frame(maxHeight: .infinity, alignment: .bottom).ignoresSafeArea(.keyboard, edges: .bottom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+}
+
 /// The floating dock: the tab one is on stands filled, its icon in the logo's green.
 struct Dock: View {
     @Environment(\.palette) private var p
@@ -181,7 +212,7 @@ struct Dock: View {
             .shadow(color: Brand.navy.opacity(p.dark ? 0 : 0.12), radius: 12, y: 5)
             .frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity)
             // What runs on beneath the dock fades out before it.
-            .background { LinearGradient(stops: [.init(color: p.paper.opacity(0), location: 0), .init(color: p.paper.opacity(0.86), location: 0.3), .init(color: p.paper, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
+            .background { LinearGradient(stops: [.init(color: p.paper.opacity(0), location: 0), .init(color: p.paper.opacity(0.9), location: 0.25), .init(color: p.paper, location: 0.55)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
     }
     private func item(_ tab: J) -> some View {
         let id = tab.s("id") ?? ""

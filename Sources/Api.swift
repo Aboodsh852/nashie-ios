@@ -8,14 +8,26 @@ struct ApiError: LocalizedError { let status: Int; let code: String?; let messag
 /// The tree the server sends: read as it comes, drawn by each view.
 struct J: Identifiable {
     let raw: [String: Any]
-    let id = UUID()
-    init(_ raw: [String: Any]) { self.raw = raw }
+    let id: String
+    init(_ raw: [String: Any]) { self.raw = raw; id = UUID().uuidString }
+    private init(_ raw: [String: Any], id: String) { self.raw = raw; self.id = id }
     func s(_ key: String) -> String? { if let v = raw[key] as? String { return v }; if let v = raw[key] as? NSNumber { return v.stringValue }; return nil }
     func i(_ key: String) -> Int? { (raw[key] as? NSNumber)?.intValue }
     func d(_ key: String) -> Double? { (raw[key] as? NSNumber)?.doubleValue }
     func b(_ key: String) -> Bool { (raw[key] as? NSNumber)?.boolValue ?? false }
     func o(_ key: String) -> J? { (raw[key] as? [String: Any]).map(J.init) }
-    func a(_ key: String) -> [J] { (raw[key] as? [[String: Any]])?.map(J.init) ?? [] }
+    func a(_ key: String) -> [J] { J.list(raw[key]) }
+    /// The parts of a list keep the same name from one answer to the next. A new name each time would build every tab and
+    /// screen again with each refresh: what was open would close, and a field would lose what is being typed in it.
+    private static func list(_ value: Any?) -> [J] {
+        var taken = Set<String>()
+        return (value as? [[String: Any]] ?? []).enumerated().map { at, raw in
+            let own = raw["id"] as? String ?? raw["key"] as? String ?? raw["value"] as? String ?? "#\(at)"
+            let name = taken.insert(own).inserted ? own : "\(own)#\(at)"
+            taken.insert(name)
+            return J(raw, id: name)
+        }
+    }
     func strings(_ key: String) -> [String] { raw[key] as? [String] ?? [] }
     var type: String { s("type") ?? "" }
 }

@@ -149,14 +149,15 @@ struct Shell: View {
             if let shell = session.shell, !shell.a("tabs").isEmpty {
                 let tabs = shell.a("tabs")
                 let current = tab.isEmpty ? (shell.s("home") ?? "") : tab
-                TabView(selection: Binding(get: { current }, set: { tab = $0 })) {
-                    ForEach(tabs) { item in
-                        NavigationStack { ScreenView(route: Route(id: item.s("id") ?? ""), isRoot: true, selectTab: { tab = $0 }) }
-                            .toolbar(.hidden, for: .tabBar)
-                            .tag(item.s("id") ?? "")
+                DockFrame(tabs: tabs, active: current, hidden: session.alone, pick: { tab = $0 }) {
+                    TabView(selection: Binding(get: { current }, set: { tab = $0 })) {
+                        ForEach(tabs) { item in
+                            NavigationStack { ScreenView(route: Route(id: item.s("id") ?? ""), isRoot: true, selectTab: { tab = $0 }) }
+                                .toolbar(.hidden, for: .tabBar)
+                                .tag(item.s("id") ?? "")
+                        }
                     }
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { if !session.alone { Dock(tabs: tabs, active: current) { tab = $0 }.transition(.move(edge: .bottom).combined(with: .opacity)) } }
                 .animation(.easeInOut(duration: 0.25), value: session.alone)
             } else { opening }
         }

@@ -54,6 +54,7 @@ struct ScreenView: View {
             else if let failure { VStack(spacing: 12) { Image(systemName: "icloud.slash").font(.system(size: 38)).foregroundStyle(p.muted); Text(failure).font(.plex(15)).foregroundStyle(p.muted).multilineTextAlignment(.center); BrandButton(label: "حاول مرّة أخرى") { Task { await load() } }.frame(width: 200) }.padding(32) }
             else { Skeleton() }
         }
+        .modifier(AboveDock())
         .safeAreaInset(edge: .top, spacing: 0) { if isRoot && screen?.s("native") != "mushaf" { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } } }
         .background(BrandPage())
         .navigationTitle(screen?.s("title") ?? route.title ?? "")
@@ -76,8 +77,8 @@ struct ScreenView: View {
         switch next.kind {
         case "wird": WirdScreen(action: next.native!.value).onAppear { session.alone = true }.onDisappear { session.alone = false }
         case "recite": ReciteScreen(target: next.native!.value).onAppear { session.alone = true }.onDisappear { session.alone = false }
-        case "page": PageScreen(page: next.native!.value.i("page") ?? 1)
-        case "video": VideoScreen(action: next.native!.value)
+        case "page": PageScreen(page: next.native!.value.i("page") ?? 1).modifier(AboveDock())
+        case "video": VideoScreen(action: next.native!.value).modifier(AboveDock())
         default: ScreenView(route: next)
         }
     }
@@ -457,7 +458,7 @@ private struct Rows: View {
         let medals = !rows.isEmpty && rows.allSatisfy { $0.s("icon") == "medal" && $0.o("action") == nil }
         let shown = all || !query.isEmpty || rows.count <= 24 ? rows : Array(rows.prefix(20))
         VStack(spacing: 10) {
-            if let hint = b.s("searchable") { InputField(label: hint, text: $query) }
+            if let hint = b.s("searchable") { InputField(label: hint, text: $query).overlay(alignment: .trailing) { Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.accent).padding(.trailing, 16).allowsHitTesting(false).accessibilityHidden(true) } }
             if medals { Medals(rows: rows) }
             else {
                 ForEach(Array(runsOf(shown).enumerated()), id: \.offset) { _, group in if group.count > 1 { Facts(facts: group.map { r in Fact(label: r.s("title") ?? "", value: r.s("trailing") ?? "", icon: r.s("icon"), sub: r.s("sub").flatMap { $0.isEmpty ? nil : $0 }) }) } else if let row = group.first { line(row) } }
