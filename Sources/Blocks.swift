@@ -554,7 +554,7 @@ private struct Stats: View {
     var body: some View {
         let items = b.a("items")
         if items.count == 1, let one = items.first {
-            HeroCard { Text(one.s("label") ?? "").font(.titleS).foregroundStyle(Brand.green); Text(one.s("value") ?? "").font(.display).foregroundStyle(.white) }
+            HeroCard { Text(one.s("label") ?? "").font(.titleS).foregroundStyle(Brand.green); Text(rtl(one.s("value") ?? "")).font(.display).foregroundStyle(.white) }
         } else {
             // Four are two and two, so that no figure is broken over lines.
             let width = items.count == 4 ? 2 : 3
@@ -580,7 +580,7 @@ private struct StatTile: View {
     }
     var body: some View {
         VStack(spacing: 2) {
-            Text(said).font(value.count > 7 ? .titleS : .headline2).foregroundStyle(item.s("tone") == "green" ? p.greenInk : p.accent).minimumScaleFactor(0.7)
+            Text(rtl(said)).font(value.count > 7 ? .titleS : .headline2).foregroundStyle(item.s("tone") == "green" ? p.greenInk : p.accent).minimumScaleFactor(0.7)
             Text(item.s("label") ?? "").font(.small).foregroundStyle(p.muted)
             if let pair { FillBar(share: Double(pair.0) / Double(pair.1), color: p.green, track: p.tint, height: 5).padding(.top, 6) }
         }
@@ -595,7 +595,7 @@ private struct Meter: View {
     var body: some View {
         let share = min(1, max(0, (b.d("value") ?? 0) / max(1, b.d("max") ?? 1)))
         WhiteCard {
-            HStack { Text(b.s("label") ?? "").font(.titleM).foregroundStyle(p.head); Spacer(); Text(b.s("text") ?? "\(ar(Int(share * 100)))٪").font(.plex(14, .bold)).foregroundStyle(p.greenInk) }
+            HStack { Text(b.s("label") ?? "").font(.titleM).foregroundStyle(p.head); Spacer(); Text(rtl(b.s("text") ?? "\(ar(Int(share * 100)))٪")).font(.plex(14, .bold)).foregroundStyle(p.greenInk) }
             FillBar(share: share, color: b.s("tone") == "green" ? p.green : p.accent, track: p.tint, height: 8).padding(.top, 12)
         }
     }

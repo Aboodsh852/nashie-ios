@@ -46,6 +46,8 @@ func symbol(_ name: String?) -> String {
     }
 }
 
+/// A number with its percent sign has no letter to say which way it reads: this says it, so the sign stands on the left, as Arabic writes it.
+func rtl(_ text: String) -> String { text.contains("٪") ? "\u{200F}" + text : text }
 func ar(_ n: Int) -> String { String(n).map { c in c.wholeNumberValue.map { String("٠١٢٣٤٥٦٧٨٩"[String.Index(utf16Offset: $0, in: "٠١٢٣٤٥٦٧٨٩")]) } ?? String(c) }.joined() }
 func latin(_ text: String) -> String { String(text.map { c in if let i = "٠١٢٣٤٥٦٧٨٩".firstIndex(of: c) { return Character(String("٠١٢٣٤٥٦٧٨٩".distance(from: "٠١٢٣٤٥٦٧٨٩".startIndex, to: i))) }; return c }) }
 

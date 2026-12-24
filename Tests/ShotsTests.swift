@@ -11,6 +11,16 @@ final class ShotsTests: XCTestCase {
         add(shot)
     }
 
+    /// How much of the garden's part of the screen is green.
+    private func greenShare() -> Double {
+        guard let whole = XCUIScreen.main.screenshot().image.cgImage, let cut = whole.cropping(to: CGRect(x: 0, y: whole.height / 4, width: whole.width, height: whole.height * 2 / 5)) else { return 0 }
+        let side = 60; var points = [UInt8](repeating: 0, count: side * side * 4)
+        guard let context = CGContext(data: &points, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+        context.draw(cut, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let green = stride(from: 0, to: points.count, by: 4).filter { Int(points[$0 + 1]) > Int(points[$0]) + 12 && Int(points[$0 + 1]) > Int(points[$0 + 2]) + 12 }.count
+        return Double(green) / Double(side * side)
+    }
+
     private func walk(_ role: String, limit: Int = 60) throws {
         let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
         let app = XCUIApplication()
@@ -24,9 +34,10 @@ final class ShotsTests: XCTestCase {
             Thread.sleep(forTimeInterval: number == 1 ? 1.8 : 1.1)
             // The garden in three dimensions takes the simulator some seconds to draw; one that never comes is said, not hidden.
             if app.descendants(matching: .any)["garden3d"].exists || app.descendants(matching: .any)["garden3d-drawn"].exists {
-                let drawn = app.descendants(matching: .any)["garden3d-drawn"].waitForExistence(timeout: 40)
+                let drawn = app.descendants(matching: .any)["garden3d-drawn"].waitForExistence(timeout: 90)
                 XCTAssertTrue(drawn, "\(role) \(number): the 3D garden was not drawn")
-                Thread.sleep(forTimeInterval: 4)
+                Thread.sleep(forTimeInterval: 3)
+                XCTAssertGreaterThan(greenShare(), 0.08, "\(role) \(number): the 3D garden says it is drawn, and the sky is empty")
             }
             XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists, "\(role) \(number): a failure screen")
             keep(String(format: "%@-%02d", role, number))

@@ -137,7 +137,7 @@ struct GardenHost: View {
         if let rank = garden.s("rank"), !rank.isEmpty {
             let share = min(1, max(0, garden.d("share") ?? 0))
             HStack(spacing: 14) {
-                Ring(share: share, label: "\(ar(Int(share * 100)))٪", size: 70)
+                Ring(share: share, label: rtl("\(ar(Int(share * 100)))٪"), size: 70)
                 VStack(alignment: .leading, spacing: 1) { Text(rank).font(.headline2).foregroundStyle(p.head); Text(garden.s("toNext") ?? garden.s("rankLine") ?? "").font(.titleS).foregroundStyle(p.greenInk).lineLimit(2) }
                 Spacer(minLength: 0)
             }

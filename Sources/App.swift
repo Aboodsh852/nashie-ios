@@ -106,12 +106,14 @@ struct InputField: View {
     @Environment(\.palette) private var p
     let label: String; @Binding var text: String; var keyboard: UIKeyboardType = .default; var secret = false; var multiline = false
     @State private var shown = false
+    /// The system's own grey is too faint to read on the dark paper.
+    private var hint: Text { Text(label).foregroundStyle(p.muted) }
     var body: some View {
         HStack {
             Group {
-                if secret && !shown { SecureField(label, text: $text) }
-                else if multiline { TextField(label, text: $text, axis: .vertical).lineLimit(3...6) }
-                else { TextField(label, text: $text).keyboardType(keyboard) }
+                if secret && !shown { SecureField(label, text: $text, prompt: hint) }
+                else if multiline { TextField(label, text: $text, prompt: hint, axis: .vertical).lineLimit(3...6) }
+                else { TextField(label, text: $text, prompt: hint).keyboardType(keyboard) }
             }.font(.plex(15)).foregroundStyle(p.ink).textInputAutocapitalization(.never).autocorrectionDisabled()
             if secret { Button { shown.toggle() } label: { Image(systemName: shown ? "eye.slash" : "eye").foregroundStyle(p.muted) }.accessibilityLabel(shown ? "إخفاء" : "إظهار") }
         }.padding(16).background(p.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.line))
