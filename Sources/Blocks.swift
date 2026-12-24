@@ -38,6 +38,29 @@ struct ScreenView: View {
     private var screen: J? { data?.o("screen") }
 
     var body: some View {
+        // The bar stands above the screen, not over it: what scrolls ends under it and never runs through its words.
+        VStack(spacing: 0) {
+            if isRoot && screen?.s("native") != "mushaf" { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } }
+            inside.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .modifier(AboveDock())
+        .background(BrandPage())
+        .navigationTitle(screen?.s("title") ?? route.title ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(isRoot ? .hidden : .automatic, for: .navigationBar)
+        .onChange(of: session.online) { _, online in if online { reload() } }
+        .navigationDestination(item: $pushed) { next in destination(next) }
+        .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب")) }
+        .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
+        .sheet(item: $revealed) { RevealSheet(reveal: $0).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
+        .sheet(item: $spanning) { action in SpanSheet(action: action) { kind, surah, from, to in spanning = nil; take(action, kind, surah, from, to) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
+        .alert(confirm?.o("confirm")?.s("title") ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), presenting: confirm) { action in
+            Button(action.o("confirm")?.s("yes") ?? "نعم", role: action.o("confirm")?.b("destructive") == true ? .destructive : nil) { execute(action) }
+            Button("تراجع", role: .cancel) {}
+        } message: { action in if let text = action.o("confirm")?.s("text") { Text(text) } }
+        .task(id: Session.key(route.id, merged)) { fresh = false; data = session.cached(Session.key(route.id, merged)) ?? data; await load(); await follow() }
+    }
+    @ViewBuilder private var inside: some View {
         Group {
             if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx) { account = true } }
             else if let screen {
@@ -54,23 +77,6 @@ struct ScreenView: View {
             else if let failure { VStack(spacing: 12) { Image(systemName: "icloud.slash").font(.system(size: 38)).foregroundStyle(p.muted); Text(failure).font(.plex(15)).foregroundStyle(p.muted).multilineTextAlignment(.center); BrandButton(label: "حاول مرّة أخرى") { Task { await load() } }.frame(width: 200) }.padding(32) }
             else { Skeleton() }
         }
-        .modifier(AboveDock())
-        .safeAreaInset(edge: .top, spacing: 0) { if isRoot && screen?.s("native") != "mushaf" { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } } }
-        .background(BrandPage())
-        .navigationTitle(screen?.s("title") ?? route.title ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(isRoot ? .hidden : .automatic, for: .navigationBar)
-        .onChange(of: session.online) { _, online in if online { reload() } }
-        .navigationDestination(item: $pushed) { next in destination(next) }
-        .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب")) }
-        .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
-        .sheet(item: $revealed) { RevealSheet(reveal: $0).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
-        .sheet(item: $spanning) { action in SpanSheet(action: action) { kind, surah, from, to in spanning = nil; take(action, kind, surah, from, to) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
-        .alert(confirm?.o("confirm")?.s("title") ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), presenting: confirm) { action in
-            Button(action.o("confirm")?.s("yes") ?? "نعم", role: action.o("confirm")?.b("destructive") == true ? .destructive : nil) { execute(action) }
-            Button("تراجع", role: .cancel) {}
-        } message: { action in if let text = action.o("confirm")?.s("text") { Text(text) } }
-        .task(id: Session.key(route.id, merged)) { fresh = false; data = session.cached(Session.key(route.id, merged)) ?? data; await load(); await follow() }
     }
 
     @ViewBuilder private func destination(_ next: Route) -> some View {

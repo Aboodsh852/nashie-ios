@@ -127,14 +127,15 @@ final class ShotsTests: XCTestCase {
     /// A family asks for a meeting: nothing goes out until it is complete.
     func testParentSendsARequest() throws {
         let app = try enter("parent")
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'احجزوا لقاءً'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'احجزوا'")).firstMatch
+        let shown = row.waitForExistence(timeout: 20); keep("use-5-home")
+        guard shown else { XCTFail("the row is not there; the buttons are: " + app.buttons.allElementsBoundByIndex.prefix(20).map(\.label).joined(separator: " | ")); return }
         for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
         row.tap()
         let submit = app.buttons["احجز"]
         XCTAssertTrue(submit.waitForExistence(timeout: 8)); submit.tap()
         XCTAssertFalse(wrote(app, "bookSlot", 2), "an empty request went out")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'الثلاثاء'")).firstMatch.tap(); keep("use-5-request")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'الثلاثاء'")).firstMatch.tap(); keep("use-6-request")
         submit.tap()
         XCTAssertTrue(wrote(app, "bookSlot"), "the request did not reach the server")
     }
