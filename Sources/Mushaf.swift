@@ -111,7 +111,7 @@ struct PageView: View {
                             Group {
                                 switch line {
                                 case .surah(let n):
-                                    if let bsml { ZStack { Text("\u{FC20}").font(.custom(bsml, fixedSize: geo.size.width / 8.4)).foregroundStyle(p.accent).fixedSize(); Text("\u{FB8C}" + surahGlyph(n)).font(.custom(bsml, fixedSize: geo.size.width / 15.5)).foregroundStyle(p.ink).fixedSize() }.accessibilityLabel("سورة \(surahNames[n - 1])") }
+                                    if let bsml { ZStack { Text("\u{FC20}").font(.custom(bsml, fixedSize: geo.size.width / 8.4)).foregroundStyle(p.accent).fixedSize().scaleEffect(x: 1, y: min(1, rowHeight * 0.94 / (geo.size.width * 0.118))); Text("\u{FB8C}" + surahGlyph(n)).font(.custom(bsml, fixedSize: geo.size.width / 15.5)).foregroundStyle(p.ink).fixedSize() }.accessibilityLabel("سورة \(surahNames[n - 1])") }
                                     // Its own face has not come yet: a new surah and its basmala are never passed over in silence.
                                     else { Text("سورة \(surahNames[n - 1])").font(.plex(min(17, rowHeight * 0.5), .bold)).foregroundStyle(p.ink).frame(maxWidth: .infinity, maxHeight: rowHeight * 0.86).overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.accent, lineWidth: 1.4)) }
                                 case .basmala: if let bsml { Text("\u{FB51}\u{FB52}\u{FB53}").font(.custom(bsml, fixedSize: geo.size.width * 0.066)).foregroundStyle(p.ink).fixedSize().accessibilityLabel("بسم الله الرحمن الرحيم") }
