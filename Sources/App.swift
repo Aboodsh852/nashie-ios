@@ -18,14 +18,16 @@ struct Root: View {
         ZStack(alignment: .bottom) {
             palette.paper.ignoresSafeArea()
             // Without a network it is said in a strip of its own, over nothing one is reading.
-            Group { inside }.transition(.opacity).safeAreaInset(edge: .top, spacing: 0) {
+            // It stands above the screen: an inset given from outside does not reach into a navigation stack, and would cover its greeting.
+            VStack(spacing: 0) {
                 if !session.online {
-                    Label("بلا اتصال؛ تعمل على آخر ما حُفظ", systemImage: "icloud.slash").font(.labelM).foregroundStyle(palette.accent).padding(.vertical, 8).frame(maxWidth: .infinity).background(palette.accentSoft, ignoresSafeAreaEdges: .top).transition(.move(edge: .top).combined(with: .opacity))
+                    Label("بلا اتصال؛ تعمل على آخر ما حُفظ", systemImage: "icloud.slash").font(.labelM).foregroundStyle(palette.accent).padding(.vertical, 8).frame(maxWidth: .infinity).background(palette.accentSoft, ignoresSafeAreaEdges: .top).accessibilityIdentifier("offline").transition(.move(edge: .top).combined(with: .opacity))
                 }
+                Group { inside }.transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             StarBurst(count: session.cheers).ignoresSafeArea().allowsHitTesting(false)
             if let toast = session.toast {
-                Text(toast).font(.titleS).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 12).background(Brand.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.bottom, 92).transition(.move(edge: .bottom).combined(with: .opacity))
+                Text(toast).font(.titleS).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 12).background(dark ? Brand.blueStrong : Brand.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(dark ? Brand.blue300.opacity(0.5) : .clear)).padding(.bottom, 104).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: session.toast)

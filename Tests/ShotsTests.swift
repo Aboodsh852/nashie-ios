@@ -117,6 +117,8 @@ final class ShotsTests: XCTestCase {
         for _ in 0..<6 where !(absent.exists && absent.isHittable) { app.swipeUp(velocity: .slow) }
         absent.tap()
         XCTAssertTrue(said(app, "بلا اتصال"), "nothing says the network is gone"); keep("use-3-offline")
+        let strip = app.descendants(matching: .any)["offline"].firstMatch, bar = app.buttons["account"].firstMatch
+        if strip.exists && bar.exists { XCTAssertLessThanOrEqual(strip.frame.maxY, bar.frame.minY + 1, "the strip covers the greeting") } else { XCTFail("no strip or no bar to measure") }
         XCTAssertFalse(wrote(app, "setAttendance", 2))
         app.buttons["net"].tap()
         XCTAssertTrue(wrote(app, "setAttendance"), "what was done offline was lost")
