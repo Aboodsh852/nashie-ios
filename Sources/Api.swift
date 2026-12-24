@@ -124,6 +124,8 @@ enum Keychain {
         let (status, data) = try await call(request("/api/auth/login", method: "POST", body: ["identifier": number, "password": password]))
         if status == 401 { let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]; throw ApiError(status: 401, code: nil, message: body?["error"] as? String ?? "الرقم أو كلمة المرور غير صحيحة.") }
         let body = try parse(status, data)
+        // Whoever comes in finds nothing of who was here before: an answer on its way when they signed out may have been kept after the phone was cleared.
+        expire()
         Keychain.write("token", body["token"] as? String)
         Keychain.write("account", (body["me"] as? [String: Any])?["id"] as? String)
         signedIn = true
@@ -148,7 +150,9 @@ enum Keychain {
         var items = [URLQueryItem(name: "id", value: id)] + params.map { URLQueryItem(name: $0.key, value: $0.value) }
         if let rev { items.append(URLQueryItem(name: "rev", value: String(rev))) }
         parts.queryItems = items
+        let asked = token
         let (status, data) = try await call(request(parts.url!.absoluteString))
+        guard asked == token else { throw ApiError(status: 0, code: "left", message: "") }
         if status == 204 { return nil }
         let body = try parse(status, data)
         try? data.write(to: cacheURL(Self.key(id, params)))
