@@ -103,9 +103,10 @@ struct PageView: View {
         GeometryReader { geo in
             Group {
                 if let page {
-                    let rowHeight = geo.size.height / CGFloat(max(15, page.lines.count))
+                    // On a short screen (a small phone, a phone on its side) the lines keep their distance and the page scrolls: they never run into each other.
+                    let rows = CGFloat(max(15, page.lines.count)), rowHeight = max(geo.size.height / rows, geo.size.width * 0.084), tall = rowHeight * rows > geo.size.height + 1
                     let size = min(geo.size.width * 2048 / CGFloat(page.width), rowHeight * 2.2)
-                    VStack(spacing: 0) {
+                    let lines = VStack(spacing: 0) {
                         ForEach(Array(page.lines.enumerated()), id: \.offset) { _, line in
                             Group {
                                 switch line {
@@ -119,7 +120,8 @@ struct PageView: View {
                                 }
                             }.frame(height: rowHeight)
                         }
-                    }.frame(maxHeight: .infinity)
+                    }
+                    if tall { ScrollView(.vertical, showsIndicators: false) { lines.frame(maxWidth: .infinity) } } else { lines.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 } else if failed { Text("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.").foregroundStyle(p.muted).frame(maxWidth: .infinity, maxHeight: .infinity) }
                 else { ProgressView().tint(p.accent).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
