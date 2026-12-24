@@ -17,7 +17,11 @@ final class ShotsTests: XCTestCase {
         let side = 60; var points = [UInt8](repeating: 0, count: side * side * 4)
         guard let context = CGContext(data: &points, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
         context.draw(cut, in: CGRect(x: 0, y: 0, width: side, height: side))
-        let green = stride(from: 0, to: points.count, by: 4).filter { Int(points[$0 + 1]) > Int(points[$0]) + 12 && Int(points[$0 + 1]) > Int(points[$0 + 2]) + 12 }.count
+        var green = 0
+        for at in stride(from: 0, to: points.count, by: 4) {
+            let red = Int(points[at]), leaf = Int(points[at + 1]), blue = Int(points[at + 2])
+            if leaf > red + 12 && leaf > blue + 12 { green += 1 }
+        }
         return Double(green) / Double(side * side)
     }
 

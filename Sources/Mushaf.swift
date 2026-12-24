@@ -159,10 +159,13 @@ struct PageView: View {
     /// What is to be recited is one quiet band on each line, as high as the line's own row; a marked word is a tile of its own.
     private func washes(_ spots: [(WashSpot, CGRect)], _ row: CGFloat) -> some View {
         Canvas { context, _ in
+            // One shape for all the lines, so that no seam shows between two of them.
+            var band = Path()
             for (_, group) in Dictionary(grouping: spots.filter { $0.0.focus }, by: { $0.0.line }) {
                 guard let left = group.map({ $0.1.minX }).min(), let right = group.map({ $0.1.maxX }).max(), let middle = group.first?.1.midY else { continue }
-                context.fill(Path(CGRect(x: left - 3, y: middle - row / 2, width: right - left + 6, height: row)), with: .color(Brand.green100.opacity(p.dark ? 0.14 : 0.8)))
+                band.addRect(CGRect(x: left - 3, y: middle - row / 2 - 0.25, width: right - left + 6, height: row + 0.5))
             }
+            context.fill(band, with: .color(Brand.green100.opacity(p.dark ? 0.14 : 0.8)))
             for (spot, box) in spots {
                 guard let color = spot.color else { continue }
                 context.fill(Path(roundedRect: CGRect(x: box.minX + 0.5, y: box.midY - row / 2 + 1, width: box.width - 1, height: row - 2), cornerRadius: 6), with: .color(color))
@@ -237,8 +240,11 @@ struct MushafTab: View {
     @State private var page = 1; @State private var ready = false; @State private var past = true; @State private var tool = "none"; @State private var level = 1; @State private var rounds = 3; @State private var peeks: Set<String> = []; @State private var picking = false; @State private var started = Date()
     @State private var peekPage = 0; @State private var choosing = false; @State private var picked: Int?
     @State private var carry = false
-    private var surahHere: Int { MushafStore.shared.cached(page)?.words.first?.key.map { codeOf($0) / 1000 - 1 } ?? surahAt(page) }
-    private var pageLine: String { "صفحة \(ar(page))" + (MushafStore.shared.cached(page).map { " · الجزء \(ar($0.juz))" } ?? "") }
+    /// The bar follows the page: what it says of the surah and the juz is read once the page itself is here.
+    @State private var here: Page?
+    private var open: Page? { here?.number == page ? here : MushafStore.shared.cached(page) }
+    private var surahHere: Int { open?.words.first?.key.map { codeOf($0) / 1000 - 1 } ?? surahAt(page) }
+    private var pageLine: String { "صفحة \(ar(page))" + (open.map { " · الجزء \(ar($0.juz))" } ?? "") }
     private var reciter: Int { picked ?? ctx.i("reciter") ?? 6 }
     private var reciterName: String? { ctx.a("reciters").first { $0.i("id") == reciter }?.s("name") }
     private var listenHint: String { if player.failed { return "تعذّر الاستماع" }; if player.loading { return "لحظة…" }; return ctx.b("girl") ? "اضغطي آيةً لتسمعيها" : "اضغط آيةً لتسمعها" }
@@ -274,6 +280,7 @@ struct MushafTab: View {
                 BrandButton(label: girl ? "اختبري نفسكِ" : "اختبر نفسك", icon: "mic", style: tool == "test" ? "primary" : "soft") { flush(); player.stop(); tool = tool == "test" ? "none" : "test" }
             }.padding(.horizontal, 12).padding(.vertical, 6)
         }
+        .task(id: page) { if ready, let loaded = try? await MushafStore.shared.load(page), !Task.isCancelled { here = loaded } }
         .onAppear { if !ready { page = ctx.i("page") ?? 1; ready = true } }
         .onChange(of: page) { _, value in flush(); if carry { carry = false; Task { if let loaded = try? await MushafStore.shared.load(value) { await listen(orderedCodes(loaded)) } } } else { player.stop() }; Task { for near in [value + 1, value - 1, value + 2] where (1...604).contains(near) { _ = try? await MushafStore.shared.load(near) } } }
         .onDisappear { flush(); player.stop() }

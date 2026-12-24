@@ -17,13 +17,15 @@ struct Root: View {
         let palette = dark ? Palette.night : Palette.day
         ZStack(alignment: .bottom) {
             palette.paper.ignoresSafeArea()
-            Group { inside }.transition(.opacity)
+            // Without a network it is said in a strip of its own, over nothing one is reading.
+            Group { inside }.transition(.opacity).safeAreaInset(edge: .top, spacing: 0) {
+                if !session.online {
+                    Label("بلا اتصال؛ تعمل على آخر ما حُفظ", systemImage: "icloud.slash").font(.labelM).foregroundStyle(palette.accent).padding(.vertical, 8).frame(maxWidth: .infinity).background(palette.accentSoft, ignoresSafeAreaEdges: .top).transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
             StarBurst(count: session.cheers).ignoresSafeArea().allowsHitTesting(false)
             if let toast = session.toast {
                 Text(toast).font(.titleS).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 12).background(Brand.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.bottom, 92).transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if !session.online {
-                VStack { Label("بلا اتصال؛ تعمل على آخر ما حُفظ", systemImage: "icloud.slash").font(.labelM).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 7).background(Brand.navy, in: Capsule()); Spacer() }.padding(.top, 6).transition(.move(edge: .top))
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: session.toast)
