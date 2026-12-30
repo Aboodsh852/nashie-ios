@@ -151,7 +151,7 @@ struct TourView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomLeading) {
-            Button { at += 1 } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel("\(at + 1)/\(keys.count)").accessibilityValue(key.replacingOccurrences(of: "+", with: ""))
+            Button { at += 1 } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel(Text(verbatim: "\(at + 1)/\(keys.count)")).accessibilityValue(key.replacingOccurrences(of: "+", with: ""))
         }
         .onAppear { if session.shell == nil { session.shell = Tour.answer("home")?.o("shell") } }
     }

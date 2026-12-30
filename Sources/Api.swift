@@ -95,10 +95,12 @@ enum Keychain {
     func say(_ message: String, seconds: Double = 2.6, undo back: (() -> Void)? = nil) {
         if message.isEmpty { return }
         saying += 1; let mine = saying
+        // Whoever hears the screen needs longer to reach the way back.
+        let stay: Double = back != nil && UIAccessibility.isVoiceOverRunning ? max(15, seconds) : seconds
         toast = message; undo = back
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         UIAccessibility.post(notification: .announcement, argument: message)
-        Task { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); if saying == mine { hushToast() } }
+        Task { try? await Task.sleep(nanoseconds: UInt64(stay * 1_000_000_000)); if saying == mine { hushToast() } }
     }
     func hushToast() { toast = nil; undo = nil }
 

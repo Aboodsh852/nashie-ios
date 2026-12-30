@@ -22,6 +22,8 @@ struct GlanceCard: Codable, Equatable {
     /// A parent's two lines; empty when there is no sitting.
     var came: String = ""
     var report: String = ""
+    /// The wird of that day is finished, so that the reminder keeps quiet; nothing at all where the screen does not say.
+    var finished: Bool? = nil
 }
 
 func dayStamp(_ date: Date = Date()) -> Int {

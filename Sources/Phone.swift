@@ -82,12 +82,20 @@ func glanceCard(_ answer: J, day: Int) -> GlanceCard? {
     return card
 }
 private func studentCard(_ card: inout GlanceCard, _ blocks: [J]) {
-    guard let steps = blocks.first(where: { $0.type == "steps" }) else { card.eyebrow = "مقرّر اليوم"; return }
-    let list = steps.a("steps")
+    guard let steps = blocks.first(where: { $0.type == "steps" }) else {
+        card.eyebrow = "مقرّر اليوم"
+        // He was heard today, and nothing is set after it.
+        card.finished = blocks.contains { $0.type == "verdict" }
+        return
+    }
+    let list = steps.a("steps"), ready = steps.s("ready") != nil
     card.eyebrow = steps.s("eyebrow") ?? "مقرّر اليوم"
     card.title = steps.s("title") ?? ""; card.portion = card.title
     card.all = list.count
-    card.done = steps.s("ready") != nil ? list.count : list.filter { $0.s("state") == "done" }.count
+    card.done = ready ? list.count : list.filter { $0.s("state") == "done" }.count
+    // Every step is behind him, or he said that he read it at home.
+    let read = steps.o("secondary")?.b("done") ?? false
+    card.finished = ready || read || (card.all > 0 && card.done == card.all)
 }
 private func parentCard(_ card: inout GlanceCard, _ blocks: [J]) {
     let kids = blocks.first { $0.type == "kids" }?.a("items") ?? [], kid = kids.first { $0.b("selected") }
@@ -104,7 +112,11 @@ private func parentCard(_ card: inout GlanceCard, _ blocks: [J]) {
     else if file != nil { card.say = "لا لقاء اليوم" }
     else { card.say = blocks.first { $0.type == "empty" }?.s("title") ?? "" }
     // One child's portion is named; of several, whichever happens to be open would mislead.
-    if kids.count < 2 { card.portion = blocks.compactMap { $0.o("action")?.o("action") }.first { $0.type == "recite" }?.o("target")?.s("label") ?? "" }
+    if kids.count < 2 {
+        card.portion = blocks.compactMap { $0.o("action")?.o("action") }.first { $0.type == "recite" }?.o("target")?.s("label") ?? ""
+        // The day's report is here, and nothing is left to be heard at home. Of several children one screen speaks for one alone.
+        card.finished = card.portion.isEmpty && blocks.contains { $0.type == "verdict" }
+    }
 }
 private func staffCard(_ card: inout GlanceCard, _ blocks: [J]) {
     // On a day with no sitting the counts are already the next one's: nobody is late for it.

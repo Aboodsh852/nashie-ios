@@ -111,12 +111,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     private struct Bell { let at: DateComponents; let body: String }
     private func rings(after now: Date) -> [Bell] {
         let calendar = Calendar(identifier: .gregorian), start = calendar.startOfDay(for: now), card = Glance.last
+        let finished: Bool = card?.finished == true, portion: String = card?.portion ?? "", told: Int = card?.day ?? 0
         var out: [Bell] = []
         for offset in 0..<430 where out.count < most {
             guard let day = calendar.date(byAdding: .day, value: offset, to: start), days.contains(calendar.component(.weekday, from: day)),
                   let at = calendar.date(bySettingHour: minute / 60 % 24, minute: minute % 60, second: 0, of: day), at > now.addingTimeInterval(5) else { continue }
-            let named = offset < 3 && !(card?.portion ?? "").isEmpty && dayStamp(day) - (card?.day ?? 0) < 3
-            out.append(Bell(at: calendar.dateComponents([.calendar, .year, .month, .day, .hour, .minute], from: at), body: named ? (card?.portion ?? "") : usual))
+            // That day's wird is finished: it keeps quiet, and the days after it ring, without naming what was already read.
+            let stamp: Int = dayStamp(day)
+            if finished && stamp == told { continue }
+            let named: Bool = !finished && !portion.isEmpty && offset < 3 && stamp - told < 3
+            out.append(Bell(at: calendar.dateComponents([.calendar, .year, .month, .day, .hour, .minute], from: at), body: named ? portion : usual))
         }
         if out.count == most, let last = out.popLast() { out.append(Bell(at: last.at, body: card?.girl == true && who == .student ? "افتحي التطبيق ليستمرّ التذكير." : "افتح التطبيق ليستمرّ التذكير.")) }
         return out
