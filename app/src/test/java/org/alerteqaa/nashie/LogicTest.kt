@@ -123,7 +123,7 @@ class LogicTest {
         assertEquals(293, Finder.place("الكهف")[0].page); assertEquals(300, Finder.place("صفحة ٣٠٠")[0].page); assertEquals(518, Finder.place("سورة ق")[0].page)
         assertEquals("الكهف، الآية ١٠", Finder.place("الكهف ١٠")[0].label); assertEquals(82, Finder.place("جزء ٥")[0].page)
         assertEquals(listOf("صفحة ٥", "الجزء ٥"), Finder.place("٥").map { it.label })
-        assertTrue(Finder.place("962790123456").isEmpty()); assertTrue(Finder.place("الكهف ٩٠٠").isEmpty()); assertTrue(Finder.place("صفحة ٦٠٥").isEmpty())
+        assertTrue(Finder.place("99999999999999").isEmpty()); assertTrue(Finder.place("الكهف ٩٠٠").isEmpty()); assertTrue(Finder.place("صفحة ٦٠٥").isEmpty())
     }
     @Test fun aPageIsMarkedAndLifted() {
         val one = Marks.turned(emptyList(), 300, 1L); assertEquals(listOf(300), one.map { it.page })
