@@ -10,5 +10,7 @@ xcodegen generate
 open Nashie.xcodeproj
 ```
 
+`Widgets/` is the home screen's widget; `Shared/` is what it and the app have in common.
+
 `screens/` are answers saved for the picture test, drawn from an invented term: every name, number and message in them is
 made up. `licenses/` holds the terms of the fonts and of three.js. The programme's name and mark are not free to reuse.

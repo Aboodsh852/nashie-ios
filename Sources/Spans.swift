@@ -18,24 +18,70 @@ func spanName(_ surah: Int, _ from: Int, _ to: Int) -> String {
 /// Hamzas and the closing ha aside, so that a search finds the word however it is written.
 func plainArabic(_ text: String) -> String { text.replacingOccurrences(of: "[أإآ]", with: "ا", options: .regularExpression).replacingOccurrences(of: "ة", with: "ه").replacingOccurrences(of: "ى", with: "ي") }
 
-/// The index: surahs, ajza', or a page by its number.
+/// Every verse from one to another, as surah * 1000 + ayah.
+func versesFrom(_ from: Int, _ to: Int) -> [Int] {
+    var out: [Int] = []
+    var surah = max(1, from / 1000), ayah = max(1, from % 1000)
+    while surah <= 114 && surah * 1000 + ayah <= to && out.count < 7000 {
+        out.append(surah * 1000 + ayah)
+        ayah += 1
+        if ayah > ayahCounts[surah - 1] { surah += 1; ayah = 1 }
+    }
+    return out
+}
+/// «الكهف ٥٤–٦١», or «نوح ٢٨ – الجن ٢» when it passes from one surah to another.
+func spanSaid(_ from: Int, _ to: Int) -> String {
+    let a = from / 1000, b = to / 1000
+    guard (1...114).contains(a), (1...114).contains(b) else { return "" }
+    return a == b ? spanName(a, from % 1000, to % 1000) : "\(surahNames[a - 1]) \(ar(from % 1000)) – \(surahNames[b - 1]) \(ar(to % 1000))"
+}
+
+/// The index: a search in the verses, then surahs, ajza', his own marks, or a page by its number.
 struct MushafIndex: View {
     @Environment(\.palette) private var p
-    let go: (Int) -> Void
-    @State private var part = 0; @State private var query = ""
+    @State var part = 0
+    /// The page, and the verse on it when a verse was looked for.
+    let go: (Int, Int?) -> Void
+    @State private var query = ""; @State private var finding = false
     private var page: Int? { numberIn(query).flatMap { (1...604).contains($0) ? $0 : nil } }
     var body: some View {
+        Group { if finding { search } else { index } }.background(p.paper).animation(.easeOut(duration: 0.2), value: finding)
+    }
+    private var search: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button { finding = false } label: { Image(systemName: "chevron.right").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.accent).frame(width: 44, height: 44) }.accessibilityLabel("رجوع إلى الفهرس")
+                Text(speak("ابحث في القرآن", "ابحثي في القرآن")).font(.title2b).foregroundStyle(p.head).accessibilityAddTraits(.isHeader)
+                Spacer()
+            }.padding(.horizontal, 10).padding(.top, 12)
+            FindView { page, verse in go(page, verse) }
+        }
+    }
+    private var index: some View {
         VStack(spacing: 10) {
-            Picker("", selection: $part) { Text("السور").tag(0); Text("الأجزاء").tag(1) }.pickerStyle(.segmented)
-            InputField(label: "اسم السورة أو رقم الصفحة", text: $query)
-            if let page { BrandButton(label: "اذهب إلى صفحة \(ar(page))") { go(page) } }
-            ScrollView { LazyVStack(spacing: 8) { if part == 0 { surahs } else { ForEach(juzPages.indices, id: \.self) { n in IndexRow(number: n + 1, name: "الجزء \(ar(n + 1))", note: "صفحة \(ar(juzPages[n]))") { go(juzPages[n]) } } } }.padding(.bottom, 30) }
-        }.padding(18).background(p.paper)
+            Button { finding = true } label: {
+                HStack(spacing: 12) {
+                    IconTile(icon: "find", tone: "green", size: 42)
+                    Text(speak("ابحث في الآيات", "ابحثي في الآيات")).font(.titleM).foregroundStyle(p.head)
+                    Spacer()
+                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.muted)
+                }.padding(.horizontal, 14).padding(.vertical, 9).background(p.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).contentShape(Rectangle())
+            }.buttonStyle(Press()).accessibilityIdentifier("find")
+            ChoiceBar(options: [(0, "السور"), (1, "الأجزاء"), (2, "علاماتي")], value: part) { part = $0 }
+            if part != 2 { InputField(label: "اسم السورة أو رقم الصفحة", text: $query) }
+            if part != 2, let page { BrandButton(label: "اذهب إلى صفحة \(ar(page))") { go(page, nil) } }
+            ScrollView { LazyVStack(spacing: 8) { list }.padding(.bottom, 30) }
+        }.padding(18)
+    }
+    @ViewBuilder private var list: some View {
+        if part == 0 { surahs }
+        else if part == 1 { ForEach(juzPages.indices, id: \.self) { n in IndexRow(number: n + 1, name: "الجزء \(ar(n + 1))", note: "صفحة \(ar(juzPages[n]))") { go(juzPages[n], nil) } } }
+        else { MarkList { go($0, nil) } }
     }
     private var surahs: some View {
         let wanted = plainArabic(query.trimmingCharacters(in: .whitespaces))
         let found = surahNames.indices.filter { page != nil || wanted.isEmpty || plainArabic(surahNames[$0]).contains(wanted) }
-        return ForEach(found, id: \.self) { n in IndexRow(number: n + 1, name: surahNames[n], note: "صفحة \(ar(surahPages[n]))") { go(surahPages[n]) } }
+        return ForEach(found, id: \.self) { n in IndexRow(number: n + 1, name: surahNames[n], note: "صفحة \(ar(surahPages[n]))") { go(surahPages[n], nil) } }
     }
 }
 struct IndexRow: View {

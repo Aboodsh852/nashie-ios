@@ -29,6 +29,9 @@ struct ScreenView: View {
     @State private var revealed: Reveal?
     @State private var pushed: Route?
     @State private var account = false
+    @State private var harvest: Harvest?
+    /// Several commands are on their way, one after another.
+    @State private var sending = false
 
     private var merged: [String: String] {
         var all = route.params.merging(params) { $1 }
@@ -58,13 +61,14 @@ struct ScreenView: View {
             Button(action.o("confirm")?.s("yes") ?? "نعم", role: action.o("confirm")?.b("destructive") == true ? .destructive : nil) { execute(action) }
             Button("تراجع", role: .cancel) {}
         } message: { action in if let text = action.o("confirm")?.s("text") { Text(text) } }
+        .fullScreenCover(item: $harvest) { book in HarvestBook(harvest: book).environmentObject(session).environment(\.palette, p) }
         .task(id: Session.key(route.id, merged)) { fresh = false; data = session.cached(Session.key(route.id, merged)) ?? data; await load(); await follow() }
     }
     @ViewBuilder private var inside: some View {
         Group {
-            if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx) { account = true } }
+            if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx, perform: perform) { account = true } }
             else if let screen {
-                let blocks = route.id == "account" ? withLook(screen.a("blocks")) : withCircle(route.id, screen.a("blocks"))
+                let blocks = dressed(screen)
                 // A conversation fills the screen; the «read» command that comes with unread messages is sent by opening it.
                 if let chat = blocks.first(where: { $0.type == "chat" }) { ChatView(block: chat, read: readCommand(blocks), run: reload, perform: perform) }
                 else if blocks.contains(where: { $0.type == "garden" }) { GardenHost(blocks: blocks, perform: perform, setParam: setParam) }
@@ -84,6 +88,9 @@ struct ScreenView: View {
         case "wird": WirdScreen(action: next.native!.value).onAppear { session.alone = true }.onDisappear { session.alone = false }
         case "recite": ReciteScreen(target: next.native!.value).onAppear { session.alone = true }.onDisappear { session.alone = false }
         case "page": PageScreen(page: next.native!.value.i("page") ?? 1).modifier(AboveDock())
+        case "voice": VoiceScreen(action: next.native!.value).onAppear { session.alone = true }.onDisappear { session.alone = false }
+        case "find": FindScreen().modifier(AboveDock())
+        case "remind": RemindScreen().modifier(AboveDock())
         case "video": VideoScreen(action: next.native!.value).modifier(AboveDock())
         default: ScreenView(route: next)
         }
@@ -103,8 +110,19 @@ struct ScreenView: View {
     }
     /// The market's balance, for its rewards to say how much is missing.
     private func wallet(_ blocks: [J]) -> Int? { guard route.id == "market", let items = blocks.first(where: { $0.type == "stats" })?.a("items"), items.count == 1 else { return nil }; return numberIn(items[0].s("value")) }
+    /// What the app adds of its own to the server's screen.
+    private func dressed(_ screen: J) -> [J] {
+        let blocks = screen.a("blocks")
+        switch route.id {
+        case "account": return withPhone(blocks)
+        case "garden", "file": return withHarvest(screen, blocks)
+        case "plan": return withApproval(route.id, blocks)
+        // The circle is drawn first: it stands in the place of the counts, and the button over the list it is read from.
+        default: return withEveryone(route.id, withCircle(route.id, blocks))
+        }
+    }
     /// The account also holds what belongs to this phone alone.
-    private func withLook(_ blocks: [J]) -> [J] { let at = blocks.firstIndex { $0.type == "buttons" } ?? blocks.count; return Array(blocks[..<at]) + [J(["type": "theme"])] + Array(blocks[at...]) }
+    private func withPhone(_ blocks: [J]) -> [J] { let at = blocks.firstIndex { $0.type == "buttons" } ?? blocks.count; return Array(blocks[..<at]) + [J(["type": "phone"])] + Array(blocks[at...]) }
     private func reload() { Task { await load() } }
     private func setParam(_ key: String, _ value: String) { if isRoot, Session.sharedParams[key]?.contains(route.id) == true { session.chosen[key] = value } else { params[key] = value } }
     private func readCommand(_ blocks: [J]) -> J? {
@@ -134,6 +152,10 @@ struct ScreenView: View {
         case "wird": pushed = Route(id: "wird", title: action.s("label"), kind: "wird", native: NativeBox(action))
         case "recite": if let target = action.o("target") { pushed = Route(id: "recite", title: target.s("label"), kind: "recite", native: NativeBox(target)) }
         case "video": pushed = Route(id: "video", title: action.s("title"), kind: "video", native: NativeBox(action))
+        case "voice", "find", "remind": pushed = Route(id: action.type, kind: action.type, native: NativeBox(action))
+        case "harvest": if let here = harvestOf(screen) { harvest = here } else { Task { harvest = await harvestNow() } }
+        case "everyone": markEveryone()
+        case "approveAll": confirm = action
         case "link": if let url = URL(string: action.s("url") ?? "") { UIApplication.shared.open(url) }
         default: break
         }
@@ -155,7 +177,45 @@ struct ScreenView: View {
         }
     }
     private static let cheered: Set<String> = ["openChest", "markHome", "submit", "closeSitting", "completeEnrollment", "signPledge"]
+    /// «حضر الكلّ»: each place lights as its mark goes out, and for six seconds all of it can be taken back.
+    private func markEveryone() {
+        let list = unmarked(screen?.a("blocks") ?? [])
+        if sending || list.isEmpty { return }
+        sending = true
+        Task {
+            let out = await inTurn(list) { one in if let now = data { data = shownPresent(now, one.id) } }
+            await load()
+            sending = false
+            if !out.why.isEmpty { session.say(stoppedSaid(out.done.isEmpty ? "" : cameSaid(out.done), out), seconds: 7); return }
+            // The way back is the server's own; where it does not give one for all of them, none is offered.
+            let back = unmarking(screen?.a("blocks") ?? [], out.done.map(\.id))
+            if back.count == out.done.count { session.say(cameSaid(out.done), seconds: 6, undo: { takeBack(back) }) } else { session.say(cameSaid(out.done)) }
+        }
+    }
+    private func takeBack(_ list: [Due]) {
+        if sending { return }
+        sending = true
+        Task {
+            let out = await inTurn(list)
+            await load()
+            sending = false
+            if out.why.isEmpty { session.say("عاد كما كان") } else { session.say(stoppedSaid("", out), seconds: 7) }
+        }
+    }
+    private func approveEveryone() {
+        let list = unapproved(screen?.a("blocks") ?? [])
+        if sending || list.isEmpty { return }
+        sending = true
+        Task {
+            let out = await inTurn(list)
+            await load()
+            sending = false
+            let said = out.done.isEmpty ? "" : "اعتُمد مقرّر " + studentsSaid(out.done)
+            if out.why.isEmpty { session.say(said) } else { session.say(stoppedSaid(said, out), seconds: 7) }
+        }
+    }
     private func execute(_ action: J) {
+        if action.type == "approveAll" { approveEveryone(); return }
         Task {
             do {
                 if action.type == "api" { try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: action.raw["body"] as? [String: Any] ?? [:]) }
@@ -236,12 +296,20 @@ func runsOf(_ rows: [J]) -> [[J]] {
 }
 /// Something still to come, on a page that has more to say: written quietly, in a line of its own.
 struct QuietEmpty: View {
+    @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
+    @Environment(\.dynamicTypeSize) private var type
     let b: J; let perform: (J?) -> Void
     var body: some View {
         WhiteCard(padding: 18) {
-            Text(b.s("title") ?? "").font(.titleS).foregroundStyle(p.greenInk)
-            if let text = b.s("text") { Text(text).font(.title2b).foregroundStyle(p.head).padding(.top, 2) }
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(b.s("title") ?? "").font(.titleS).foregroundStyle(p.greenInk)
+                    if let text = b.s("text") { Text(text).font(.title2b).foregroundStyle(p.head) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                // The words come first: with large letters they take the whole card.
+                if type <= .xxLarge, let art = artOf(icon: b.s("icon"), girl: session.girl) { ArtGround(name: art, height: 64, round: 20).frame(maxWidth: 104) }
+            }
             if let action = b.o("action") { BrandButton(label: action.s("label") ?? "", style: "soft") { perform(action.o("action")) }.padding(.top, 14) }
         }
     }
@@ -262,7 +330,7 @@ struct BlockView: View {
         case "filter": FilterBar(b: block, setParam: setParam)
         case "buttons": Buttons(b: block, perform: perform)
         case "garden": GardenView(b: block).frame(height: 260).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        case "theme": ThemeCard()
+        case "phone": PhoneCard(perform: perform)
         case "circle": if let seats = seatsOf(block.a("rows")) { HalaqaCircle(seats: seats, line: block.s("line"), perform: perform) }
         case "text": TextLines(lines: block.strings("lines"))
         case "chest": ChestCard(b: block, perform: perform)
@@ -448,7 +516,7 @@ private struct SectionHead: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) { Text(b.s("title") ?? "").font(.title2b).foregroundStyle(p.head); if let sub = b.s("sub") { Text(sub).font(.small).foregroundStyle(p.muted) } }
             Spacer()
-            if let a = b.o("action") { Button { perform(a.o("action")) } label: { Text(a.s("label") ?? "").font(.plex(14, .bold)).foregroundStyle(p.accent).padding(.horizontal, 16).frame(minHeight: 40).background(p.card, in: Capsule()).overlay(Capsule().stroke(p.line)) }.buttonStyle(Press()) }
+            if let a = b.o("action") { Button { perform(a.o("action")) } label: { Text(a.s("label") ?? "").font(.plex(14, .bold)).foregroundStyle(p.accent).padding(.horizontal, 16).frame(minHeight: 44).background(p.card, in: Capsule()).overlay(Capsule().stroke(p.line)) }.buttonStyle(Press()) }
         }.padding(.top, 12).padding(.leading, 6)
     }
 }
@@ -855,11 +923,12 @@ private struct TextLines: View {
 }
 
 struct EmptyBlock: View {
+    @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     let b: J; let perform: (J?) -> Void
     var body: some View {
         VStack(spacing: 4) {
-            ZStack { StarShape().fill(p.greenSoft); StarShape().stroke(Brand.green, lineWidth: 1.4).padding(9); Image(systemName: symbol(b.s("icon"))).font(.system(size: 32, weight: .medium)).foregroundStyle(p.greenInk) }.frame(width: 104, height: 104).padding(.bottom, 12)
+            Group { if let art = artOf(icon: b.s("icon"), girl: session.girl) { ArtGround(name: art, height: 150) } else { IconTile(icon: b.s("icon"), tone: "green", size: 84) } }.padding(.bottom, 14)
             Text(b.s("title") ?? "").font(.title2b).foregroundStyle(p.head)
             if let text = b.s("text") { Text(text).font(.body2).foregroundStyle(p.muted) }
             if let a = b.o("action") { BrandButton(label: a.s("label") ?? "") { perform(a.o("action")) }.frame(width: 220).padding(.top, 12) }

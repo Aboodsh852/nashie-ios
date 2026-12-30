@@ -73,6 +73,10 @@ enum Keychain {
     @Published var cheers = 0
     /// The child or the halaqa chosen on one tab is the one the others open on.
     @Published var chosen: [String: String] = [:]
+    /// What the toast lets one take back, for as long as it stands.
+    @Published var undo: (() -> Void)?
+    /// Counts the notices touched outside the app: each opens the first tab.
+    @Published var homeward = 0
     static let sharedParams: [String: Set<String>] = ["student": ["home", "file", "notebook"], "halaqa": ["today", "halaqa"]]
 
     /// The server: NASHIE_BASE in project.yml, or this computer's own while developing.
@@ -87,7 +91,16 @@ enum Keychain {
     var token: String? { Keychain.read("token") }
     private var cacheDir: URL { let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("screens"); try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true); return url }
 
-    func say(_ message: String) { toast = message; UIImpactFeedbackGenerator(style: .light).impactOccurred(); Task { try? await Task.sleep(nanoseconds: 2_600_000_000); if toast == message { toast = nil } } }
+    private var saying = 0
+    func say(_ message: String, seconds: Double = 2.6, undo back: (() -> Void)? = nil) {
+        if message.isEmpty { return }
+        saying += 1; let mine = saying
+        toast = message; undo = back
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        UIAccessibility.post(notification: .announcement, argument: message)
+        Task { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); if saying == mine { hushToast() } }
+    }
+    func hushToast() { toast = nil; undo = nil }
 
     private func request(_ path: String, method: String = "GET", body: Any? = nil) -> URLRequest {
         var req = URLRequest(url: URL(string: path.hasPrefix("http") ? path : base + path)!)
@@ -118,6 +131,7 @@ enum Keychain {
         Keychain.write("token", nil); Keychain.write("account", nil); Keychain.write("outbox", nil)
         try? FileManager.default.removeItem(at: cacheDir)
         shell = nil; chosen = [:]; signedIn = false
+        Keeper.forget()
     }
 
     func login(number: String, password: String) async throws {
@@ -157,7 +171,9 @@ enum Keychain {
         let body = try parse(status, data)
         try? data.write(to: cacheURL(Self.key(id, params)))
         let result = J(body)
-        if let shell = result.o("shell") { self.shell = shell; try? data.write(to: cacheURL("shell")) }
+        // The account's own answer names fewer tabs and does not say who is a girl: it never takes the place of a shell that does.
+        if let shell = result.o("shell"), id != "account" || self.shell == nil { self.shell = shell; try? data.write(to: cacheURL("shell")) }
+        Keeper.saw(id, result)
         return result
     }
 

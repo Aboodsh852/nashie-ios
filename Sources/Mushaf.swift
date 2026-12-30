@@ -125,7 +125,9 @@ func veiled(_ key: String, _ level: Int) -> Bool { let h = abs(key.hashValueStab
 struct PageView: View {
     @Environment(\.palette) private var p
     let number: Int; let mark: (String) -> WordMark?; var onWord: ((Word, Page) -> Void)? = nil
-    @State private var page: Page?; @State private var failed = false; @State private var bsml: String?
+    /// The room left at the two sides.
+    var margin: CGFloat = 10
+    @State private var page: Page?; @State private var failed = false; @State private var bsml: String?; @State private var tries = 0
     var body: some View {
         GeometryReader { geo in
             Group {
@@ -151,13 +153,19 @@ struct PageView: View {
                     .backgroundPreferenceValue(WashKey.self) { spots in GeometryReader { box in washes(spots.map { ($0, box[$0.at]) }, rowHeight) } }
                     .environment(\.layoutDirection, .leftToRight)
                     if tall { ScrollView(.vertical, showsIndicators: false) { lines.frame(maxWidth: .infinity) } } else { lines.frame(maxWidth: .infinity, maxHeight: .infinity) }
-                } else if failed { Text("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.").foregroundStyle(p.muted).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                } else if failed { unread }
                 else { ProgressView().tint(p.accent).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, margin).padding(.vertical, 6)
         .background(p.dark ? p.card : Color(hex: 0xFFFBF2))
-        .task(id: number) { do { page = try await MushafStore.shared.load(number); bsml = try await MushafStore.shared.font("bsml") } catch { failed = true } }
+        .task(id: "\(number)-\(tries)") { failed = false; do { page = try await MushafStore.shared.load(number); bsml = try await MushafStore.shared.font("bsml") } catch { if !Task.isCancelled { failed = true } } }
+    }
+    private var unread: some View {
+        VStack(spacing: 14) {
+            Text(speak("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.", "تعذّر تحميل الصفحة؛ تأكّدي من الاتصال.")).font(.plex(15)).foregroundStyle(p.muted).multilineTextAlignment(.center)
+            BrandButton(label: speak("حمّل الصفحة من جديد", "حمّلي الصفحة من جديد"), style: "soft") { tries += 1 }.frame(width: 220)
+        }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     private func inkOf(_ state: WordMark?) -> Color {
         guard let state else { return p.ink }
@@ -204,59 +212,120 @@ struct PageView: View {
 struct Timing { let from, to: Double; let words: [(Int, Double, Double)] }
 @MainActor final class AyahPlayer: ObservableObject {
     @Published var active: String?; @Published var playing = false; @Published var loading = false; @Published var failed = false
+    /// It fell silent by itself, because its time was up.
+    @Published private(set) var rested = false
+    /// How fast he reads: kept on the phone, and the same wherever he is heard.
+    @Published private(set) var rate: Double
+    /// After how many minutes he stops by himself; none when it is not asked for.
+    @Published private(set) var minutes = 0
+    /// The verse heard last, to go on from after a pause.
+    private(set) var at: Int?
+    private var until: Date?
+    private var turn = 0
     private let player = AVPlayer()
     private var cache: [String: (URL, [Int: Timing])] = [:]
-    private func source(_ reciter: Int, _ surah: Int) async throws -> (URL, [Int: Timing]) {
-        if let hit = cache["\(reciter):\(surah)"] { return hit }
-        let (data, _) = try await URLSession.shared.data(from: URL(string: "https://api.qurancdn.com/api/qdc/audio/reciters/\(reciter)/audio_files?chapter=\(surah)&segments=true")!)
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any], let file = (root["audio_files"] as? [[String: Any]])?.first, let url = URL(string: file["audio_url"] as? String ?? "") else { throw URLError(.badServerResponse) }
-        var ayahs: [Int: Timing] = [:]
-        for t in file["verse_timings"] as? [[String: Any]] ?? [] {
-            guard let key = t["verse_key"] as? String, let ayah = Int(key.split(separator: ":")[1]) else { continue }
-            let segments = (t["segments"] as? [[NSNumber]] ?? []).filter { $0.count >= 3 }.map { ($0[0].intValue, $0[1].doubleValue, $0[2].doubleValue) }
-            ayahs[ayah] = Timing(from: (t["timestamp_from"] as? NSNumber)?.doubleValue ?? 0, to: (t["timestamp_to"] as? NSNumber)?.doubleValue ?? 0, words: segments)
+    init() { let kept = UserDefaults.standard.double(forKey: "listen-rate"); rate = kept == 0 ? 1 : kept }
+    func pace(_ value: Double) { rate = value; UserDefaults.standard.set(value, forKey: "listen-rate"); if playing && player.rate > 0 { player.rate = Float(value) } }
+    func rest(after value: Int) { minutes = value; rested = false; until = value > 0 && playing ? Date().addingTimeInterval(Double(value) * 60) : nil }
+
+    /// What is kept on the phone first; otherwise the surah's own file on the network.
+    private func source(_ reciter: Int, _ code: Int) async throws -> (URL, [Int: Timing]) {
+        if let kept = Shelf.find(reciter, code) { return kept }
+        let name = "\(reciter):\(code / 1000)"
+        if let hit = cache[name] { return hit }
+        let found = try await surahSound(reciter, code / 1000)
+        cache[name] = found
+        return found
+    }
+    private func item(_ url: URL) -> AVPlayerItem {
+        let made = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL]))
+        made.audioTimePitchAlgorithm = .timeDomain
+        return made
+    }
+    /// The verses in order, each as many times as asked. With `again`, those are then recited over and over until he is stopped.
+    func play(reciter: Int, codes: [Int], rounds: Int, again: [Int] = [], done: @escaping () -> Void = {}) async {
+        turn += 1; let mine = turn
+        let held = (try? Sound.take()) != nil
+        playing = true; failed = false; rested = false
+        if minutes > 0 && until == nil { until = Date().addingTimeInterval(Double(minutes) * 60) }
+        defer {
+            if held { Sound.leave() }
+            if turn == mine { loading = false; playing = false; active = nil; player.pause() }
         }
-        cache["\(reciter):\(surah)"] = (url, ayahs)
-        return (url, ayahs)
-    }
-    func play(reciter: Int, codes: [Int], rounds: Int, done: @escaping () -> Void = {}) async {
-        try? AVAudioSession.sharedInstance().setCategory(.playback); try? AVAudioSession.sharedInstance().setActive(true)
-        playing = true; failed = false
-        defer { loading = false; playing = false; active = nil; player.pause() }
         do {
-            for code in codes where playing {
-                let surah = code / 1000, ayah = code % 1000
-                loading = true
-                let (url, ayahs) = try await source(reciter, surah)
-                guard let timing = ayahs[ayah] else { continue }
-                if (player.currentItem?.asset as? AVURLAsset)?.url != url { player.replaceCurrentItem(with: AVPlayerItem(url: url)) }
-                loading = false
-                for _ in 0..<rounds where playing {
-                    await player.seek(to: CMTime(seconds: timing.from / 1000, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
-                    player.play()
-                    while playing && player.currentTime().seconds * 1000 < timing.to {
-                        let now = player.currentTime().seconds * 1000
-                        if let word = timing.words.first(where: { now >= $0.1 && now < $0.2 }) { active = "\(surah):\(ayah):\(word.0)" }
-                        try await Task.sleep(nanoseconds: 40_000_000)
-                    }
-                    player.pause()
-                    if playing && rounds > 1 { try await Task.sleep(nanoseconds: 700_000_000) }
-                }
+            var list = codes
+            while goes(mine) {
+                var heard = false
+                for code in list where goes(mine) { if try await verse(code, reciter, rounds, mine) { heard = true } }
+                if again.isEmpty || !heard { break }
+                list = again
             }
-            if playing { done() }
-        } catch { failed = true }
+            if goes(mine) { done() }
+        } catch { if turn == mine && !(error is CancellationError) { failed = true } }
     }
-    func stop() { playing = false; player.pause() }
+    private func goes(_ mine: Int) -> Bool { playing && turn == mine }
+    /// False when he does not have this verse.
+    private func verse(_ code: Int, _ reciter: Int, _ rounds: Int, _ mine: Int) async throws -> Bool {
+        // His time is up: he ends with a verse, not in the middle of one.
+        if let limit = until, Date() >= limit { until = nil; minutes = 0; rested = true; playing = false; return false }
+        loading = true
+        let (url, verses) = try await source(reciter, code)
+        guard goes(mine) else { return false }
+        loading = false
+        guard let timing = verses[code % 1000] else { return false }
+        if (player.currentItem?.asset as? AVURLAsset)?.url != url || player.currentItem?.status == .failed { player.replaceCurrentItem(with: item(url)) }
+        at = code
+        for _ in 0..<max(1, rounds) where goes(mine) {
+            await player.seek(to: CMTime(seconds: timing.from / 1000, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+            guard goes(mine) else { return true }
+            player.play(); player.rate = Float(rate)
+            try await follow(code, timing, mine)
+            if turn == mine { player.pause() }
+            if goes(mine) && rounds > 1 { try await Task.sleep(nanoseconds: 700_000_000) }
+        }
+        return true
+    }
+    private func follow(_ code: Int, _ timing: Timing, _ mine: Int) async throws {
+        var silent = 0
+        while goes(mine) {
+            let now = player.currentTime().seconds * 1000
+            if now >= timing.to { return }
+            if player.currentItem?.status == .failed { throw URLError(.cannotLoadFromNetwork) }
+            silent = player.timeControlStatus == .paused ? silent + 1 : 0
+            if silent > 8 {
+                // His file has come to its end; otherwise something outside hushed him: a call, or the headphones pulled out.
+                let whole = player.currentItem?.duration.seconds ?? 0
+                if whole.isFinite && whole > 0 && now / 1000 >= whole - 0.6 { return }
+                playing = false; return
+            }
+            if let word = timing.words.first(where: { now >= $0.1 && now < $0.2 }) {
+                let key = "\(code / 1000):\(code % 1000):\(word.0)"
+                if active != key { active = key }
+            }
+            try await Task.sleep(nanoseconds: 40_000_000)
+        }
+    }
+    /// Stopped by hand: the time he was given begins anew when he is started again.
+    func stop() { playing = false; until = nil; player.pause() }
 }
 
 /* ——— «مصحفي» ——— */
 struct MushafTab: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
-    let ctx: J; let account: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    let ctx: J
+    /// Which tool it opens with: none, listening, or his own test.
+    var opening = "none"
+    let perform: (J?) -> Void; let account: () -> Void
     @State private var page = 1; @State private var ready = false; @State private var past = true; @State private var tool = "none"; @State private var level = 1; @State private var rounds = 3; @State private var peeks: Set<String> = []; @State private var picking = false; @State private var started = Date()
     @State private var peekPage = 0; @State private var choosing = false; @State private var picked: Int?
     @State private var carry = false
+    /// The passage is recited over and over.
+    @State private var again = false
+    /// A verse that was looked for: it stands under the soft wash until its page is left.
+    @State private var spot: Int?
+    @State private var full = false
     /// The bar follows the page: what it says of the surah and the juz is read once the page itself is here.
     @State private var here: Page?
     private var open: Page? { here?.number == page ? here : MushafStore.shared.cached(page) }
@@ -264,7 +333,17 @@ struct MushafTab: View {
     private var pageLine: String { "صفحة \(ar(page))" + (open.map { " · الجزء \(ar($0.juz))" } ?? "") }
     private var reciter: Int { picked ?? ctx.i("reciter") ?? 6 }
     private var reciterName: String? { ctx.a("reciters").first { $0.i("id") == reciter }?.s("name") }
-    private var listenHint: String { if player.failed { return "تعذّر الاستماع" }; if player.loading { return "لحظة…" }; return ctx.b("girl") ? "اضغطي آيةً لتسمعيها" : "اضغط آيةً لتسمعها" }
+    private var girl: Bool { ctx.b("girl") }
+    private var planned: Portion? {
+        guard let portion = ctx.o("planned"), let from = portion.i("from"), let to = portion.i("to"), from >= 1001, to >= from else { return nil }
+        return Portion(from: from, to: to, reciter: reciter)
+    }
+    private var listenHint: String {
+        if player.failed { return girl ? "لا صوت الآن. المسي زرّ التشغيل لتعيدي" : "لا صوت الآن. المس زرّ التشغيل لتعيد" }
+        if player.loading { return "لحظة…" }
+        if player.rested { return girl ? "توقّف كما طلبتِ" : "توقّف كما طلبت" }
+        return girl ? "اضغطي آيةً لتسمعيها" : "اضغط آيةً لتسمعها"
+    }
     private func choose(_ id: Int) {
         player.stop(); picked = id
         guard let student = ctx.s("studentId") else { return }
@@ -272,51 +351,151 @@ struct MushafTab: View {
     }
     @StateObject private var player = AyahPlayer()
     var body: some View {
-        let girl = ctx.b("girl")
-        let tone = Dictionary(ctx.a("marked").compactMap { m in m.s("key").map { ($0, m.s("tone")) } }, uniquingKeysWith: { a, _ in a })
+        let tone: [String: String] = Dictionary(ctx.a("marked").map { ($0.s("key") ?? "", $0.s("tone") ?? "error") }, uniquingKeysWith: { a, _ in a })
         let own = Set(ctx.strings("self"))
+        let flagged = Set(Marks.shared.list.map(\.page))
         VStack(spacing: 0) {
-            // The surah itself is the screen's title: one bar, and the rest is the page's.
-            HStack(spacing: 8) {
-                Button { picking = true } label: { VStack(alignment: .leading, spacing: 0) { Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.headline2).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.7); Text(pageLine).font(.small).foregroundStyle(p.muted) } }.buttonStyle(Press())
-                Spacer()
-                if let planned = ctx.o("planned"), let target = planned.i("page") { Chip(label: "وِرد اليوم", selected: false, tone: "green") { withAnimation { page = target } } }
-                Chip(label: "المواضع", selected: past) { past.toggle() }
-                Button(action: account) { Image(systemName: "person").font(.system(size: 18, weight: .medium)).foregroundStyle(p.accent).frame(width: 44, height: 44).background(p.card, in: Circle()).overlay(Circle().stroke(p.line.opacity(0.7))) }.buttonStyle(Press()).accessibilityLabel("الحساب").accessibilityIdentifier("account")
-            }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 8)
+            bar(flagged.contains(page))
             if ready {
-                TabView(selection: $page) { ForEach(1...604, id: \.self) { n in PageView(number: n, mark: { key in WordMark(tone: past && tool != "test" ? tone[key] ?? nil : nil, hidden: tool == "test" && veiled(key, level) && !peeks.contains(key), active: player.active == key, focus: past && tool != "test" && own.contains(key)) }, onWord: handler).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
+                TabView(selection: $page) { ForEach(1...604, id: \.self) { n in leaf(n, tone, own, flagged.contains(n)).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
             } else { Color.clear }
-            if tool == "listen" {
-                HStack { Button { toggleListen() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").foregroundStyle(p.accent).frame(width: 40, height: 40) }; Button { choosing = true } label: { VStack(alignment: .leading, spacing: 1) { if let name = reciterName { Text(name).font(.titleS).foregroundStyle(p.accent).lineLimit(1) }; Text(listenHint).font(.small).foregroundStyle(p.muted) } }.disabled(ctx.a("reciters").count < 2); Spacer(); ForEach([1, 3, 5], id: \.self) { n in Chip(label: "×\(ar(n))", selected: rounds == n) { rounds = n } } }.padding(.horizontal, 10).padding(.vertical, 3).background(p.tint)
-            } else if tool == "test" {
-                HStack { Text(girl ? "اقرئي من حفظكِ" : "اقرأ من حفظك").font(.small).foregroundStyle(p.muted); Spacer(); ForEach([(1, "قليل"), (2, "كثير"), (3, "الكلّ")], id: \.0) { n, l in Chip(label: l, selected: level == n) { level = n } } }.padding(.horizontal, 10).padding(.vertical, 6).background(p.tint)
-            }
-            HStack(spacing: 8) {
-                BrandButton(label: girl ? "استمعي" : "استمع", icon: "listen", style: tool == "listen" ? "primary" : "soft") { flush(); player.stop(); tool = tool == "listen" ? "none" : "listen" }
-                BrandButton(label: girl ? "اختبري نفسكِ" : "اختبر نفسك", icon: "mic", style: tool == "test" ? "primary" : "soft") { flush(); player.stop(); tool = tool == "test" ? "none" : "test" }
-            }.padding(.horizontal, 12).padding(.vertical, 6)
+            if tool == "listen" { listening } else if tool == "test" { testing }
+            foot
         }
         .task(id: page) { if ready, let loaded = try? await MushafStore.shared.load(page), !Task.isCancelled { here = loaded } }
-        .onAppear { if !ready { page = ctx.i("page") ?? 1; ready = true } }
-        .onChange(of: page) { _, value in flush(); if carry { carry = false; Task { if let loaded = try? await MushafStore.shared.load(value) { await listen(orderedCodes(loaded)) } } } else { player.stop() }; Task { for near in [value + 1, value - 1, value + 2] where (1...604).contains(near) { _ = try? await MushafStore.shared.load(near) } } }
+        .onAppear { if !ready { page = ctx.i("page") ?? 1; tool = opening; ready = true } }
+        .onChange(of: page) { _, value in turned(to: value) }
+        .onChange(of: player.active) { _, key in follow(key) }
+        .onChange(of: again) { _, _ in if player.playing { Task { await resume() } } }
         .onDisappear { flush(); player.stop() }
-        .confirmationDialog("القارئ", isPresented: $choosing, titleVisibility: .visible) { ForEach(ctx.a("reciters")) { r in Button([r.s("name"), r.s("style")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")) { if let id = r.i("id") { choose(id) } } } }
-        .sheet(isPresented: $picking) { MushafIndex { chosen in picking = false; page = chosen }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
+        .sheet(isPresented: $choosing) { listenSheet }
+        .sheet(isPresented: $picking) { index }
+        .fullScreenCover(isPresented: $full) { whole }
+    }
+    private var listenSheet: some View {
+        ListenSheet(player: player, reciters: ctx.a("reciters"), reciter: reciter, hasPortion: planned != nil, choose: choose, rounds: $rounds, again: $again)
+            .environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents([.medium, .large]).presentationCornerRadius(26)
+    }
+    private var index: some View {
+        MushafIndex { chosen, verse in picking = false; go(chosen, verse) }
+            .environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26)
+    }
+    private var whole: some View {
+        FullMushaf(page: page, spot: spot) { left in page = left }
+            .environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
+    }
+    private func go(_ to: Int, _ verse: Int?) { withAnimation { page = min(604, max(1, to)) }; spot = verse }
+    /// One page: what was marked on it, what he uncovered himself, and the verse he looked for.
+    private func leaf(_ n: Int, _ tone: [String: String], _ own: Set<String>, _ flagged: Bool) -> some View {
+        PageView(number: n, mark: { key in wordMark(key, tone, own) }, onWord: handler)
+            .overlay(alignment: .topTrailing) { if flagged { Ribbon().padding(.trailing, 1).transition(.move(edge: .top).combined(with: .opacity)) } }
+    }
+    private func wordMark(_ key: String, _ tone: [String: String], _ own: Set<String>) -> WordMark {
+        if tool == "test" { return WordMark(hidden: veiled(key, level) && !peeks.contains(key), active: player.active == key) }
+        let sought = spot != nil && codeOf(key) == spot
+        return WordMark(tone: past ? tone[key] : nil, active: player.active == key, focus: sought || (past && own.contains(key)))
+    }
+    /// The surah itself is the screen's title: one bar, and the rest is the page's.
+    private func bar(_ flagged: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button { picking = true } label: { heading }.buttonStyle(Press()).accessibilityHint("يفتح الفهرس والبحث وعلاماتك").accessibilityIdentifier("index")
+            Spacer(minLength: 0)
+            if let planned, !(pageOf(planned.from)...pageOf(planned.to)).contains(page) { Chip(label: "وِرد اليوم", selected: false, tone: "green") { go(pageOf(planned.from), nil) }.fixedSize() }
+            RoundTool(icon: flagged ? "bookmark.fill" : "bookmark", label: flagged ? "على هذه الصفحة علامة، ارفعها" : "ضع علامةً على الصفحة", lit: flagged) { mark() }.accessibilityIdentifier("bookmark")
+            Menu {
+                Button { full = true } label: { Label("ملء الشاشة", systemImage: "arrow.up.left.and.arrow.down.right") }
+                Toggle(isOn: $past) { Label("المواضع", systemImage: "highlighter") }
+            } label: { RoundFace(icon: "ellipsis", lit: false) }.accessibilityLabel("المزيد").accessibilityIdentifier("more")
+            RoundTool(icon: "person", label: "الحساب", lit: false, act: account).accessibilityIdentifier("account")
+        }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 8)
+    }
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.headline2).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.6)
+            Text(pageLine).font(.small).foregroundStyle(p.muted).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+    private func mark() {
+        let put = withAnimation(still ? nil : .spring(response: 0.35, dampingFraction: 0.7)) { Marks.shared.touch(page) }
+        session.say(put ? "وُضعت العلامة" : "رُفعت العلامة")
+    }
+    private var listening: some View {
+        HStack(spacing: 6) {
+            Button { toggleListen() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 19)).foregroundStyle(p.accent).frame(width: 44, height: 44) }.accessibilityLabel(player.playing ? "أوقف القارئ" : "شغّل القارئ")
+            Button { choosing = true } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Label(reciterName ?? "الاستماع", systemImage: "slider.horizontal.3").labelStyle(TrailingIcon()).font(.titleS).foregroundStyle(p.accent).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(listenHint).font(.small).foregroundStyle(p.muted).lineLimit(2).multilineTextAlignment(.leading)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.accessibilityHint("القارئ والسرعة والتكرار").accessibilityIdentifier("listen-more")
+            Spacer(minLength: 0)
+            ForEach([1, 3, 5], id: \.self) { n in Chip(label: "×\(ar(n))", selected: rounds == n) { rounds = n }.fixedSize() }
+        }.padding(.horizontal, 10).padding(.vertical, 3).background(p.tint)
+    }
+    private var testing: some View {
+        HStack {
+            Text(girl ? "اقرئي من حفظكِ" : "اقرأ من حفظك").font(.small).foregroundStyle(p.muted)
+            Spacer()
+            ForEach([(1, "قليل"), (2, "كثير"), (3, "الكلّ")], id: \.0) { n, l in Chip(label: l, selected: level == n) { level = n } }
+        }.padding(.horizontal, 10).padding(.vertical, 6).background(p.tint)
+    }
+    private var foot: some View {
+        HStack(spacing: 8) {
+            BrandButton(label: girl ? "استمعي" : "استمع", icon: "listen", style: tool == "listen" ? "primary" : "soft") { flush(); player.stop(); tool = tool == "listen" ? "none" : "listen" }
+            BrandButton(label: girl ? "اختبري نفسكِ" : "اختبر نفسك", icon: "mic", style: tool == "test" ? "primary" : "soft") { flush(); player.stop(); tool = tool == "test" ? "none" : "test" }
+            Button { flush(); player.stop(); record() } label: {
+                Image(systemName: symbol("voice")).font(.system(size: 19, weight: .semibold)).foregroundStyle(p.accent).frame(width: 56, height: 52).background(p.accentSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }.buttonStyle(Press()).accessibilityLabel(girl ? "سجّلي واسمعي نفسكِ" : "سجّل واسمع نفسك").accessibilityIdentifier("voice")
+        }.padding(.horizontal, 12).padding(.vertical, 6)
+    }
+    /// His portion of today; without one, the page he is on is his to choose there.
+    private func record() {
+        var action: [String: Any] = ["type": "voice", "reciter": reciter]
+        if let planned { action["from"] = planned.from; action["to"] = planned.to }
+        perform(J(action))
+    }
+    private func turned(to value: Int) {
+        flush()
+        if let verse = spot, pageOf(verse) != value { spot = nil }
+        if carry { carry = false } else { player.stop() }
+        Task { for near in [value + 1, value - 1, value + 2] where (1...604).contains(near) { _ = try? await MushafStore.shared.load(near) } }
+    }
+    /// While a passage of several pages is repeated, the page turns with him.
+    private func follow(_ key: String?) {
+        guard again, tool == "listen", let key else { return }
+        let due = pageOf(codeOf(key))
+        if due != page { carry = true; withAnimation { page = due } }
     }
     private var handler: ((Word, Page) -> Void)? {
-        if tool == "listen" { return { word, page in guard word.isWord, let key = word.key else { return }; let codes = orderedCodes(page); let start = codes.firstIndex(of: codeOf(key)) ?? 0; player.stop(); Task { try? await Task.sleep(nanoseconds: 60_000_000); await listen(Array(codes[start...])) } } }
+        if tool == "listen" { return { word, page in guard word.isWord, let key = word.key else { return }; Task { await listen(page, from: codeOf(key)) } } }
         if tool == "test" { return { word, page in if let key = word.key, veiled(key, level) { peekPage = page.number; peeks.insert(key) } } }
         return nil
     }
+    /// What he recites over and over: today's portion when this page holds some of it, otherwise the page.
+    private func passage(_ codes: [Int]) -> [Int] {
+        guard let planned, codes.contains(where: { (planned.from...planned.to).contains($0) }) else { return codes }
+        return versesFrom(planned.from, planned.to)
+    }
     /// The reciter goes on to the next page by himself; a page turned by hand stops him.
-    private func listen(_ codes: [Int]) async {
+    private func listen(_ loaded: Page, from verse: Int? = nil) async {
+        let codes = orderedCodes(loaded), all = again ? passage(codes) : codes
+        var first = all
+        if let verse { first = Array((all.contains(verse) ? all : codes).drop { $0 != verse }) }
         var finished = false
-        await player.play(reciter: reciter, codes: codes, rounds: rounds) { finished = true }
-        if finished && page < 604 && tool == "listen" { carry = true; withAnimation { page += 1 } }
+        await player.play(reciter: reciter, codes: first, rounds: rounds, again: again ? all : []) { finished = true }
+        guard finished, tool == "listen", page == loaded.number, page < 604 else { return }
+        carry = true
+        withAnimation { page += 1 }
+        if let next = try? await MushafStore.shared.load(loaded.number + 1), tool == "listen", page == next.number { await listen(next) }
     }
     private func orderedCodes(_ page: Page) -> [Int] { var seen = Set<Int>(); return page.words.compactMap { $0.key.map(codeOf) }.filter { seen.insert($0).inserted } }
-    private func toggleListen() { if player.playing { player.stop() } else if let cached = MushafStore.shared.cached(page) { Task { await listen(orderedCodes(cached)) } } }
+    /// He goes on from the verse he stopped at.
+    private func toggleListen() { if player.playing { player.stop() } else { Task { await resume() } } }
+    private func resume() async {
+        guard let loaded = try? await MushafStore.shared.load(page) else { session.say(speak("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.", "تعذّر تحميل الصفحة؛ تأكّدي من الاتصال.")); return }
+        let codes = orderedCodes(loaded), last = player.at
+        await listen(loaded, from: codes.first { $0 == last } ?? codes.first)
+    }
     private func flush() {
         defer { peeks = []; started = Date() }
         guard let student = ctx.s("studentId"), !peeks.isEmpty, let cached = MushafStore.shared.cached(peekPage) else { return }  // The page they were uncovered on, which may already have been turned.
@@ -329,15 +508,21 @@ struct MushafTab: View {
     }
 }
 
-/// One page and its neighbours, only to be read.
+/// One page and its neighbours, only to be read; a verse that was looked for stands under the soft wash until its page is left.
 struct PageScreen: View {
+    @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     let page: Int
-    @State private var shown = 0
+    var spot: Int? = nil
+    @State private var shown = 0; @State private var left = false; @State private var full = false
+    private var sought: Int? { left ? nil : spot }
     var body: some View {
-        Group { if shown > 0 { TabView(selection: $shown) { ForEach(1...604, id: \.self) { n in PageView(number: n, mark: { _ in nil }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never)) } else { Color.clear } }
+        Group { if shown > 0 { TabView(selection: $shown) { ForEach(1...604, id: \.self) { n in PageView(number: n, mark: { key in sought != nil && codeOf(key) == sought ? WordMark(focus: true) : nil }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never)) } else { Color.clear } }
             .background(p.paper).navigationTitle("صفحة \(ar(max(1, shown)))").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { full = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("ملء الشاشة") } }
             .onAppear { if shown == 0 { shown = min(604, max(1, page)) } }
+            .onChange(of: shown) { _, value in if value != page { left = true } }
+            .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, shown), spot: sought) { last in shown = last }.environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
     }
 }
 
@@ -359,6 +544,7 @@ struct WirdScreen: View {
             TabView(selection: $page) { ForEach(first...last, id: \.self) { n in PageView(number: n, mark: { key in let code = codeOf(key), inside = (from...to).contains(code); return WordMark(hidden: inside && ((step == 1 && veiled(key, veil)) || (step == 2 && !revealed.contains(code))), active: player.active == key, focus: inside) }, onWord: { word, _ in if step == 2, word.isWord, let key = word.key { let code = codeOf(key); if (from...to).contains(code) { revealed.insert(code) } } }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
             VStack(spacing: 8) {
                 if step == 0 {
+                    if player.failed { Text(girl ? "تعذّر الاستماع. تأكّدي من الشبكة ثم أعيدي." : "تعذّر الاستماع. تأكّد من الشبكة ثم أعد.").font(.titleS).foregroundStyle(p.accent) }
                     BrandButton(label: player.playing ? "إيقاف" : girl ? "شغّلي بصوت القارئ ثلاث مرّات" : "شغّل بصوت القارئ ثلاث مرّات", icon: "listen") { if player.playing { player.stop() } else { Task { await player.play(reciter: action.i("reciter") ?? 6, codes: codes, rounds: 3) { listens += 3 } } } }
                     BrandButton(label: "التالي: كرّر", style: "soft") { player.stop(); advance(1, span) }
                 } else if step == 1 {

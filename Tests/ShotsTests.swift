@@ -67,6 +67,43 @@ final class ShotsTests: XCTestCase {
         keep("door-signin")
     }
 
+    /// The three pages before the door, turned as they are the first time; then the door.
+    func testWelcome() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_WELCOME": "1"]
+        app.launch()
+        let next = app.buttons["welcome-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "the welcome did not open")
+        for page in 1...3 { Thread.sleep(forTimeInterval: 1.4); keep("welcome-\(page)"); next.tap() }
+        XCTAssertTrue(app.staticTexts["الدخول إلى حسابك"].waitForExistence(timeout: 10), "the door did not come after the welcome")
+    }
+
+    /// The screens the app makes by itself, from the same saved answers: each is pictured under its own name.
+    private func more(_ role: String, large: Bool = false) throws {
+        let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role, "NASHIE_MORE": "1"]
+        if large { app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
+        app.launch()
+        let next = app.buttons["next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "\(role): the first screen did not open")
+        let count = Int(next.label.split(separator: "/").last ?? "") ?? 0
+        XCTAssertGreaterThan(count, 0, "\(role): no screens of its own")
+        for number in 1...max(1, count) {
+            let name = next.value as? String ?? "\(number)"
+            if name == "found" { XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'صفحة ٣٠٠' OR label CONTAINS 'صفحة ٥٠٢'")).firstMatch.waitForExistence(timeout: 30), "\(role): the verse was not found") }
+            Thread.sleep(forTimeInterval: number == 1 || name.hasPrefix("harvest") ? 2.8 : 1.8)
+            XCTAssertFalse(app.staticTexts["no harvest"].exists, "\(role): no harvest was read from the saved screens")
+            keep("\(role)-new-\(large ? "large-" : "")\(name)")
+            if number < count { next.tap() }
+        }
+    }
+    func testNewStudent() throws { try more("student") }
+    func testNewStudentGirl() throws { try more("student-girl") }
+    func testNewParent() throws { try more("parent") }
+    func testNewTeacher() throws { try more("teacher") }
+    func testNewStudentLargeLetters() throws { try more("student", large: true) }
+
     /* ——— In use, not only in pictures ——— */
     /// The app from its door, with its own network code; the answers and what is sent stay inside it.
     private func enter(_ role: String, refusedFirst: Bool = false) throws -> XCUIApplication {
@@ -140,5 +177,60 @@ final class ShotsTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'الثلاثاء'")).firstMatch.tap(); keep("use-6-request")
         submit.tap()
         XCTAssertTrue(wrote(app, "bookSlot"), "the request did not reach the server")
+    }
+    private func sent(_ app: XCUIApplication, _ what: String) -> Int { app.descendants(matching: .any)["writes"].firstMatch.label.components(separatedBy: what).count - 1 }
+    private func reachable(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.buttons.matching(identifier: id).allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons[id].firstMatch }
+
+    /// Everyone without a mark is made present at one touch, and it can be taken back; then every plan is approved after one question.
+    func testTeacherMarksEveryoneAndTakesItBack() throws {
+        let app = try enter("teacher")
+        XCTAssertTrue(app.buttons["primary"].waitForExistence(timeout: 20))
+        let all = app.buttons["حضر الكلّ"].firstMatch
+        for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
+        all.tap()
+        let undo = app.buttons["undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 8), "the server offers a way back, and it is not shown"); keep("use-7-everyone")
+        undo.tap()
+        XCTAssertTrue(said(app, "عاد كما كان"), "taking it back is not said")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(sent(app, "setAttendance"), 2, "one was without a mark: one command to mark him, and one to take it back")
+        app.buttons["tab-plan"].tap()
+        let approve = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'اعتمد الكلّ'")).firstMatch
+        XCTAssertTrue(approve.waitForExistence(timeout: 15)); approve.tap()
+        let yes = app.alerts.buttons["اعتمد الكلّ"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 6), "nothing was asked before approving all"); keep("use-8-approve")
+        XCTAssertEqual(sent(app, "approvePlans"), 0, "approved before the answer")
+        yes.tap()
+        XCTAssertTrue(wrote(app, "approvePlans"))
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(sent(app, "approvePlans"), 4)
+    }
+    /// A page is marked, another is found from the index, and signing out forgets the mark.
+    func testStudentMarksAndFindsAndLeaves() throws {
+        let app = try enter("student")
+        let mushaf = app.buttons["tab-mushaf"]
+        XCTAssertTrue(mushaf.waitForExistence(timeout: 20)); mushaf.tap()
+        let ribbon = app.buttons["bookmark"]
+        XCTAssertTrue(ribbon.waitForExistence(timeout: 15)); Thread.sleep(forTimeInterval: 2); ribbon.tap()
+        XCTAssertTrue(said(app, "وُضعت العلامة"), "the mark is not said"); keep("use-9-marked-page")
+        app.buttons["index"].tap()
+        let find = app.buttons["find"]
+        XCTAssertTrue(find.waitForExistence(timeout: 8)); find.tap()
+        let page = app.buttons.matching(NSPredicate(format: "label CONTAINS 'صفحة ٣٠٠'")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 8)); page.tap(); Thread.sleep(forTimeInterval: 2); keep("use-10-place")
+        page.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'index' AND label CONTAINS 'الكهف'")).firstMatch.waitForExistence(timeout: 10), "the page found did not open")
+        reachable(app, "account").tap()
+        let leave = app.buttons["تسجيل الخروج"]
+        XCTAssertTrue(app.buttons["phone-remind"].waitForExistence(timeout: 10), "what belongs to the phone is not on the account's page"); keep("use-11-account")
+        for _ in 0..<6 where !(leave.exists && leave.isHittable) { app.swipeUp(velocity: .slow) }
+        leave.tap()
+        let number = app.textFields["number"], password = app.secureTextFields["password"]
+        XCTAssertTrue(number.waitForExistence(timeout: 15), "signing out did not come back to the door")
+        number.tap(); number.typeText("260001"); password.tap(); password.typeText("studio"); app.buttons["دخول"].tap()
+        XCTAssertTrue(mushaf.waitForExistence(timeout: 20)); mushaf.tap()
+        XCTAssertTrue(app.buttons["index"].waitForExistence(timeout: 15)); app.buttons["index"].tap()
+        app.buttons["علاماتي"].tap()
+        XCTAssertTrue(said(app, "لا علامات بعد"), "the mark outlived the account")
     }
 }

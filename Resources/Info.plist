@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>org.alerteqaa.nashie.look</string></array>
 	<key>CFBundleDevelopmentRegion</key><string>ar</string>
 	<key>CFBundleDisplayName</key><string>ناشئ وناشئة</string>
 	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
@@ -14,8 +15,10 @@
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>LSRequiresIPhoneOS</key><true/>
+	<key>NSMicrophoneUsageDescription</key><string>لتسجّل تلاوتك وتسمعها بجانب صوت القارئ، حين تطلب ذلك. الصوت يبقى على هاتفك، ولا يُرسَل إلى أحد.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>لتحفظ صورة حصادك في صورك إن اخترت ذلك.</string>
 	<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
-	<key>UIBackgroundModes</key><array><string>audio</string></array>
+	<key>UIBackgroundModes</key><array><string>audio</string><string>fetch</string></array>
 	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>LaunchBackground</string></dict>
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 	<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>

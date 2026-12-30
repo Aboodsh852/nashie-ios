@@ -234,19 +234,29 @@ struct Dock: View {
 }
 
 /// Light, dark, or as the phone is: kept on this phone.
-struct ThemeCard: View {
-    @Environment(\.palette) private var p
+struct LookBar: View {
     @AppStorage("look") private var look = "auto"
-    private let looks: [(String, String)] = [("auto", "كالهاتف"), ("light", "فاتح"), ("dark", "داكن")]
+    var body: some View { ChoiceBar(options: [("auto", "كالهاتف"), ("light", "فاتح"), ("dark", "داكن")], value: look) { look = $0 } }
+}
+
+/// What was just done, said over the screen for a moment; with the way back where there is one.
+struct ToastView: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.palette) private var p
     var body: some View {
-        WhiteCard {
-            HStack(spacing: 13) { IconTile(icon: "settings", tone: "blue"); Text("مظهر التطبيق").font(.titleM).foregroundStyle(p.head) }
-            HStack(spacing: 0) { ForEach(looks, id: \.0) { mode, label in part(mode, label) } }.padding(3).background(p.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).padding(.top, 12)
-        }
-    }
-    private func part(_ mode: String, _ label: String) -> some View {
-        let on = look == mode
-        return Button { withAnimation(.easeOut(duration: 0.22)) { look = mode } } label: { Text(label).font(.plex(14, .bold)).foregroundStyle(on ? .white : p.muted).frame(maxWidth: .infinity, minHeight: 44).background(on ? Brand.blue : .clear, in: RoundedRectangle(cornerRadius: 13, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
+        ZStack {
+            if let text = session.toast {
+                HStack(spacing: 14) {
+                    Text(text).font(.titleS).foregroundStyle(.white).padding(.vertical, 12)
+                    if let undo = session.undo {
+                        Button { session.hushToast(); undo() } label: { Text("تراجع").font(.plex(14, .bold)).foregroundStyle(Brand.green200).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(Press()).accessibilityIdentifier("undo")
+                    }
+                }
+                .padding(.horizontal, 18).background(p.dark ? Brand.blueStrong : Brand.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.dark ? Brand.blue300.opacity(0.5) : .clear))
+                .padding(.horizontal, 20).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }.animation(.spring(response: 0.35, dampingFraction: 0.82), value: session.toast)
     }
 }
 

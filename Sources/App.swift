@@ -1,9 +1,13 @@
 import SwiftUI
 
 @main struct NashieApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var session = Session.shared
     #if DEBUG
-    init() { if Tour.use { URLProtocol.registerClass(StudioServer.self) } }
+    init() {
+        if Tour.use { URLProtocol.registerClass(StudioServer.self) }
+        if Tour.welcome { UserDefaults.standard.removeObject(forKey: "welcomed") }
+    }
     #endif
     var body: some Scene { WindowGroup { Root().environmentObject(session) } }
 }
@@ -11,7 +15,12 @@ import SwiftUI
 struct Root: View {
     @EnvironmentObject fileprivate var session: Session
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var type
     @AppStorage("look") private var look = "auto"
+    /// «الخطّ الأكبر»: one step of the phone's own ladder over what its owner chose, never under it.
+    @AppStorage("larger") private var larger = false
+    @AppStorage("welcomed") fileprivate var welcomed = false
     var body: some View {
         let dark = look == "dark" || (look != "light" && scheme == .dark)
         let palette = dark ? Palette.night : Palette.day
@@ -26,30 +35,40 @@ struct Root: View {
                 Group { inside }.transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             StarBurst(count: session.cheers).ignoresSafeArea().allowsHitTesting(false)
-            if let toast = session.toast {
-                Text(toast).font(.titleS).foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 12).background(dark ? Brand.blueStrong : Brand.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(dark ? Brand.blue300.opacity(0.5) : .clear)).padding(.bottom, 104).transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            ToastView().padding(.bottom, 104)
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: session.toast)
         .animation(.easeInOut(duration: 0.3), value: session.signedIn)
         .animation(.easeInOut, value: session.online)
         .environment(\.palette, palette)
         .preferredColorScheme(look == "dark" ? .dark : look == "light" ? .light : nil)
         .environment(\.layoutDirection, .rightToLeft)
         .environment(\.locale, Locale(identifier: "ar"))
+        .dynamicTypeSize(larger ? stepUp(type) : type)
         .tint(palette.accent)
         .task { session.watchNetwork() }
         .onChange(of: session.online) { _, online in if online { Task { await session.flushOutbox() } } }
+        .onChange(of: phase) { _, now in if now == .background { News.schedule() } else if now == .active { Remind.shared.plan() } }
     }
+}
+/// The next of the phone's own sizes of text, about an eighth larger; the largest stays as it is.
+func stepUp(_ size: DynamicTypeSize) -> DynamicTypeSize {
+    let all = DynamicTypeSize.allCases
+    guard let at = all.firstIndex(of: size), at + 1 < all.count else { return size }
+    return all[at + 1]
 }
 
 extension Root {
     @ViewBuilder fileprivate var inside: some View {
         #if DEBUG
-        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .topLeading) { StudioKnobs() } } else if Tour.on { TourView() } else if session.signedIn, ProcessInfo.processInfo.environment["NASHIE_DOOR"] == nil { Shell() } else { SignIn() }
+        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .topLeading) { StudioKnobs() } } else if Tour.on { TourView() } else if Tour.door { SignIn() } else { opened }
         #else
-        if session.signedIn { Shell() } else { SignIn() }
+        opened
         #endif
+    }
+    @ViewBuilder private var opened: some View {
+        if session.signedIn { Shell().onAppear { welcomed = true } }
+        else if welcomed { SignIn() }
+        else { Welcome { withAnimation(.easeInOut(duration: 0.3)) { welcomed = true } } }
     }
 }
 
@@ -163,6 +182,8 @@ struct Shell: View {
                 .animation(.easeInOut(duration: 0.25), value: session.alone)
             } else { opening }
         }
+        // A notice was touched: the first tab, unless he is in the middle of a wird or a recitation.
+        .onChange(of: session.homeward) { _, _ in if !session.alone { tab = session.shell?.s("home") ?? "" } }
     }
 }
 

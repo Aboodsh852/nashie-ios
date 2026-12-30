@@ -1,16 +1,5 @@
 import SwiftUI
 
-/// The logo's colours and nothing else.
-enum Brand {
-    static let blue = Color(hex: 0x0150A7), blueStrong = Color(hex: 0x003E85), blueDeep = Color(hex: 0x062F66), navy = Color(hex: 0x0B2148), blueMid = Color(hex: 0x2F78D0)
-    static let blue50 = Color(hex: 0xF1F6FD), blue100 = Color(hex: 0xE1ECFA), blue200 = Color(hex: 0xBFD4F2), blue300 = Color(hex: 0x8FB3E3)
-    static let green = Color(hex: 0x93C55B), greenStrong = Color(hex: 0x4F9628), greenDeep = Color(hex: 0x3E7A1F), greenMid = Color(hex: 0x6FAE3F), greenLeaf = Color(hex: 0x79B547), green100 = Color(hex: 0xE4F1D4), green200 = Color(hex: 0xC6E2A4)
-    static let ink = Color(hex: 0x2B3A55), muted = Color(hex: 0x56657C), line = Color(hex: 0xDDE5F0), paper = Color(hex: 0xF8FBFF)
-    static let night = Color(hex: 0x06152F), nightPaper = Color(hex: 0x091A38), nightSurface = Color(hex: 0x0B1F40), nightTint = Color(hex: 0x112B52), nightRaised = Color(hex: 0x17335D), nightLine = Color(hex: 0x1C3760)
-}
-
-extension Color { init(hex: UInt32) { self.init(.sRGB, red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255) } }
-
 struct Palette {
     let paper, card, tint, ink, muted, line, accent, accentSoft, green, greenSoft, warn, warnSoft: Color
     let dark: Bool
@@ -27,28 +16,19 @@ struct Palette {
 struct PaletteKey: EnvironmentKey { static let defaultValue = Palette.day }
 extension EnvironmentValues { var palette: Palette { get { self[PaletteKey.self] } set { self[PaletteKey.self] = newValue } } }
 
-extension Font {
-    static func plex(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        let name: String
-        switch weight { case .bold: name = "IBMPlexSansArabic-Bold"; case .semibold: name = "IBMPlexSansArabic-SemiBold"; case .medium: name = "IBMPlexSansArabic-Medium"; default: name = "IBMPlexSansArabic-Regular" }
-        return .custom(name, size: size)
-    }
-    static let display = plex(30, .bold), headline2 = plex(23, .bold), title2b = plex(18, .bold), titleM = plex(16, .bold), titleS = plex(14, .semibold), body2 = plex(14), small = plex(13), labelM = plex(13, .semibold), labelS = plex(12, .semibold)
-}
-
 func symbol(_ name: String?) -> String {
     switch name {
     case "today": return "list.bullet.rectangle"; case "mushaf", "book": return "book"; case "garden": return "tree"; case "sprout": return "leaf"; case "home": return "house"; case "child": return "person"; case "notebook": return "square.and.pencil"; case "bell": return "bell"; case "halaqa": return "person.3"
     case "plan": return "calendar.day.timeline.right"; case "activity": return "party.popper"; case "interview": return "calendar.badge.checkmark"; case "students": return "graduationcap"; case "overview": return "square.grid.2x2"; case "inbox": return "tray"; case "program": return "square.3.layers.3d"; case "more": return "ellipsis"; case "people": return "person.text.rectangle"; case "settings": return "slider.horizontal.3"
     case "fruit": return "leaf.fill"; case "star": return "star"; case "medal": return "rosette"; case "chest": return "gift.fill"; case "market": return "storefront"; case "heart": return "heart"; case "crown": return "crown"; case "lesson": return "play.rectangle"; case "play": return "play.fill"; case "listen": return "headphones"; case "repeat": return "repeat"; case "mic": return "mic"
     case "check": return "checkmark"; case "clock": return "clock"; case "calendar": return "calendar"; case "leave": return "calendar.badge.exclamationmark"; case "message": return "bubble.left"; case "gift": return "gift"; case "lock": return "lock"; case "shield": return "hand.raised"; case "trash": return "trash"; case "logout": return "rectangle.portrait.and.arrow.right"; case "plus": return "plus"; case "edit": return "pencil"; case "send": return "paperplane.fill"; case "flag": return "flag"; case "info": return "info.circle"; case "seat": return "rectangle.grid.2x2"
+    case "find": return "magnifyingglass"; case "voice": return "waveform"; case "harvest": return "book.closed"; case "text": return "textformat.size"
     default: return "circle"
     }
 }
 
 /// A number with its percent sign has no letter to say which way it reads: this says it, so the sign stands on the left, as Arabic writes it.
 func rtl(_ text: String) -> String { text.contains("٪") ? "\u{200F}" + text : text }
-func ar(_ n: Int) -> String { String(n).map { c in c.wholeNumberValue.map { String("٠١٢٣٤٥٦٧٨٩"[String.Index(utf16Offset: $0, in: "٠١٢٣٤٥٦٧٨٩")]) } ?? String(c) }.joined() }
 func latin(_ text: String) -> String { String(text.map { c in if let i = "٠١٢٣٤٥٦٧٨٩".firstIndex(of: c) { return Character(String("٠١٢٣٤٥٦٧٨٩".distance(from: "٠١٢٣٤٥٦٧٨٩".startIndex, to: i))) }; return c }) }
 
 struct Press: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.spring(response: 0.28, dampingFraction: 0.55), value: configuration.isPressed) } }
