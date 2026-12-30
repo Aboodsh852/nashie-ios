@@ -217,9 +217,11 @@ private fun paired(widths: List<Float>, gap: Float): List<Float> = if (widths.si
         // Reckoned with every word in its place, so that the letters never change their size under his finger.
         val taken = bits.filter { it.token == null || it.unseen }.map { it.place }.toSet()
         val full = paired(widths.mapIndexed { i, w -> if (i in taken) maxOf(w, box.first) else w }, 8f)
-        val way = SIZES.firstOrNull { (size, line, most) -> val k = size / 40f; val lines = Games.linesOf(full.map { it * k }, 8 * k, maxWidth.value).last() + 1; lines <= most && line.dp * lines <= high } ?: SIZES.last()
+        // Each word is drawn on whole points of the glass, a hair wider than it is reckoned: without this air a line that just fits here would break there, and the ayah's last words fall out of sight.
+        val across = maxWidth.value - 8f
+        val way = SIZES.firstOrNull { (size, line, most) -> val k = size / 40f; val lines = Games.linesOf(full.map { it * k }, 8 * k, across).last() + 1; lines <= most && line.dp * lines <= high } ?: SIZES.last()
         val k = way.first / 40f; val line = way.second.dp
-        val rows = remember(full, k, maxWidth) { Games.linesOf(full.map { it * k }, 8 * k, maxWidth.value) }
+        val rows = remember(full, k, maxWidth) { Games.linesOf(full.map { it * k }, 8 * k, across) }
         val scroll = rememberScrollState(); val open = bits.firstOrNull { it.now }?.place; val density = LocalDensity.current
         LaunchedEffect(open, rows) { val row = if (open == null) 0 else rows.getOrElse(open) { 0 }; val to = with(density) { (line * (row + 0.5f) - high / 2).roundToPx() }; if (to > 0) scroll.animateScrollTo(to) else if (scroll.value > 0) scroll.animateScrollTo(0) }
         val ground = airs(p).page; val piece: @Composable (Bit) -> Unit = { bit ->
