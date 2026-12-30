@@ -192,7 +192,7 @@ fun challengeRoute(steps: JsonObject?): Route {
 private class Bit(val token: Token?, val place: Int, val now: Boolean = false, val ringed: Boolean = false, val unseen: Boolean = false)
 private const val END = -1
 /** The size of the letters, the line they stand in, and how many lines are still pleasant at that size. */
-private val SIZES = listOf(Triple(40, 84, 2), Triple(36, 77, 3), Triple(31, 68, 5), Triple(27, 57, Int.MAX_VALUE), Triple(27, 51, Int.MAX_VALUE))
+private val SIZES = listOf(Triple(40, 84, 2), Triple(36, 77, 3), Triple(31, 68, 5), Triple(27, 57, Int.MAX_VALUE), Triple(27, 51, Int.MAX_VALUE), Triple(24, 45, Int.MAX_VALUE), Triple(22, 41, Int.MAX_VALUE))
 private fun shown(token: Token, page: Page): String = if (page.own) token.glyph else token.text
 private fun quran(page: Page, size: TextUnit): TextStyle = TextStyle(fontFamily = page.font, fontSize = size, textDirection = TextDirection.Rtl)
 /** What is played with is as large as the room lets it be, whatever the phone's letters are: a size of so many points, and no more. */
@@ -231,8 +231,9 @@ private fun paired(widths: List<Float>, gap: Float): List<Float> = if (widths.si
                 }
             }
         }
-        // Too long even so, it slides, and fades where it goes on.
-        FlowRow(Modifier.fillMaxWidth().then(if (constraints.hasBoundedHeight && line * (rows.last() + 1) > high) Modifier.fading(scroll, ground).verticalScroll(scroll) else Modifier), horizontalArrangement = Arrangement.spacedBy((8 * k).dp, Alignment.CenterHorizontally)) {
+        // Too long even so, it slides, and fades where it goes on: half a line is always seen there, for an ayah must never look as if it ended where it does not.
+        val long = constraints.hasBoundedHeight && line * (rows.last() + 1) > high; val seen = line * ((high / line - 0.5f).toInt().coerceAtLeast(1) + 0.5f)
+        FlowRow(Modifier.fillMaxWidth().then(if (long) Modifier.height(minOf(seen, high)).fading(scroll, ground).verticalScroll(scroll) else Modifier), horizontalArrangement = Arrangement.spacedBy((8 * k).dp, Alignment.CenterHorizontally)) {
             bits.dropLast(2).forEach { piece(it) }
             Row(horizontalArrangement = Arrangement.spacedBy((8 * k).dp)) { bits.takeLast(2).forEach { piece(it) } }
         }

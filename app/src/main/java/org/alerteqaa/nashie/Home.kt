@@ -759,7 +759,7 @@ private class StaffRead(blocks: List<JsonObject>) {
     val crest = maxOf(room.top + if (room.low) 300.dp else 399.dp, room.top + 7.dp + ruler.namesHigh(greet, names, room) + 6.dp + emptyWords + high + 34.dp + room.lift); val top = crest - 34.dp - room.lift - high
     // The middle of the rug: his name as large as the names beside it leave room for, his portion under it; between the stand and his own head there is room for these two lines only, so they grow but a little.
     val fit = minOf(room.letters, 1.1f) / room.letters; val from = u * 232f
-    val nameStyle = remember(name, seats, front, wide, fit, ruler) { val free = ruler.middle(seats, front, wide, room.letters, from + 9.dp, from + 28.dp); listOf(26 to 30, 22 to 26, 18 to 22, 15 to 19).map { (size, high) -> plex(size * fit, high * fit, FontWeight.Bold) }.let { all -> all.firstOrNull { ruler.wide(name, it) <= free } ?: all.last() } }
+    val nameStyle = remember(name, seats, front, wide, fit, ruler) { val free = ruler.middle(seats, front, wide, room.letters, from, from + 30.dp); listOf(26 to 30, 22 to 26, 18 to 22, 15 to 19).map { (size, high) -> plex(size * fit, high * fit, FontWeight.Bold) }.let { all -> all.firstOrNull { ruler.wide(name, it) <= free } ?: all.last() } }
     val lineStyle = remember(line, seats, front, wide, fit, ruler) { val free = minOf(150.dp * (wide / 336.dp) * minOf(room.letters, 1.1f), ruler.middle(seats, front, wide, room.letters, from + 30.dp, from + 47.dp)); listOf(13.5f, 12.5f).map { plex(it * fit, 17 * fit, FontWeight.Medium) }.firstOrNull { ruler.wide(line, it) <= free } }
     // A portion that has no room there is said under the button.
     val small = lineStyle ?: plex(12.5f * fit, 17 * fit, FontWeight.Medium); val long = lineStyle == null
@@ -772,7 +772,7 @@ private class StaffRead(blocks: List<JsonObject>) {
             HalaqaScene(seats, front, if (none) null else girls, wide, cushion = front == null, open = open, onAll = { scope.launch { scroll.animateScrollTo(with(density) { (crest - room.top - 57.dp).roundToPx() }) } }) { seat -> seat.action?.let(run.perform) }
             if (!none) Column(Modifier.align(Alignment.TopCenter).padding(top = from).widthIn(max = u * 400f).semantics(mergeDescendants = true) { isTraversalGroup = true; traversalIndex = 0.5f; liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
                 val ink = if (hers) Brand.navy else Color.White
-                Words(name, color = ink, style = nameStyle, textAlign = TextAlign.Center); if (!long && line.isNotBlank()) Words(line, color = if (hers) Brand.navy else SkySecond, style = small, textAlign = TextAlign.Center)
+                Words(name, color = ink, style = nameStyle, textAlign = TextAlign.Center); if (!long && line.isNotBlank()) Words(line, Modifier.padding(top = 2.dp), color = if (hers) Brand.navy else SkySecond, style = small, textAlign = TextAlign.Center)
             }
         }
         Names(room, greet, names, entrance); AccountPill(room)
