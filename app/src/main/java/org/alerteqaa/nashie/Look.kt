@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -111,7 +111,7 @@ private fun Modifier.bleed() = layout { measurable, limits ->
     val (fg, soft) = toneColor(LocalPalette.current, tone)
     Box(Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(soft), Alignment.Center) { Icon(iconOf(icon), null, tint = fg, modifier = Modifier.size(size / 2)) }
 }
-@Composable fun CountBadge(count: Int) { Box(Modifier.clip(CircleShape).background(Brand.greenStrong).padding(horizontal = 8.dp, vertical = 1.dp)) { Text(count.ar(), color = Color.White, style = MaterialTheme.typography.labelMedium) } }
+@Composable fun CountBadge(count: Int) { Box(Modifier.clip(CircleShape).background(Brand.green).padding(horizontal = 8.dp, vertical = 1.dp)) { Text(count.ar(), color = Brand.navy, style = MaterialTheme.typography.labelMedium) } }
 
 /** A ring that fills to its share, a word or a number within it. */
 @Composable fun Ring(share: Float, label: String, size: Dp = 76.dp, onHero: Boolean = false) {
@@ -150,7 +150,7 @@ val LocalWallet = compositionLocalOf<Int?> { null }
 @Composable fun Block(b: JsonObject) {
     when (b.s("type")) {
         "hero" -> Greeting(b); "kids" -> Kids(b); "steps" -> Steps(b); "verdict" -> Verdict(b); "section" -> Section(b); "rows" -> Rows(b); "stats" -> Stats(b); "meter" -> Meter(b)
-        "note" -> Note(b); "filter" -> Filter(b); "buttons" -> Buttons(b); "garden" -> FlatGarden(b, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(28.dp))); "phone" -> PhoneCard(); "circle" -> seatsOf(b.a("rows"))?.let { HalaqaCircle(it, b.s("line")) }; "text" -> TextLines(b); "chest" -> Chest(b); "mates" -> Mates(b); "trend" -> Trend(b); "stages" -> Stages(b); "empty" -> Empty(b)
+        "note" -> Note(b); "filter" -> Filter(b); "buttons" -> Buttons(b); "garden" -> FlatGarden(b, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(28.dp))); "phone" -> PhoneCard(); "text" -> TextLines(b); "chest" -> Chest(b); "mates" -> Mates(b); "trend" -> Trend(b); "stages" -> Stages(b); "empty" -> Empty(b)
     }
 }
 
@@ -211,7 +211,7 @@ val LocalWallet = compositionLocalOf<Int?> { null }
             Row(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).pressable { run.perform(main.o("action")) }.heightIn(min = 54.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 main.s("icon")?.let { Icon(iconOf(it), null, tint = Brand.greenStrong, modifier = Modifier.size(21.dp)); Spacer(Modifier.width(10.dp)) }
                 Text(main.s("label") ?: "", Modifier.weight(1f), color = Brand.blue, style = MaterialTheme.typography.titleMedium)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = Brand.blue)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.blue)
             }
         }
         val quiet = b.o("secondary"); val link = b.o("link")
@@ -314,7 +314,7 @@ fun runsOf(rows: List<JsonObject>): List<List<JsonObject>> {
             if (beside) { Spacer(Modifier.width(8.dp)); SegmentBar(segments, ::on, Modifier, compact = true, onSegment) }
             if (isSwitch) { Spacer(Modifier.width(8.dp)); Switch(on(only!!), { onSegment(only) }, colors = SwitchDefaults.colors(checkedTrackColor = Brand.greenStrong, checkedThumbColor = Color.White, uncheckedTrackColor = p.tint, uncheckedBorderColor = p.line)) }
             if (short) { Spacer(Modifier.width(8.dp)); val done = on(only!!); Row(Modifier.clip(RoundedCornerShape(15.dp)).background(if (done) Brand.greenStrong else if (undo) p.tint else p.greenSoft).pressable { onSegment(only) }.heightIn(min = 42.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { if (done) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }; Text(only.s("label") ?: "", color = if (done) Color.White else if (undo) p.muted else p.greenInk, style = MaterialTheme.typography.labelLarge) } }
-            if (action != null && segments.isEmpty() && action.s("type") != "command" && action.s("type") != "api") Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = p.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp))
+            if (action != null && segments.isEmpty() && action.s("type") != "command" && action.s("type") != "api") Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp))
         }
         if (segments.isNotEmpty() && !beside && !isSwitch && !short) { Spacer(Modifier.height(12.dp)); if (segments.size == 1) segments[0].let { s -> BrandButton(s.s("label") ?: "", Modifier.fillMaxWidth(), style = if (s.s("tone") == "green" && (s.b("selected") || touched != null)) "green" else "soft") { onSegment(s) } } else SegmentBar(segments, ::on, Modifier.fillMaxWidth(), compact = false, onSegment) }
     }
@@ -434,7 +434,7 @@ class Fact(val label: String, val value: String, val icon: String?, val sub: Str
     Column(Modifier.fillMaxWidth().clip(CardShape).background(if (green) p.greenSoft else p.accentSoft).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { b.s("icon")?.let { Icon(iconOf(it), null, tint = fg, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(9.dp)) }; b.s("title")?.let { Text(it, color = fg, style = MaterialTheme.typography.titleSmall) } }
         b.s("text")?.takeIf { it.isNotBlank() }?.let { Text(it, Modifier.padding(top = 4.dp), color = p.head, style = if (action != null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge) }
-        action?.let { a -> Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.card).pressable { run.perform(a.o("action")) }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Text(a.s("label") ?: "", Modifier.weight(1f), color = fg, style = MaterialTheme.typography.labelLarge); Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = fg, modifier = Modifier.size(20.dp)) } }
+        action?.let { a -> Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.card).pressable { run.perform(a.o("action")) }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Text(a.s("label") ?: "", Modifier.weight(1f), color = fg, style = MaterialTheme.typography.labelLarge); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = fg, modifier = Modifier.size(20.dp)) } }
     }
 }
 
@@ -477,24 +477,17 @@ class Fact(val label: String, val value: String, val icon: String?, val sub: Str
     Row(Modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(Brand.greenDeep, Brand.greenStrong))).drawBehind { lattice(Color.White.copy(alpha = 0.08f), 56.dp.toPx()) }.pressable { run.perform(b.o("action")) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.18f)), Alignment.Center) { Icon(iconOf("chest"), null, tint = Color.White, modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = tilt.value }) }
         Column(Modifier.weight(1f).padding(horizontal = 13.dp)) { Text(b.s("title") ?: "", color = Color.White, style = MaterialTheme.typography.titleMedium); Text(b.s("text") ?: "", color = Color.White, style = MaterialTheme.typography.bodySmall) }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = Color.White)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White)
     }
 }
 
-/** The student's own circle: the same ring as the teacher's, their place at its front. */
+/** The students of a halaqa on a screen that is no home of theirs: each by a letter and a name. */
 @Composable private fun Mates(b: JsonObject) {
     val p = LocalPalette.current
-    val all = b.a("items")
-    if (all.size in 3..12 && LocalConfiguration.current.fontScale <= 1.15f) {
-        val me = all.filter { it.b("me") }; val others = all.filter { !it.b("me") }; val half = others.size / 2
-        val round = others.take(half) + me + others.drop(half)
-        HalaqaCircle(round.map { Seat(it.s("name") ?: "", it.s("name") ?: "", it.s("name")?.take(1) ?: "", it.b("girl"), Place.PRESENT, it.b("me"), it.s("star") != null) }, all.firstOrNull { it.b("me") && it.s("star") != null }?.let { "نجمك هذا الأسبوع: ${it.s("star")}" })
-        return
-    }
     WhiteCard(padding = 14.dp) { LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         items(b.a("items")) { m ->
             Column(Modifier.widthIn(min = 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.padding(3.dp)) { Avatar(m.s("name")?.take(1) ?: "", m.b("girl"), 50); if (m.s("star") != null) Canvas(Modifier.align(Alignment.TopEnd).size(18.dp)) { val c = Offset(size.width / 2, size.height / 2); drawPath(star(c, size.width / 2), p.card); drawPath(star(c, size.width * 0.4f), Brand.green) } }
+                Avatar(m.s("name")?.take(1) ?: "", m.b("girl"), 50)
                 Text(m.s("name") ?: "", color = if (m.b("me")) p.accent else p.head, style = MaterialTheme.typography.titleSmall)
                 m.s("star")?.let { Text(it, color = p.greenInk, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
             }

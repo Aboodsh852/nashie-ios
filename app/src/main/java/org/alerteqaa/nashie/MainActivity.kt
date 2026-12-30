@@ -201,7 +201,8 @@ class Nav(start: String) {
     private val chosen = mutableStateMapOf<String, String>()
     private fun root(id: String) = Route(id, params = SHARED.filter { (key, tabs) -> id in tabs && key in chosen }.keys.associateWith { chosen.getValue(it) })
     val stack: List<Route> get() = stacks[tab] ?: listOf(root(tab))
-    fun push(route: Route) { forward = true; stacks[tab] = stack + route }
+    /** Two quick touches open a place once. */
+    fun push(route: Route) { if (stack.last() == route) return; forward = true; stacks[tab] = stack + route }
     fun pop(): Boolean { if (stack.size <= 1) return false; forward = false; stacks[tab] = stack.dropLast(1); return true }
     fun replaceParam(key: String, value: String) {
         val top = stack.last(); stacks[tab] = stack.dropLast(1) + top.copy(params = top.params + (key to value))
@@ -251,8 +252,10 @@ val LocalCheer = compositionLocalOf<() -> Unit> { {} }
     if (current == null) { Box(Modifier.fillMaxSize().brandPage(p), Alignment.Center) { val why = failed; if (why == null) CircularProgressIndicator(color = p.accent) else Column(horizontalAlignment = Alignment.CenterHorizontally) { Failure(why) { first++ } } }; return }
     val haptic = LocalHapticFeedback.current
     val offer: (String, () -> Unit) -> Unit = { message, undo -> toast = Toast(message, undo); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-    CompositionLocalProvider(LocalNav provides current, LocalToast provides { message: String -> toast = Toast(message); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, LocalOffer provides offer, LocalHush provides { if (toast?.undo != null) toast = null }, LocalShell provides shell, LocalCheer provides { cheers++; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
+    CompositionLocalProvider(LocalNav provides current, LocalToast provides { message: String -> toast = Toast(message); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, LocalOffer provides offer, LocalHush provides { if (toast?.undo != null) toast = null }, LocalShell provides shell, LocalCheer provides { if (current.tab != shell?.s("home")) cheers++; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
+        // On a home what is finished is seen in its own beads and seats, and no stars are thrown over it.
         BackHandler(current.stack.size > 1) { current.pop() }
+        TurnRings()
         Column(Modifier.fillMaxSize().background(p.paper)) {
         // Without a network it is said in a strip of its own, over nothing one is reading.
         AnimatedVisibility(!online, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -295,7 +298,7 @@ val LocalCheer = compositionLocalOf<() -> Unit> { {} }
 private class Toast(val text: String, val undo: (() -> Unit)? = null)
 
 /** Where one recites, is recorded, or reads the page alone: a reminder makes no sound over it. */
-private val RECITED = setOf("wird", "recite", "full", "voice")
+private val RECITED = setOf("wird", "recite", "full", "voice", "challenge")
 /** Every place of the app, by its kind: the server's screens, and what the phone draws by itself. */
 @Composable internal fun RouteView(route: Route, onShell: (JsonObject) -> Unit) {
     if (route.kind in RECITED) DisposableEffect(Unit) { Door.alone++; onDispose { Door.alone-- } }
@@ -307,30 +310,37 @@ private val RECITED = setOf("wird", "recite", "full", "voice")
         "voice" -> VoiceScreen(route.native)
         "remind" -> RemindScreen()
         "harvest" -> HarvestScreen(route.native ?: JsonObject())
+        "challenge" -> ChallengeScreen(route.native)
+        "draw" -> DrawScreen(route.native ?: JsonObject())
+        "timer" -> TimerScreen(route.native)
         else -> ScreenHost(route, onShell)
     }
 }
 
 /** How much of the screen's foot the dock covers: lists run on beneath it, and end above it. */
 val LocalDock = compositionLocalOf { 0.dp }
-/** A screen with the dock floating over its foot. */
+/** What has a sky of its own reaches the screen's foot, and keeps clear of the phone's bar there by itself. */
+private val SKIES = setOf("screen", "challenge", "draw", "timer")
+/** A screen with the dock floating over its foot; over a home it fades into the home's own page. */
 @Composable internal fun DockFrame(nav: Nav, shell: JsonObject?, content: @Composable BoxScope.() -> Unit) {
-    Scaffold(containerColor = LocalPalette.current.paper, contentWindowInsets = WindowInsets(0), bottomBar = { if (nav.stack.last().kind == "screen") Tabs(nav, shell) }) { padding ->
-        CompositionLocalProvider(LocalDock provides padding.calculateBottomPadding()) { Box(Modifier.fillMaxSize().then(if (nav.stack.last().kind == "screen") Modifier else Modifier.navigationBarsPadding()), content = content) }
+    val p = LocalPalette.current
+    val ground by animateColorAsState(if (atHome(nav, shell)) airs(p).page else p.paper, tween(240), label = "ground")
+    Scaffold(containerColor = ground, contentWindowInsets = WindowInsets(0), bottomBar = { if (nav.stack.last().kind == "screen") Tabs(nav, shell, ground) }) { padding ->
+        CompositionLocalProvider(LocalDock provides padding.calculateBottomPadding()) { Box(Modifier.fillMaxSize().then(if (nav.stack.last().kind in SKIES) Modifier else Modifier.navigationBarsPadding()), content = content) }
     }
 }
 
 /** The floating dock: the tab one is on stands filled, its icon in the logo's green. */
-@Composable internal fun Tabs(nav: Nav, shell: JsonObject?) {
+@Composable internal fun Tabs(nav: Nav, shell: JsonObject?, ground: Color = LocalPalette.current.paper) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
     val tabs = shell?.a("tabs") ?: emptyList()
     // What runs on beneath the dock fades out before it.
-    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to p.paper.copy(alpha = 0f), 0.25f to p.paper.copy(alpha = 0.9f), 0.55f to p.paper, 1f to p.paper)).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), Alignment.Center) {
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.25f to ground.copy(alpha = 0.9f), 0.55f to ground, 1f to ground)).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
             // With large text only the chosen tab keeps its word, so that no word is ever cut.
             val roomy = maxWidth / tabs.size.coerceAtLeast(1) >= 64.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-            Row(Modifier.fillMaxWidth().shadow(if (p.dark) 0.dp else 10.dp, RoundedCornerShape(26.dp), ambientColor = Brand.navy.copy(alpha = 0.3f), spotColor = Brand.navy.copy(alpha = 0.3f)).clip(RoundedCornerShape(26.dp)).background(p.card).border(1.dp, p.line.copy(alpha = 0.7f), RoundedCornerShape(26.dp)).padding(5.dp)) {
+            Row(Modifier.fillMaxWidth().shadow(if (p.dark) 0.dp else 10.dp, RoundedCornerShape(26.dp), ambientColor = Brand.navy.copy(alpha = 0.3f), spotColor = Brand.navy.copy(alpha = 0.3f)).clip(RoundedCornerShape(26.dp)).background(airs(p).dock).border(1.dp, p.line.copy(alpha = 0.7f), RoundedCornerShape(26.dp)).padding(5.dp)) {
                 tabs.forEach { tab ->
                     val id = tab.s("id") ?: return@forEach
                     val active = nav.tab == id
@@ -340,7 +350,7 @@ val LocalDock = compositionLocalOf { 0.dp }
                     Column(Modifier.weight(if (active && !roomy) 1.7f else 1f).clip(RoundedCornerShape(21.dp)).background(fill).selectable(active, role = Role.Tab) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); nav.select(id) }.semantics { contentDescription = tab.s("label") ?: "" }.heightIn(min = 60.dp).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
                         Box {
                             Icon(iconOf(tab.s("icon")), null, tint = if (active) Brand.green else p.muted, modifier = Modifier.size(25.dp).graphicsLayer { scaleX = grow; scaleY = grow })
-                            if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).clip(CircleShape).background(if (active) Color.White else Brand.greenStrong).padding(horizontal = 5.dp)) { Text(badge.ar(), color = if (active) Brand.blue else Color.White, style = MaterialTheme.typography.labelSmall) }
+                            if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).clip(CircleShape).background(if (active) Color.White else Brand.green).padding(horizontal = 5.dp)) { Text(badge.ar(), color = if (active) Brand.blue else Brand.navy, style = MaterialTheme.typography.labelSmall) }
                         }
                         if (active || roomy) Text(tab.s("label") ?: "", style = MaterialTheme.typography.labelSmall, color = if (active) Color.White else p.muted, maxLines = 1, softWrap = false)
                     }
@@ -389,7 +399,10 @@ val LocalDock = compositionLocalOf { 0.dp }
     }
     val screen = data?.o("screen")
     val blocks = remember(data, ahead.value) { screen?.let { drawn(route.id, it, ahead.value) } ?: emptyList() }
+    // The first screen of whoever is signed in is a home, and stays one while it slides away.
+    val shell = LocalShell.current; val home = remember(route.id) { atHome(nav, shell) && nav.tab == route.id }
     CompositionLocalProvider(LocalReload provides reload, LocalDesk provides desk[0]) {
+        if (home) { HomeHost(route, screen, data?.i("rev"), blocks, if (dataKey != key) error else null, refreshing, { refreshing = true; tick++ }) { error = null; tick++ }; return@CompositionLocalProvider }
         Box(Modifier.fillMaxSize().brandPage(p), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             if (screen?.s("native") == "mushaf") Unit else if (nav.stack.size > 1 || route.id != nav.tab) TopBar(screen?.s("title") ?: route.title ?: "") { nav.pop() } else RootBar(screen?.s("title") ?: "", screen?.a("blocks")?.firstOrNull { it.s("type") == "hero" })
             Box(Modifier.weight(1f)) {
@@ -404,13 +417,13 @@ val LocalDock = compositionLocalOf { 0.dp }
         } }
     }
 }
-/** The server's blocks as this phone draws them: what was just done, the touches that stand for many, the circle, and what belongs to the phone alone. */
+/** The server's blocks as this phone draws them: what was just done, the touches that stand for many, and what belongs to the phone alone. */
 internal fun drawn(id: String, screen: JsonObject, ahead: Set<String>): List<JsonObject> {
     val blocks = faster(marked(screen.a("blocks"), ahead))
     return when (id) {
         "account" -> { val at = blocks.indexOfFirst { it.s("type") == "buttons" }.let { if (it < 0) blocks.size else it }; blocks.take(at) + JsonObject().apply { addProperty("type", "phone") } + blocks.drop(at) }
         "file" -> blocks + listOfNotNull(harvestLine(screen.s("title"), blocks))
-        else -> withCircle(id, blocks)
+        else -> blocks
     }
 }
 val LocalReload = compositionLocalOf<() -> Unit> { {} }

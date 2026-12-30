@@ -83,13 +83,30 @@ class LogicTest {
         fun row(name: String, chosen: String?, mark: String?) = json("""{"id":"$name","title":"$name","avatar":{"letter":"س","girl":false}${if (mark != null) ",\"trailing\":\"$mark\"" else ""},"segments":[${listOf("حاضر", "متأخّر", "غائب").joinToString(",") { """{"label":"$it","selected":${it == chosen},"action":{"name":"setAttendance","args":[]}}""" }}]}""")
         val rows = listOf(row("سالم", "حاضر", "٩٤"), row("نبيل", "متأخّر", null), row("رامي", "غائب", null), row("أنس", null, null))
         assertEquals(listOf(Place.HEARD, Place.LATE, Place.ABSENT, Place.WAITING), seatsOf(rows)!!.map { it.place })
-        assertNull(seatsOf(rows.take(1)))
+        // One student is a halaqa too; rows that are of no students are not one.
+        assertEquals("٩٤", seatsOf(rows.take(1))!!.single().mark); assertNull(seatsOf(emptyList()))
         assertNull(seatsOf(listOf(json("""{"id":"a","title":"a"}"""), json("""{"id":"b","title":"b"}"""))))
-        val angles = seatAngles(9); assertEquals(38.0, angles.first(), 0.01); assertEquals(322.0, angles.last(), 0.01); assertEquals(180.0, angles[4], 0.01)
-        val stats = json("""{"type":"stats","items":[]}"""); val list = json("""{"type":"rows"}""").apply { add("rows", com.google.gson.JsonArray().apply { rows.forEach { add(it) } }) }
-        assertEquals(listOf("circle", "rows"), withCircle("today", listOf(stats, list)).map { it.s("type") })
-        assertEquals("حضر ٢ من ٤، وسُمّع ١", withCircle("today", listOf(stats, list))[0].s("line"))
-        assertEquals(listOf("stats", "rows"), withCircle("students", listOf(stats, list)).map { it.s("type") })
+        // Whoever asked leave for today is away, unless he came after all; a closed sitting says only who was heard.
+        assertEquals(listOf(Place.HEARD, Place.LATE, Place.ABSENT, Place.AWAY), seatsOf(rows, setOf("نبيل", "أنس"))!!.map { it.place })
+        assertEquals(listOf(Place.HEARD, Place.WAITING, Place.WAITING, Place.WAITING), seatsOf(rows.map { it.deepCopy().apply { remove("segments") } })!!.map { it.place })
+        assertEquals("حضر اثنان من ٤، وسُمّع لواحد", rollSaid(seatsOf(rows)!!)); assertEquals("لم يُسجَّل الحضور بعد", rollSaid(seatsOf(rows.takeLast(1))!!))
+        assertEquals(listOf("سالم، سُمّع له، ٩٤", "نبيل، متأخّر", "رامي، غائب", "أنس، لم يحضر بعد"), seatsOf(rows)!!.map { it.said(true) }); assertEquals("أنس", seatsOf(rows)!!.last().said(false))
+        assertEquals(false, girlsIn(seatsOf(rows)!!)); assertNull("whose halaqa it is was guessed", girlsIn(emptyList()))
+    }
+    @Test fun everyoneHasAPlaceRoundTheRug() {
+        fun seats(n: Int) = List(n) { Seat("$it", "س$it", "س", false, Place.PRESENT) }
+        assertEquals(listOf(96.0), spread(1)); assertEquals(listOf(58.0, 130.0), spread(2)); assertEquals(34.0, spread(5).first(), 0.01); assertEquals(143.0, spread(5).last(), 0.01)
+        for (n in 1..MOST_FIGURES + 1) {
+            val sat = seated(seats(n), "0"); assertEquals(n, sat.size); assertEquals("0", sat.single { it.front }.seat.id); assertEquals('m', sat.single { it.front }.piece)
+            assertTrue("$n: someone sits off the rug", sat.all { it.x in -320f..320f && it.y in -160f..150f }); assertEquals(sat.map { it.y }.sorted(), sat.map { it.y })
+            // One to the right and one to the left, in the order of the rows.
+            assertTrue(sat.filter { !it.front }.all { s -> (s.x > 6.5f) == (s.seat.id.toInt() % 2 == 1) })
+        }
+        // Nine, as the design drew them: the first name over its head, the last two under theirs, those between inwards; and each figure faces the rug.
+        val right = seated(seats(9), "5").filter { !it.front && it.x > 6.5f }
+        assertEquals(listOf(Tag.OVER, Tag.INNER, Tag.UNDER, Tag.UNDER), right.map { it.tag }); assertEquals("bdfh", right.joinToString("") { "${it.piece}" }); assertTrue(right.all { it.scale == 0.76f })
+        assertTrue(seated(seats(3), null).none { it.front })
+        for (n in listOf(11, 19, 28)) { val rim = rim(n); assertEquals(n, rim.size); val steps = rim.zipWithNext { a, b -> kotlin.math.hypot(a.first - b.first, a.second - b.second) }; assertTrue("$n beads are not even", steps.max() < steps.min() * 1.15f) }
     }
 
     /* ——— 1.4.0: what the phone does by itself ——— */
@@ -240,5 +257,118 @@ class LogicTest {
         val file = json("""{"audio_url":"https://x/114.mp3","verse_timings":[{"verse_key":"114:1","timestamp_from":0,"timestamp_to":7990,"segments":[[1,0,970],[2,970,2490],[3]]},{"verse_key":"114:2","timestamp_from":7990,"timestamp_to":9000,"segments":null}]}""")
         val surah = reciterOf(file, "file:///114.mp3"); assertEquals(setOf(1, 2), surah.ayahs.keys); assertEquals(2, surah.ayahs[1]!!.words.size); assertEquals(970L, surah.ayahs[1]!!.words[1].second); assertTrue(surah.ayahs[2]!!.words.isEmpty())
         assertEquals(Triple(18054, 18061, 6), Shelf.portionIn(saved("student-girl", "mushaf"))); assertEquals(Triple(18054, 18061, 6), Shelf.portionIn(saved("student-girl", "today"))); assertNull(Shelf.portionIn(saved("student", "mushaf"))); assertNull(Shelf.portionIn(saved("teacher", "today")))
+    }
+
+    /* ——— 1.5.0: the homes, the games and the teacher's tools ——— */
+    private val sunday = java.time.LocalDate.of(2026, 12, 27)
+    private fun block(role: String, key: String, type: String) = blocks(role, key).first { it.s("type") == type }
+    private fun after(role: String, key: String, title: String) = blocks(role, key).let { all -> all[all.indexOfFirst { it.s("title") == title } + 1] }
+
+    @Test fun aHomeLosesNothingOfWhatTheServerSends() {
+        val more = json("""{"type":"trend","label":"جديد","points":[1,2]}"""); val head = json("""{"type":"section","title":"قسمٌ جديد"}"""); val rows = json("""{"type":"rows","rows":[{"id":"x","title":"سطرٌ جديد"}]}""")
+        val pack = Pack(blocks("student-girl", "today") + listOf(head, rows, more))
+        assertEquals("لينا", pack.one("hero")!!.s("name")); assertEquals(2, pack.part("أنشطة الأسبوع")!!.rows.size); assertEquals(2, pack.part("حلقتي", "mates")!!.body.a("items").size); assertNull(pack.part("حلقتي", "mates")); assertNull(pack.one("verdict")); assertEquals("الكهف ٥٤–٦١", pack.one("steps")!!.s("title"))
+        // What no one asked for is left, whole and in its order.
+        assertEquals(listOf(head, rows, more), pack.rest())
+        assertNull("a heading was taken without its rows", Pack(listOf(head, more)).part("قسمٌ جديد"))
+    }
+    @Test fun theDayIsTheServersOwn() {
+        assertEquals(sunday, dayNamed("الأحد ٢٧ كانون الأول ٢٠٢٦")); assertEquals(java.time.LocalDate.of(2027, 5, 3), dayNamed("الاثنين ٣ أيار ٢٠٢٧")); assertNull(dayNamed("الأحد")); assertNull(dayNamed(null)); assertNull(dayNamed("الأحد ٣١ شباط ٢٠٢٧"))
+        assertEquals("الأحد ٢٧ كانون الأول", dayLine("الأحد ٢٧ كانون الأول ٢٠٢٦")); assertEquals("الأحد ٢٧ كانون الأول", dayLine("الأحد ٢٧ كانون الأول"))
+        assertEquals(0, daysOn("اليوم", sunday)); assertEquals(2, daysOn("الثلاثاء", sunday)); assertEquals("the same day of the week is a week away", 7, daysOn("الأحد", sunday)); assertNull(daysOn("بعد غد", sunday))
+    }
+    @Test fun theWeekSaysWhatIsComing() {
+        val hero = block("student-girl", "today", "hero"); val circle = circleIn(blocks("student-girl", "today").first { it.s("title") == "حلقتي" }.s("sub"))!!; val activities = after("student-girl", "today", "أنشطة الأسبوع").a("rows")
+        assertEquals("حلقة عائشة · أ. دانا الافتراضي", circle.line); assertEquals("اليوم", circle.day)
+        val dues = agendaOf(hero.s("text"), circle, true, false, activities, sunday)
+        assertEquals(listOf("اليوم" to "حلقتكِ في قاعة الهدى", "اليوم" to "أساسيات الإسعافات الأولية", "الثلاثاء" to "جلسة: صحبة القرآن طول العمر"), dues.map { it.day to it.what }); assertEquals("مع أ. دانا الافتراضي", dues[0].where)
+        // With no meeting today the next one is said; a lesson with no day of its own is last; what the sky has said is not said again.
+        val lesson = json("""{"id":"l","title":"شاهد: أحكام النون","sub":"درسٌ مصوّر","icon":"play","action":{"type":"video"}}""")
+        val later = agendaOf(null, Circle("حلقة عاصم", "الاثنين", "الشيخ فارس"), false, false, listOf(lesson) + activities, sunday); assertEquals(listOf("اليوم", "الاثنين", "الثلاثاء", ""), later.sortedBy { daysOn(it.day, sunday) ?: 99 }.map { it.day }); assertEquals("حلقتك", later[0].what); assertEquals("مع الشيخ فارس", later[0].where); assertEquals("play", later.last().icon)
+        assertEquals(2, agendaOf(hero.s("text"), circle, true, true, activities, sunday).size)
+        assertEquals(mapOf(0 to "halaqa", 2 to "flag"), weekMarks(setOf("اليوم"), activities, sunday)); assertEquals(mapOf(0 to "flag", 1 to "halaqa", 2 to "flag"), weekMarks(setOf("الاثنين"), activities, sunday))
+        assertEquals("قرأتَ الخميس والسبت. حلقتك اليوم. نشاطٌ الثلاثاء", weekSaid(listOf(-3, -1), mapOf(0 to "halaqa", 2 to "flag"), sunday, false))
+        assertEquals("حلقتك اليوم" to "في القاعة ١، مع الشيخ فارس النموذجي", meetingSplit(block("student", "today", "hero").s("text"))); assertNull(meetingSplit("لا لقاء")); assertNull(meetingSplit(null))
+    }
+    @Test fun aDayHeReadOnIsNotTakenFromTheStepsAlreadyDone() {
+        fun hers(change: (JsonObject) -> Unit) = saved("student-girl", "today").also { d -> change(d.o("screen")!!.a("blocks").first { it.s("type") == "steps" }) }
+        assertNull(ReadDays.saidBy(hers { })); assertNull("the practice of two days ago was counted as today's", ReadDays.saidBy(hers { s -> s.a("steps").forEach { it.addProperty("state", "done") }; s.addProperty("ready", "أنتِ مستعدّة") }))
+        assertEquals(sunday, ReadDays.saidBy(hers { it.o("secondary")!!.addProperty("done", true) })); assertNull(ReadDays.saidBy(saved("teacher", "today"))); assertNull(ReadDays.saidBy(saved("student", "garden")))
+        assertEquals(setOf("2026-12-27"), ReadDays.read("2026-12-27,x,")); assertTrue(ReadDays.read(null).isEmpty())
+    }
+    @Test fun aPortionIsFoundByItsName() {
+        for (span in listOf(48001..48005, 18054..18061, 71028..72002, 105001..106004, 67005..67005, 3195..4006, 18109..19016)) assertEquals(passageName(span.first, span.last), span, passageIn(passageName(span.first, span.last)))
+        for (s in 1..114) assertEquals(s * 1000 + 1..s * 1000 + AYAH_COUNTS[s - 1], passageIn(spanName(s, 1, AYAH_COUNTS[s - 1])))
+        for (name in listOf("تحفة الأطفال ٢٤–٢٥", "الجزرية، البيت ٥", "الملك ٩٠", "الملك ٥–٣", "", "النبأ – ؟")) assertNull(name, passageIn(name)); assertNull(passageIn(null))
+        val sources = sourcesIn(challengeRoute(block("student-girl", "today", "steps")).native); assertEquals(listOf("حفظ" to 18054..18061, "مراجعة" to 18109..19016), sources.map { it.kind to it.passage })
+        // Once every step is done the server sends no action: the portion is known by its name alone.
+        assertEquals(18054..18061, sourcesIn(challengeRoute(block("student-girl", "today", "steps").apply { remove("primary"); remove("items") }).native).single().passage); assertTrue(sourcesIn(challengeRoute(null).native).isEmpty())
+    }
+    @Test fun theFamilysSentenceIsTrue() {
+        val stats = block("parent", "home", "stats"); fun came(word: String) = stats.deepCopy().apply { a("items")[0].addProperty("value", word) }
+        val heard = json("""{"type":"verdict","big":"٩٥","title":"ممتاز مرتفع · ٥ علامات"}"""); val absence = json("""{"type":"note","tone":"warn","title":"غاب بشر الأحد","text":"أخبروا المعلّم بالسبب بضغطتين."}""")
+        assertEquals("حضر اليوم، وتقريره لم يصل بعد.", sentenceOf(stats, null, null, false).text); assertEquals("حضرت اليوم، وتقريرها لم يصل بعد.", sentenceOf(came("حضرت"), null, null, true).text)
+        sentenceOf(stats, heard, null, false).let { assertEquals("حضر اليوم، ودرجته ٩٥: ممتاز مرتفع، ٥ علامات.", it.text); assertEquals("٩٥", it.bold) }
+        // With the marks hidden, the figure beside it is of slips and is never said as a mark.
+        sentenceOf(stats, heard.deepCopy().apply { remove("big") }, null, false).let { assertEquals("حضر اليوم. ممتاز مرتفع، ٥ علامات.", it.text); assertNull(it.bold) }
+        sentenceOf(came("غاب"), null, absence, false).let { assertEquals("غاب بشر الأحد. أخبروا المعلّم بالسبب بضغطتين.", it.text); assertTrue(it.ofAbsence) }; assertFalse(sentenceOf(stats, null, absence, false).ofAbsence)
+        assertEquals("غابت اليوم.", sentenceOf(came("غابت"), null, null, true).text); assertEquals("مستأذنٌ اليوم.", sentenceOf(came("مستأذن"), null, null, false).text); assertEquals("لم يُسجَّل حضورها اليوم بعد.", sentenceOf(came("لم يُسجّل الحضور بعد"), null, null, true).text); assertEquals("لا لقاء اليوم.", sentenceOf(null, null, null, false).text)
+        assertEquals("التدقيق الأولي: نراجع البيانات", stageSaid(json("""{"items":[{"label":"استلام الطلب","state":"done"},{"label":"التدقيق الأولي","state":"now","text":"نراجع البيانات"}]}"""), null).text); assertEquals("الطلب مغلق", stageSaid(json("""{"items":[]}"""), "الطلب مغلق").text)
+        // A son or a daughter: by what the server says, and never guessed.
+        val leave = blocks("parent", "home").flatMap { it.a("rows") }.first { it.s("id") == "leave" }
+        assertEquals(false, daughterIn(null, leave, null)); assertEquals(true, daughterIn(json("""{"girl":true}"""), leave, null)); assertEquals(true, daughterIn(null, json("""{"sub":"لن تحضر لقاءً قادماً؟"}"""), null)); assertNull(daughterIn(null, null, null))
+    }
+    @Test fun whatStandsBesideTheFamilysHomeIsRead() {
+        assertEquals("أحسن اليوم، ونوصي بإعادة المراجعة مرّتين." to "الآن", wordIn(saved("parent", "alerts").o("screen"), "بشر")); assertNull(wordIn(saved("parent", "alerts").o("screen"), "لينا")); assertNull(wordIn(null, "بشر"))
+        val days = meetingsIn(saved("parent", "notebook").o("screen"), sunday); assertEquals(listOf("٩٣", "٩١", "٨٦", "٩٢", "٩٥"), days.before.map { it.s("trailing") }); assertEquals("2026-12-27", days.today!!.s("id")); assertEquals(3, meetingsIn(saved("parent", "notebook").o("screen"), sunday, 3).before.size)
+        assertTrue(meetingsIn(null, sunday).before.isEmpty()); assertNull(meetingsIn(null, null).today)
+        assertEquals("طلبٌ واحدٌ بانتظاركم", waitingSaid(1)); assertEquals("طلبان بانتظاركم", waitingSaid(2)); assertEquals("٣ طلباتٍ بانتظاركم", waitingSaid(3)); assertEquals("٢٤ طلباً بانتظاركم", waitingSaid(24))
+        assertEquals(3 to 10, placesIn("٣/١٠")); assertNull(placesIn("٣")); assertNull(placesIn(null))
+        val roll = after("teacher", "today", "الحضور").a("rows"); val touched = touchedRoll(roll, mapOf("NSH-1016" to "حاضر", "NSH-1004" to "حاضر"))
+        assertEquals(listOf(Place.WAITING, Place.LATE, Place.PRESENT), seatsOf(touched)!!.map { it.place }); assertEquals("the server's own answer was changed", Place.WAITING, seatsOf(roll)!!.last().place)
+    }
+    @Test fun theDrawIsFair() {
+        val pool = listOf("a", "b", "c", "d")
+        for (seed in 0..30) {
+            val random = kotlin.random.Random(seed); var drawn = emptyList<String>(); val said = ArrayList<String>()
+            repeat(12) { val (who, now) = lot(pool, drawn, random)!!; assertTrue("$who twice running", who != said.lastOrNull()); said += who; drawn = now }
+            // Everyone once before anyone twice.
+            assertEquals(pool, said.take(4).sorted())
+        }
+        assertEquals("a", lot(listOf("a"), listOf("a"), kotlin.random.Random(1))!!.first); assertNull(lot(emptyList(), listOf("a"), kotlin.random.Random(1)))
+        assertEquals(9, passes(pool, "c").size); assertEquals("c", passes(pool, "c").last()); assertTrue(passes(pool, "c").zipWithNext().all { (x, y) -> x != y })
+        // Present or late, with something to recite, and not heard yet.
+        val roll = after("teacher", "today", "الحضور").a("rows"); assertEquals(listOf("سالم"), drawable(roll).map { it.s("title") }); assertTrue(drawable(roll.map { it.deepCopy().apply { addProperty("trailing", "٩٤") } }).isEmpty())
+        assertEquals("كريم، ووائل، وأنس، وهاني", namesSaid(listOf("كريم", "وائل", "أنس", "هاني"))); assertEquals("سالم", namesSaid(listOf("سالم")))
+        assertEquals("NSH-1001", firstRecite(saved("teacher", "student/NSH-1001").o("screen"))!!.s("studentId")); assertNull(firstRecite(null))
+        assertEquals("٢:٤٠", clockSaid(160_000)); assertEquals("٠:٠١", clockSaid(300)); assertEquals("٥:٠٠", clockSaid(300_000)); assertEquals("٠:٠٠", clockSaid(0))
+    }
+    private val twins by lazy { Twins(json(java.io.File("src/main/assets/twins.json").readText())) }
+    private fun verses(span: IntRange) = codesOf(span.first, span.last).map { code -> Verse(code, pageOf(code), book[Games.lineOf(code)].map { w -> w.split('|').let { Token(it[0], it[0], it) } }, "") }
+    @Test fun noWrongAnswerEverMisleads() {
+        assertEquals(0, Games.lineOf(1001)); assertEquals(6235, Games.lineOf(114006)); assertTrue(twins.alike(2003, 8003)); assertTrue("asked one way only", twins.alike(8003, 2003)); assertFalse(twins.alike(48001, 48002))
+        for (span in listOf(48001..48005, 67001..67012, 55001..55030, 108001..108003, 18054..18061)) for (seed in 0..5) {
+            val all = verses(span); val quests = Games(all, book, twins, kotlin.random.Random(seed)).five(); val about = "$span/$seed"
+            assertEquals(about, 5, quests.size)
+            for (q in quests) when (q) {
+                is OrderQuest -> { assertEquals(about, (q.first until q.verse.words.size).toList(), q.tiles.sorted()); assertTrue(about, q.tiles.size in 3..6 && q.tiles.map { q.verse.plain[it] } != q.tiles.sorted().map { q.verse.plain[it] }) }
+                is FillQuest -> {
+                    val right = q.verse.words[q.gap]; val fits = Games.fitting(book, q.verse.words.map { it.forms }, q.gap); val wrong = q.choices.filterIndexed { i, _ -> i != q.right }
+                    assertTrue(about, q.gap > 0 && right.plain.length > 2 && q.choices[q.right].token === right && q.choices.size == 3 && right.forms.any { it in fits })
+                    assertTrue("$about: ${right.plain} beside ${wrong.map { it.token.plain }}", wrong.none { c -> Games.resembles(c.token, right) || c.token.forms.any { it in fits } } && !Games.resembles(wrong[0].token, wrong[1].token))
+                }
+                is NextQuest -> { val right = q.choices[q.right]; assertEquals(about, q.verse.code + 1, right.code); assertTrue(about, q.choices.size == 3 && q.choices.filter { it !== right }.none { twins.alike(it.code, right.code) || it.plain.take(3) == right.plain.take(3) || it.plain == right.plain }) }
+            }
+        }
+        // An ayah said again and again has no one ayah after it.
+        val rahman = Games(verses(55013..55030), book, twins, kotlin.random.Random(3)); assertNull(rahman.next(verses(55013..55013)[0])); assertTrue(rahman.next(verses(55014..55014)[0]) != null)
+        // Of a long ayah only its last five words are taken out, and of a short one as many as two rows hold.
+        val games = Games(verses(48001..48005), book, twins, kotlin.random.Random(3)); assertEquals(5, games.order(verses(48004..48004)[0])!!.tiles.size); assertEquals(0, games.order(verses(48001..48001)[0])!!.first); assertNull(games.order(verses(112002..112002)[0]))
+        assertTrue(Games.resembles(Token("", "", listOf("السكينه")), Token("", "", listOf("والسكينه")))); assertFalse(Games.resembles(Token("", "", listOf("نصرا")), Token("", "", listOf("عزيزا"))))
+    }
+    @Test fun aShortPassageBringsItsNeighbours() {
+        val page = verses(112001..114006); assertEquals(listOf(112001, 112002, 112003, 112004), widened(page, 112001..112004).map { it.code }); assertEquals(5, widened(page, 113005..113005).size); assertTrue(widened(page, 113005..113005).any { it.code == 113005 })
+        assertEquals(listOf(0, 0, 1, 1, 2), Games.linesOf(listOf(40f, 40f, 40f, 40f, 90f), 8f, 100f)); assertEquals(listOf(0), Games.linesOf(listOf(400f), 8f, 100f))
+        assertEquals("أتممتَ خمسة", finishedSaid(5, false)); assertEquals("أتممتِ سؤالين", finishedSaid(2, true)); assertEquals("أعدهما مرّةً", againSaid(2, false)); assertEquals("أعيديها مرّةً", againSaid(3, true)); assertEquals("آيتان تحتاجان مرّةً أخرى", needSaid(2)); assertEquals("٣ آياتٍ تحتاج مرّةً أخرى", needSaid(3))
     }
 }

@@ -16,7 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -47,7 +47,7 @@ import java.time.temporal.ChronoUnit
 /** Kept for this account on this phone, and forgotten when they sign out: marks, recordings, the reminder, what the widget shows. */
 object Mine {
     fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("mine", 0)
-    fun start(context: Context) { Marks.load(context); Sound.load(context) }
+    fun start(context: Context) { Marks.load(context); Sound.load(context); ReadDays.load(context); Turn.load(context) }
     fun forget(context: Context) {
         Remind.forget(context); Takes.forget(context); Reading.forget()
         prefs(context).edit().clear().apply()
@@ -55,8 +55,8 @@ object Mine {
         File(context.cacheDir, "share").deleteRecursively()
         Outside.refresh(context)
     }
-    /** A screen has just come from the server: the widget, the news and the portion's sound live on what it says. */
-    fun arrived(context: Context, data: JsonObject) { Outside.keep(context, data); News.seen(context, data); Shelf.notice(context, data) }
+    /** A screen has just come from the server: the widget, the news, the portion's sound and the week's beads live on what it says. */
+    fun arrived(context: Context, data: JsonObject) { Outside.keep(context, data); News.seen(context, data); Shelf.notice(context, data); ReadDays.saidBy(data)?.let { ReadDays.add(context, it) } }
 }
 
 /** What waits for the app to be opened, or to be drawn again in another size of letters. */
@@ -75,7 +75,7 @@ fun nounOf(n: Int, one: String, two: String, few: String, many: String): String 
 /** «آيةٌ واحدة», «آيتان», «٣ آيات», «١٢ آيةً». */
 fun counted(n: Int, one: String, two: String, few: String, many: String): String = nounOf(n, one, two, few, many).let { if (n == 1 || n == 2) it else "${n.ar()} $it" }
 
-private val MONTHS = listOf("كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
+internal val MONTHS = listOf("كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
 /** Monday is 1, as the phone numbers them. */
 val DAYS = mapOf(7 to "الأحد", 1 to "الاثنين", 2 to "الثلاثاء", 3 to "الأربعاء", 4 to "الخميس", 5 to "الجمعة", 6 to "السبت")
 fun daySaid(at: Long, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
@@ -144,7 +144,7 @@ fun surahOf(page: Int): Int = PAGE_START[(page - 1).coerceIn(0, 603)] / 1000 - 1
     Row(Modifier.fillMaxWidth().pressable(onClick = onClick).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile(icon, "blue", 44.dp); Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) { Text(title, color = p.head, style = MaterialTheme.typography.titleMedium); Text(sub, color = p.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = p.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp))
     }
 }
 /** Something said to whoever is on the screen, with the way out of it when there is one. */

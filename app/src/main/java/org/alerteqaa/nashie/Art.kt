@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
@@ -63,8 +67,17 @@ object Arts {
     fun named(name: String, girl: Boolean): String = if (girl) GIRLS[name] ?: name else name
     /** The drawing by its name; where a girls' form is missing, one girl or the mushaf alone, and never the boys. */
     fun shown(context: Context, name: String): Drawing? = of(context, name) ?: if (name in GIRLS.values) of(context, "student-girl") ?: of(context, "mushaf-stand") else null
-    /** Read before it is asked for, off the main thread. */
-    fun warm(context: Context) { of(context, "mushaf-stand") }
+    /** Read before it is asked for, off the main thread: what stands on the first screen of whoever is signed in. */
+    fun warm(context: Context) {
+        of(context, "mushaf-stand")
+        val shell = Api.cached("shell")?.o("shell") ?: return
+        val role = roleOf(shell)
+        if (role == "student") of(context, named("student-boy", shell.b("girl")))
+        if (role == "parent") { of(context, "welcome-family"); of(context, "welcome-family-girl") }
+        if (role == "student" || role == "staff") runCatching { all(context).keySet().filter { it.startsWith("mate-") || it.startsWith("halaqa-") && it != "halaqa-girls" }.forEach { of(context, it) } }
+    }
+    /** The drawing if it was read already: it is on the screen from the first frame. */
+    fun ready(name: String): Drawing? = made[name]
     /** What an empty screen shows, by the icon the server gave it; null for an icon that has no drawing. */
     fun forIcon(icon: String?): String? = when (icon) {
         "book", "mushaf", "lesson", "play", "listen" -> "mushaf-stand"
@@ -77,8 +90,9 @@ object Arts {
 }
 
 /** In the drawing's own units. */
-private fun DrawScope.curves(of: Drawing) {
-    for (q in of.curves) {
+private fun DrawScope.curves(of: Drawing, without: Set<Int> = emptySet()) {
+    of.curves.forEachIndexed { index, q ->
+        if (index in without) return@forEachIndexed
         val draw: DrawScope.() -> Unit = {
             q.fill?.let { drawPath(q.path, it, q.fade) }
             q.ink?.let { drawPath(q.path, it, q.fade, Stroke(q.width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = q.dash?.let { d -> PathEffect.dashPathEffect(d) })) }
@@ -91,8 +105,11 @@ private class Brought(val drawing: Drawing?)
 /** A drawing is read off the main thread: null until it was looked for. */
 @Composable private fun bring(name: String): Brought? {
     val context = LocalContext.current
-    val brought by produceState<Brought?>(null, name) { value = withContext(Dispatchers.Default) { Brought(Arts.shown(context, name)) } }
-    return brought
+    // Another name is another drawing: the one before it is never shown in its place.
+    return key(name) {
+        val brought by produceState<Brought?>(Arts.ready(name)?.let { Brought(it) }, name) { value = withContext(Dispatchers.Default) { Brought(Arts.shown(context, name)) } }
+        brought
+    }
 }
 /** Whole, and in the middle of the room it is given. */
 @Composable private fun Figure(drawing: Drawing?, modifier: Modifier) {
@@ -100,6 +117,19 @@ private class Brought(val drawing: Drawing?)
         val d = drawing ?: return@Canvas
         val k = minOf(size.width / d.w, size.height / d.h)
         withTransform({ translate((size.width - d.w * k) / 2, (size.height - d.h * k) / 2); scale(k, k, Offset.Zero); translate(-d.x, -d.y) }) { curves(d) }
+    }
+}
+/**
+ * A drawing with no ground of its own, to stand on a home's sky: [box] is the part of it that is shown, the whole when null,
+ * and the curves [without] are left out. It is painted once, and then moved about as a picture.
+ */
+@Composable internal fun Cut(name: String, modifier: Modifier = Modifier, box: Rect? = null, without: Set<Int> = emptySet()) {
+    val brought = bring(name)
+    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+        val d = brought?.drawing ?: return@Canvas
+        val part = box ?: Rect(d.x, d.y, d.x + d.w, d.y + d.h)
+        val k = minOf(size.width / part.width, size.height / part.height)
+        withTransform({ translate((size.width - part.width * k) / 2, (size.height - part.height * k) / 2); scale(k, k, Offset.Zero); translate(-part.left, -part.top) }) { curves(d, without) }
     }
 }
 /** A drawing on its pale ground. Its place is kept while it is being read; a name that has no drawing leaves the place empty. */

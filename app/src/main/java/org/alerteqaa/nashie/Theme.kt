@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.sp
 object Brand {
     val blue = Color(0xFF0150A7); val blueStrong = Color(0xFF003E85); val blueDeep = Color(0xFF062F66); val navy = Color(0xFF0B2148)
     val blue50 = Color(0xFFF1F6FD); val blue100 = Color(0xFFE1ECFA); val blue200 = Color(0xFFBFD4F2); val blue300 = Color(0xFF8FB3E3); val blueMid = Color(0xFF2F78D0)
+    /** The foot of a home's sky: the logo's blue with 14% white. */
+    val skyEnd = Color(0xFF2569B3)
     val green = Color(0xFF93C55B); val greenStrong = Color(0xFF4F9628); val greenDeep = Color(0xFF3E7A1F); val green50 = Color(0xFFF3F9EC); val green100 = Color(0xFFE4F1D4); val green200 = Color(0xFFC6E2A4); val greenMid = Color(0xFF6FAE3F); val greenLeaf = Color(0xFF79B547)
     val ink = Color(0xFF2B3A55); val muted = Color(0xFF56657C); val faint = Color(0xFF596981); val line = Color(0xFFDDE5F0); val lineSoft = Color(0xFFE8EEF6); val paper = Color(0xFFF8FBFF)
     val night = Color(0xFF06152F); val nightPaper = Color(0xFF091A38); val nightSurface = Color(0xFF0B1F40); val nightTint = Color(0xFF112B52); val nightRaised = Color(0xFF17335D); val nightLine = Color(0xFF1C3760)
@@ -78,7 +80,7 @@ object AppLook {
 @Composable fun NashieTheme(content: @Composable () -> Unit) {
     val dark = when (AppLook.mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val view = LocalView.current
-    if (!view.isInEditMode) SideEffect { (view.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } } }
+    if (!view.isInEditMode) SideEffect { (view.context as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view).apply { isAppearanceLightStatusBars = Signs.dark ?: !dark; isAppearanceLightNavigationBars = !dark } } }
     val palette = if (dark) Night else Day
     val scheme = if (dark) darkColorScheme(primary = Brand.blue300, onPrimary = Brand.navy, secondary = Brand.green, background = palette.paper, surface = palette.card, onSurface = palette.ink, onBackground = palette.ink, surfaceContainer = palette.card, surfaceContainerHigh = palette.card, surfaceContainerLow = palette.card, outline = palette.line, onSurfaceVariant = palette.muted, secondaryContainer = palette.accentSoft)
     else lightColorScheme(primary = Brand.blue, onPrimary = Color.White, secondary = Brand.greenStrong, background = palette.paper, surface = palette.card, onSurface = palette.ink, onBackground = palette.ink, surfaceContainer = Color.White, surfaceContainerHigh = Color.White, surfaceContainerLow = Color.White, outline = palette.line, onSurfaceVariant = palette.muted, secondaryContainer = palette.accentSoft)
@@ -96,6 +98,7 @@ fun iconOf(name: String?): ImageVector = when (name) {
     "lock" -> Icons.Outlined.Lock; "shield" -> Icons.Outlined.PrivacyTip; "trash" -> Icons.Outlined.DeleteOutline; "logout" -> Icons.AutoMirrored.Outlined.Logout; "plus" -> Icons.Filled.Add; "edit" -> Icons.Outlined.Edit
     "send" -> Icons.AutoMirrored.Filled.Send; "flag" -> Icons.Outlined.Flag; "info" -> Icons.Outlined.Info; "seat" -> Icons.Outlined.ViewModule
     "search" -> Icons.Outlined.Search; "bookmark" -> Icons.Outlined.BookmarkBorder; "veil" -> Icons.Outlined.VisibilityOff; "size" -> Icons.Outlined.FormatSize; "share" -> Icons.Outlined.Share; "stop" -> Icons.Filled.Stop; "news" -> Icons.Outlined.NotificationsActive
+    "shuffle" -> Icons.Filled.Shuffle; "pause" -> Icons.Filled.Pause; "timer" -> Icons.Outlined.Timer; "again" -> Icons.Filled.Replay; "close" -> Icons.Outlined.Close; "passage" -> Icons.Outlined.ImportContacts
     else -> Icons.Outlined.Circle
 }
 

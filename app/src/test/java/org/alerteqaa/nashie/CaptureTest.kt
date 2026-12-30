@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -152,7 +153,7 @@ class CaptureTest {
         Studio.down = true
         press("غائب")
         settle("the app says it is offline") { visible("بلا اتصال") }
-        assertTrue("the screen was lost with the network", visible("التالي في الدور") && Studio.writes.isEmpty())
+        assertTrue("the screen was lost with the network", visible("ابدأ التسميع") && Studio.writes.isEmpty())
         shot("use", "3-offline")
         Studio.down = false
         compose.runOnUiThread { Api.back() }
@@ -198,6 +199,8 @@ class CaptureTest {
         Studio.writes.clear(); Studio.down = false
         // Nothing the phone kept for the test before this one.
         Reading.forget(); Finder.asked = ""; Door.nav = null; Door.first = 0; app.getSharedPreferences("mine", 0).edit().clear().commit(); Mine.start(app); Takes.load(app)
+        // Read before the screens ask for them, so that no picture is taken of an empty rug.
+        for (name in FIGURES) Arts.of(app, name)
         server = MockWebServer().apply { dispatcher = Studio; start() }
         Api.baseOverride = server.url("/").toString().removeSuffix("/")
         val prefs = app.getSharedPreferences("studio", 0)
@@ -212,14 +215,16 @@ class CaptureTest {
         while (!ready()) { tick(); if (System.currentTimeMillis() > end) { failures += "timeout: $what"; return } }
         repeat(26) { tick() }
     }
+    private fun picture(): Bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) }
     private fun shot(set: String, name: String) {
-        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(image))
+        val image = picture()
         val file = File("build/capture-studio/$set/$name.png")
         file.parentFile?.mkdirs()
         file.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 92, it)) }
     }
     private fun clean(name: String) = name.replace(Regex("[^A-Za-z0-9-]+"), "_").take(60)
+    /** A screen, or a home, that could not be had. */
+    private fun broken() = visible("حاول مرّة أخرى") || visible("حاول مرّةً أخرى")
     private fun visible(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun stage(nav: Nav, shell: JsonObject?) {
@@ -272,14 +277,14 @@ class CaptureTest {
         var number = 0
         fun open(key: String, title: String) {
             val before = Studio.screen(key).o("screen")
-            settle("$role $key") { Api.cached(key) != null || visible("حاول مرّة أخرى") }
+            settle("$role $key") { Api.cached(key) != null || broken() }
             if (before?.s("native") == "mushaf") {
                 val page = before.o("mushaf")?.i("page") ?: 1
                 settle("$role mushaf page $page") { MushafStore.cached(page) != null }
                 repeat(30) { tick() }
                 if (!visible("الجزء")) failures += "$role mushaf: the bar does not say the juz of its page"
             }
-            if (visible("حاول مرّة أخرى")) failures += "$role $key: failure screen"
+            if (broken()) failures += "$role $key: failure screen"
             number++
             shot(set, "%02d-%s".format(number, clean(title)))
         }
@@ -306,45 +311,286 @@ class CaptureTest {
     @Test fun smallBigFont() { RuntimeEnvironment.setFontScale(1.3f); walk("student", "small-bigfont", "w320dp-h640dp-hdpi", only = 3); finish() }
     @Test fun tablet() { walk("teacher", "tablet", "w820dp-h1180dp-mdpi", only = 2); finish() }
 
-    /** The student's home in each state of the day, from the real screen with only that state changed. */
-    @Test fun todayStates() {
-        RuntimeEnvironment.setQualifiers(phone)
-        // Which of the two has a portion today depends on the day the answers were saved.
-        Studio.role = listOf("student", "student-girl").first { Studio.role = it; Studio.screen("today").o("screen")!!.a("blocks").any { b -> b.s("type") == "steps" } }
-        val real = Studio.screen("today").o("screen")!!.a("blocks")
-        val shell = Studio.screen("home").o("shell")!!
-        fun stepped(n: Int, ready: Boolean = false) = real.map { it.deepCopy() }.onEach { block ->
-            if (block.s("type") != "steps") return@onEach
-            block.a("steps").forEachIndexed { index, step -> step.addProperty("state", if (index < n) "done" else if (index == n) "now" else "next") }
-            if (ready) { block.remove("primary"); block.remove("say"); block.remove("secondary"); block.addProperty("ready", "أنت مستعدّ، بارك الله فيك") }
-        }
-        val verdict = JsonParser.parseString("""{"type":"verdict","eyebrow":"تقريرك اليوم","big":"٩٤","title":"أحسنت، حفظٌ متقن","fruits":"+٣ ثمرات","lines":[{"label":"الحاقة ١٣–٣٠","text":"بلا خطأ","tone":"green"}]}""").asJsonObject
-        val states = listOf(
-            "1-listen" to stepped(0), "2-repeat" to stepped(1), "3-recite" to stepped(2), "4-ready" to stepped(3, true),
-            "5-heard" to stepped(0).toMutableList().apply { add(1, verdict) },
-        )
-        var shown by mutableStateOf(states[0].second)
-        val nav = Nav("today")
+    /* ——— The homes, in every state: the real answers with only that state changed ——— */
+    private val FIGURES = listOf("student-boy", "student-girl", "welcome-family", "welcome-family-girl", "teacher-man", "teacher-woman", "mushaf-stand") + listOf("halaqa-rug", "halaqa-rug-girls", "halaqa-teacher", "halaqa-teacher-woman") + "abcdefghm".flatMap { listOf("mate-$it", "mate-girl-$it") }
+    private fun json(text: String): JsonObject = JsonParser.parseString(text).asJsonObject
+    private fun rows(vararg rows: JsonObject): JsonObject = JsonObject().apply { addProperty("type", "rows"); add("rows", com.google.gson.JsonArray().apply { rows.forEach { add(it) } }) }
+    private fun section(title: String, sub: String? = null): JsonObject = JsonObject().apply { addProperty("type", "section"); addProperty("title", title); if (sub != null) addProperty("sub", sub) }
+    /** Puts each of the [states] on the screen of whoever [role] is, one after the other. */
+    private fun homes(role: String, set: String, states: List<Pair<String, List<JsonObject>>>, qualifiers: String = phone, letters: Float = 1f, edit: (JsonObject) -> Unit = {}, seen: (String) -> Unit = {}) {
+        Studio.role = role; RuntimeEnvironment.setQualifiers(qualifiers); if (letters != 1f) RuntimeEnvironment.setFontScale(letters)
+        val shell = Studio.screen("home").o("shell")!!.also(edit); val home = shell.s("home")!!; val screen = Studio.screen(home).o("screen")!!
+        // The notebook and the notices stand beside the family's home from its first picture.
+        if (role == "parent") kotlinx.coroutines.runBlocking { Api.screen("notebook", emptyMap(), null); Api.screen("alerts", emptyMap(), null) }
+        var shown by mutableStateOf(states[0].second); val nav = Nav(home)
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val current = LocalView.current
-            SideEffect { view = current }
-            NashieTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav, LocalShell provides shell) {
-                    val p = LocalPalette.current
-                    Surface(Modifier.fillMaxSize(), color = p.paper) {
-                        DockFrame(nav, shell) { key(shown) { Blocks(shown, "today") } }
-                    }
-                }
-            }
+            val current = LocalView.current; SideEffect { view = current }
+            NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav, LocalShell provides shell) {
+                Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { DockFrame(nav, shell) { key(shown) { HomeHost(Route(home), screen, 1, shown, null, false, {}) {} } } }
+            } }
         }
-        for ((name, state) in states) {
-            compose.runOnUiThread { shown = state }
-            repeat(50) { tick() }
-            shot("today", name)
-        }
+        for ((name, state) in states) { compose.runOnUiThread { shown = state }; repeat(56) { tick() }; assertTrue("$set $name: it could not be shown", !broken()); shot(set, name); seen(name) }
         finish()
     }
+    private fun home(role: String): List<JsonObject> { Studio.role = role; return Studio.screen("home").o("screen")!!.a("blocks").map { it.deepCopy() } }
+    private val night = "w393dp-h851dp-night-xhdpi"
+    private val little = "w360dp-h640dp-xhdpi"
+    private val whole = "w390dp-h1640dp-xhdpi"
+
+    private val PORTIONS = listOf("حفظ" to "الفتح ١–٥", "مراجعة" to "الواقعة ٧٩ – الحديد ٣", "متن" to "تحفة الأطفال ٢٤–٢٥")
+    /** His portion with [done] of its three steps behind him. */
+    private fun steps(done: Int, portions: List<Pair<String, String>> = PORTIONS): JsonObject = json("""{"type":"steps","eyebrow":"مقرّر اليوم","say":"اقرأ الآيات بصوتك، والكلمات تختفي شيئاً فشيئاً.","secondary":{"label":"قرأتُه بلا خطوات","icon":"check","done":false,"action":{"type":"command","name":"markHome","args":["NSH-1004"]}},"link":{"label":"افتح مصحفك","action":{"type":"tab","id":"mushaf"}}}""").apply {
+        addProperty("title", portions[0].second)
+        add("items", com.google.gson.JsonArray().apply { portions.forEach { (kind, title) -> add(JsonObject().apply { addProperty("kind", kind); addProperty("title", title) }) } })
+        add("steps", com.google.gson.JsonArray().apply { listOf("استمع" to "listen", "كرّر" to "repeat", "سمّع" to "mic").forEachIndexed { i, (label, icon) -> add(JsonObject().apply { addProperty("label", label); addProperty("icon", icon); addProperty("state", if (i < done) "done" else if (i == done) "now" else "next") }) } })
+        if (done < 3) add("primary", json("""{"label":"${listOf("ابدأ: استمع", "تابع: كرّر مع الإخفاء", "تابع: سمّع من حفظك")[done]}","icon":"${listOf("listen", "repeat", "mic")[done]}","action":{"type":"wird","studentId":"NSH-1004","from":48001,"to":48005,"page":511,"lastPage":511,"step":$done,"label":"الفتح ١–٥","reciter":6,"girl":false}}"""))
+        else { addProperty("ready", "أنت مستعدّ، بارك الله فيك"); remove("secondary"); remove("say") }
+    }
+    private fun his(vararg middle: JsonObject): List<JsonObject> = home("student").let { all -> all.take(1) + middle + all.drop(2) }
+    private val heard get() = json("""{"type":"verdict","eyebrow":"تقريرك اليوم","big":"٩٥","title":"ممتاز مرتفع · ٥ علامات","stars":5,"fruits":"+١٢ ثمرة","action":{"type":"tab","id":"garden"},"lines":[{"label":"الفتح ١–٥","text":"بلا علامةٍ واحدة","tone":"green"},{"label":"الواقعة ٧٩ – الحديد ٣","text":"بـ٤ علامات","tone":"muted"}]}""")
+    private fun studentStates(): List<Pair<String, List<JsonObject>>> = listOf(
+        "1-now" to his(steps(1)), "2-first" to his(steps(0)), "3-ready" to his(steps(3)), "4-heard" to his(heard).onEach { if (it.s("type") == "hero") it.remove("text") },
+        "5-heard-no-mark" to his(heard.apply { remove("big"); remove("fruits"); remove("action"); addProperty("stars", 4) }, steps(0, listOf("حفظ" to "الفتح ٦–١٠")).apply { addProperty("eyebrow", "استعدّ للقاء الاثنين"); remove("secondary") }),
+        "6-matn" to his(steps(0, listOf("متن" to "تحفة الأطفال ٢٤–٢٥")).apply { remove("primary"); add("steps", com.google.gson.JsonArray()) }),
+        "7-none" to home("student"),
+        "8-four" to his(steps(1, PORTIONS + ("مراجعة بعيدة" to "الأعراف ١٨٨ – الأنفال ٢٥"))),
+        "9-everything" to (his(steps(2)) + listOf(section("مهامّ اليوم"), rows(json("""{"id":"q1","title":"استمع إلى وِردك","sub":"مرّةً واحدة تكفي","icon":"check","tone":"green","trailing":"+٢"}"""), json("""{"id":"q2","title":"راجع عشر آيات","icon":"flag","tone":"blue","trailing":"+٣"}""")),
+            section("دروس الحلقة").apply { add("action", json("""{"label":"كلّ الدروس","action":{"type":"open","screen":"lessons?student=NSH-1004","title":"دروس الحلقة"}}""")) }, rows(json("""{"id":"l1","title":"شاهد: أحكام النون الساكنة","sub":"درسٌ مصوّر","icon":"play","tone":"green","action":{"type":"video","url":"/x","title":"درس"}}"""), json("""{"id":"l2","title":"مخارج الحروف","sub":"في اللقاء","icon":"lesson","trailing":"الثلاثاء"}""")),
+            json("""{"type":"meter","label":"بستان الحلقة هذا الشهر","value":40,"max":100,"text":"٤٠٪","tone":"green"}"""), json("""{"type":"note","tone":"green","icon":"info","title":"خبرٌ لم يعرفه التطبيق","text":"يُرسم في آخر الصفحة كما هو."}"""))).onEach { if (it.s("type") == "hero") it.addProperty("pill", "صاحب القرآن") },
+    )
+    /** What the student's home must say in each of its states. */
+    private fun studentSays(name: String) {
+        val button = mapOf("1-now" to "تابع: كرّر مع الإخفاء", "2-first" to "ابدأ: استمع", "3-ready" to "تحدّي الوِرد", "4-heard" to "انظر إلى بستانك", "5-heard-no-mark" to "ابدأ: استمع", "6-matn" to "قرأتُه بلا خطوات", "7-none" to "افتح مصحفك", "8-four" to "تابع: كرّر مع الإخفاء", "9-everything" to "تابع: سمّع من حفظك").getValue(name)
+        assertTrue("$name has no «$button»", visible(button)); assertTrue(name, visible("هذا الأسبوع") && visible("سجّل صوتك") && visible("حلقتي"))
+        if (name == "1-now") assertTrue(visible("الفتح ١–٥") && visible("الواقعة ٧٩ – الحديد ٣") && visible("تحفة الأطفال ٢٤–٢٥") && described("كرّر، الآن"))
+        if (name == "3-ready") assertTrue(visible("أنت مستعدّ، بارك الله فيك")); if (name == "4-heard") assertTrue(visible("٩٥") && visible("ما سمّعتَه") && visible("+١٢ ثمرة"))
+        if (name == "5-heard-no-mark") assertTrue(!visible("٩٥") && visible("الفتح ٦–١٠") && described("٤ من ٥")); if (name == "7-none") assertTrue(visible("حلقتك اليوم") && visible("المقرّر يضعه معلّمك قبل اللقاء، فيظهر هنا."))
+        if (name == "9-everything") assertTrue(visible("صاحب القرآن") && visible("راجع عشر آيات") && visible("كلّ الدروس") && visible("بستان الحلقة هذا الشهر") && visible("خبرٌ لم يعرفه التطبيق"))
+    }
+    /** He read on two of the days behind him. */
+    private fun readTwice() { ReadDays.add(app, java.time.LocalDate.of(2026, 12, 24)); ReadDays.add(app, java.time.LocalDate.of(2026, 12, 26)) }
+    @Test fun studentHome() { readTwice(); homes("student", "home-student", studentStates(), seen = ::studentSays) }
+    @Test fun studentHomeByNight() { readTwice(); homes("student", "home-student-night", studentStates(), night, seen = ::studentSays) }
+    @Test fun studentHomeLittle() { homes("student", "home-student-little", studentStates(), little, seen = ::studentSays) }
+    @Test fun studentHomeNarrow() { homes("student", "home-student-narrow", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, "w320dp-h640dp-hdpi", seen = ::studentSays) }
+    @Test fun studentHomeInLargeLetters() { homes("student", "home-student-large", studentStates(), phone, 1.3f, seen = ::studentSays) }
+    @Test fun studentHomeInTheLargest() { homes("student", "home-student-largest", studentStates(), phone, 1.6f, seen = ::studentSays) }
+    @Test fun studentHomeOnATablet() { homes("student", "home-student-tablet", studentStates().take(4), "w768dp-h1024dp-mdpi", seen = ::studentSays) }
+    @Test fun studentHomeOnItsSide() { homes("student", "home-student-side", studentStates().filter { it.first in setOf("1-now", "7-none") }, "w800dp-h360dp-land-xhdpi", seen = ::studentSays) }
+    @Test fun studentHomeWhole() { readTwice(); homes("student", "home-student-whole", studentStates(), whole, seen = ::studentSays) }
+    @Test fun girlHome() {
+        val real = home("student-girl"); val long = real.map { it.deepCopy() }.onEach { b ->
+            if (b.s("type") == "hero") b.addProperty("name", "فاطمة الزهراء")
+            if (b.s("type") == "steps") { b.addProperty("title", "آل عمران ١٩٥ – النساء ٦"); b.a("items")[0].addProperty("title", "آل عمران ١٩٥ – النساء ٦"); b.a("items")[1].addProperty("kind", "مراجعة بعيدة"); b.a("items")[1].addProperty("title", "الأعراف ١٨٨ – الأنفال ٢٥") }
+        }
+        homes("student-girl", "home-girl", listOf("1-first" to real, "2-long-names" to long), whole) { name -> assertTrue(visible("ابدئي: استمعي") && visible("سجّلي صوتكِ") && visible("واسمعي نفسكِ") && visible("رتّبي الآيات وأكمليها")); if (name == "2-long-names") assertTrue(visible("فاطمة الزهراء") && visible("الأعراف ١٨٨ – الأنفال ٢٥")) }
+    }
+    @Test fun girlHomeOnAPhone() { homes("student-girl", "home-girl-phone", listOf("1-first" to home("student-girl"))) }
+    /** Not accepted yet: the only sky with nothing to touch but the account. */
+    @Test fun studentNotAccepted() = homes("student", "home-student-closed", listOf("1" to listOf(json("""{"type":"empty","icon":"sprout","title":"لا طالب مقبول بعد","text":"تظهر واجهتك بعد القبول النهائي في البرنامج."}"""))), edit = { it.remove("girl") }) { assertTrue(visible("لا طالب مقبول بعد") && !visible("تحدّي الوِرد") && described("الحساب")) }
+
+    /** Scrolled, the button passes into a slim bar that says what the page is of. */
+    @Test fun scrolledHome() {
+        readTwice(); homes("student", "home-student-scrolled", listOf("0" to his(steps(1))))
+        compose.onAllNodes(hasScrollAction())[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 600f) }; repeat(30) { tick() }
+        assertTrue("the button did not go into the bar", compose.onAllNodesWithText("كرّر").fetchSemanticsNodes().isNotEmpty() && !visible("تابع: كرّر مع الإخفاء")); shot("home-student-scrolled", "300")
+    }
+
+    private val need get() = json("""{"type":"note","tone":"blue","icon":"listen","title":"ما يحتاجه في البيت","text":"يراجع الفتح ٦–١٠","action":{"label":"سمّعوا له في البيت","action":{"type":"recite","target":{"studentId":"NSH-1004","studentName":"بشر","girl":false,"by":"الأب","home":true,"portionType":"hifz","label":"الفتح ٦–١٠","span":{"kind":"quran","from":48006,"to":48010},"page":511,"lastPage":512}}}}""")
+    private val absence get() = json("""{"type":"note","tone":"warn","icon":"leave","title":"غاب بشر الأحد","text":"أخبروا المعلّم بالسبب بضغطتين.","action":{"label":"اذكر السبب","action":{"type":"form","title":"سبب الغياب","fields":[],"submitLabel":"أرسل","name":"explainAbsence","args":[]}}}""")
+    private fun family(came: String? = "حضر", vararg more: JsonObject): List<JsonObject> = home("parent").let { all -> all.take(1) + more.filter { it.s("type") != "verdict" && it.s("icon") != "listen" } + (if (came == null) emptyList() else listOf(all[1].apply { a("items")[0].addProperty("value", came) })) + more.filter { it.s("type") == "verdict" || it.s("icon") == "listen" } + all.drop(2) }
+    private fun kids(vararg names: Triple<String, String, Boolean>): JsonObject = JsonObject().apply { addProperty("type", "kids"); add("items", com.google.gson.JsonArray().apply { names.forEachIndexed { i, (name, status, girl) -> add(json("""{"id":"k$i","name":"$name","girl":$girl,"status":"$status","selected":${i == 0},"action":{"type":"param","key":"student","value":"k$i"}}""")) } }) }
+    private fun familyStates(): List<Pair<String, List<JsonObject>>> = listOf(
+        "1-message" to family(), "2-need" to family("حضر", need), "3-report" to family("حضر", heard.apply { addProperty("eyebrow", "تقرير بشر اليوم"); remove("action"); remove("fruits") }, need), "4-absent" to family("غاب", absence, need), "5-excused" to family("مستأذن"), "6-not-yet" to family("لم يُسجّل الحضور بعد"), "7-no-meeting" to family(null),
+        "8-two" to family("حضرت", kids(Triple("لينا", "", true), Triple("بشر", "في الحلقة", false)), need.apply { addProperty("text", "تراجع الكهف ٥٤–٦١"); o("action")!!.o("action")!!.o("target")!!.addProperty("girl", true) }),
+        "9-four" to family("حضر", kids(Triple("عبد الرحمن", "٩٥", false), Triple("لينا", "في الحلقة", true), Triple("فاطمة الزهراء", "مستأذنة", true), Triple("يوسف", "", false))),
+        "a-applying" to listOf(home("parent")[0], section("طلب يوسف"), json("""{"type":"stages","items":[{"label":"استلام الطلب","state":"done"},{"label":"التدقيق الأولي","state":"done"},{"label":"لقاء التعارف والاختبار","state":"now","text":"يقرأ الطالب ما يحفظه أمام المشرف، ونتعرّف إليه عن قرب."},{"label":"تحديد المستوى والحلقة","state":"next"},{"label":"قرار لجنة القبول","state":"next"},{"label":"استكمال الإجراءات","state":"next"},{"label":"القبول النهائي","state":"next"}]}""")),
+        "b-none" to listOf(json("""{"type":"empty","icon":"inbox","title":"لا طلبات بعد","text":"يظهر هنا طلب انضمام ابنك أو ابنتك بعد إرساله، وتتابعه مرحلةً مرحلة."}""")),
+    )
+    private fun familySays(name: String) {
+        when (name) {
+            "1-message" -> assertTrue(visible("حضر اليوم، وتقريره لم يصل بعد.") && visible("اقرأ رسالة المعلّم") && visible("أحسن اليوم، ونوصي بإعادة المراجعة مرّتين.") && visible("آخر اللقاءات") && visible("استئذان جديد") && visible("طلب انضمامٍ لابنٍ آخر"))
+            "2-need" -> assertTrue(visible("سمّعوا له في البيت") && visible("يراجع الفتح ٦–١٠") && visible("جديدة"))
+            "3-report" -> assertTrue(visible("حضر اليوم، ودرجته ٩٥: ممتاز مرتفع، ٥ علامات."))
+            // What he must hear at home is a line of the page when the absence has the button.
+            "4-absent" -> assertTrue(visible("غاب بشر الأحد. أخبروا المعلّم بالسبب بضغطتين.") && visible("اذكر السبب") && visible("سمّعوا له في البيت"))
+            "7-no-meeting" -> assertTrue(visible("لا لقاء اليوم.")); "8-two" -> assertTrue(visible("سمّعوا لها في البيت") && described("لينا") && visible("في الحلقة") && visible("حضرت اليوم، وتقريرها لم يصل بعد."))
+            "a-applying" -> assertTrue(visible("لقاء التعارف والاختبار: يقرأ الطالب") && visible("القبول النهائي") && described("المرحلة ٣ من ٧")); "b-none" -> assertTrue(visible("لا طلبات بعد"))
+        }
+    }
+    @Test fun familyHome() = homes("parent", "home-parent", familyStates(), seen = ::familySays)
+    @Test fun familyHomeByNight() = homes("parent", "home-parent-night", familyStates().filter { it.first in setOf("1-message", "3-report", "4-absent", "8-two") }, night, seen = ::familySays)
+    @Test fun familyHomeWhole() = homes("parent", "home-parent-whole", familyStates(), whole, seen = ::familySays)
+    @Test fun familyHomeLittle() = homes("parent", "home-parent-little", familyStates(), little, seen = ::familySays)
+    @Test fun familyHomeInLargeLetters() = homes("parent", "home-parent-large", familyStates(), phone, 1.3f, seen = ::familySays)
+    @Test fun familyHomeInTheLargest() = homes("parent", "home-parent-largest", familyStates().take(4), phone, 1.6f, seen = ::familySays)
+
+    private val NAMES = listOf("بشر", "سالم", "كريم", "وائل", "رامي", "أنس", "زيد", "نبيل", "هاني", "فارس", "عبد الرحمن", "يوسف", "ماجد", "طارق", "خليل", "نوح", "إياد", "حازم", "قيس", "لؤي")
+    private val HERS = listOf("لينا", "سمر", "هالة", "وفاء", "نجاة", "رنا", "دانا")
+    /** The roll with these names: h heard, p present, l late, a absent, and w for whoever has no mark yet. */
+    private fun roll(marks: String, names: List<String> = NAMES, girls: Boolean = false, open: Boolean = true): JsonObject = rows(*marks.mapIndexed { i, mark ->
+        val chosen = when (mark) { 'h', 'p' -> "حاضر"; 'l' -> "متأخّر"; 'a' -> "غائب"; else -> null }
+        json("""{"id":"R$i","title":"${names[i]}","sub":"${if (mark == 'h') "ممتاز · علامتان" else "حفظ: القمر ٣–٩"}","avatar":{"letter":"${names[i].take(1)}","girl":$girls},"action":{"type":"open","screen":"student/R$i","title":"${names[i]}"}}""").apply {
+            if (mark == 'h') addProperty("trailing", "٩٤")
+            if (open) add("segments", com.google.gson.JsonArray().apply { listOf("حاضر" to "green", "متأخّر" to "blue", "غائب" to "warn").forEach { (label, tone) -> add(json("""{"label":"$label","selected":${label == chosen},"tone":"$tone","action":{"type":"command","name":"setAttendance","args":["R$i","2026-12-27","${mapOf("حاضر" to "present", "متأخّر" to "late", "غائب" to "absent")[label]}","الشيخ فارس"]}}""")) } })
+        }
+    }.toTypedArray())
+    private fun turnOf(i: Int, names: List<String> = NAMES, say: String = "حفظ: القمر ٣–٩"): JsonObject = json("""{"type":"steps","eyebrow":"التالي في الدور","title":"${names[i]}","say":"$say","steps":[],"primary":{"label":"ابدأ التسميع","icon":"mic","action":{"type":"recite","target":{"studentId":"R$i","studentName":"${names[i]}","girl":false,"by":"الشيخ فارس","home":false,"portionType":"hifz","label":"القمر ٣–٩","span":{"kind":"quran","from":54003,"to":54009},"page":528,"lastPage":529}}}}""")
+    private val closing get() = json("""{"type":"buttons","items":[{"label":"اختم اللقاء","icon":"check","style":"green","action":{"type":"form","title":"اختم اللقاء","fields":[],"submitLabel":"اختم","name":"closeSitting","args":[]}}]}""")
+    /** The sitting with another roll in the place of the saved one; what waits for the teacher stays. */
+    private fun sitting(roll: JsonObject, next: JsonObject?, vararg more: JsonObject): List<JsonObject> = faster(home("teacher").let { all -> all.take(3) + listOfNotNull(next) + all[4] + roll + all.drop(6).filter { it.s("type") != "buttons" } + more })
+    private fun teacherStates(): List<Pair<String, List<JsonObject>>> = listOf(
+        "1-real" to faster(home("teacher")), "2-nine" to sitting(roll("hhpphpawp"), turnOf(5), closing), "3-ten" to sitting(roll("hhpphpawpp"), turnOf(5), closing), "4-twelve" to sitting(roll("hhpphpawppwl"), turnOf(5), closing), "5-twenty" to sitting(roll("hhpphpawpplphpwaplpp"), turnOf(5), closing),
+        "6-one" to sitting(roll("p"), turnOf(0), closing), "7-before" to sitting(roll("www"), turnOf(1)), "8-all-heard" to sitting(roll("hhh"), null, closing), "9-no-one-next" to sitting(roll("hhhpawp"), null, closing),
+        "a-closed" to home("teacher").let { all -> all.take(3) + json("""{"type":"note","tone":"green","icon":"check","title":"خُتم لقاء اليوم","text":"سُمّع ٢ من ٣.","action":{"label":"أعد فتحه","action":{"type":"command","name":"reopenSitting","args":[]}}}""") + roll("hhp", open = false) },
+        "b-no-meeting" to home("teacher").let { all -> all.take(3) + json("""{"type":"note","tone":"blue","icon":"calendar","title":"اللقاء القادم الأحد","text":"جهّز المقرّر وسجّل من الآن ما يلزم."}""") + roll("www", open = false) },
+        "c-no-halaqa" to listOf(home("teacher")[0], json("""{"type":"empty","icon":"halaqa","title":"لا حلقة بعد","text":"تظهر هنا حلقتك حين تُسنَد إليك."}""")),
+        "d-girls" to sitting(roll("hppplwp".replaceFirst('l', 'w'), HERS, true), turnOf(2, HERS, "حفظ: الكهف ٥٤–٦١"), closing),
+        "e-long-portion" to sitting(roll("ppp"), turnOf(1, say = "مراجعة بعيدة: آل عمران ١٩٥ – النساء ٦"), closing),
+    )
+    private fun teacherSays(name: String) {
+        when (name) {
+            "1-real" -> assertTrue(visible("ابدأ التسميع") && described("حلقة عاصم") && visible("حلقة نافع") && visible("حضر اثنان من ٣، ولم يُسمَّع لأحدٍ بعد") && visible("حضر الكلّ") && visible("القرعة") && visible("المؤقّت") && visible("اعرض الباقي (٢)") && visible("اختم اللقاء") && visible("سجّل بديلاً اليوم") && described("كريم، لم يحضر بعد"))
+            "2-nine" -> assertTrue(visible("حضر ٧ من ٩، وسُمّع لثلاثة") && described("بشر، سُمّع له، ٩٤") && described("زيد، غائب")); "4-twelve", "5-twenty" -> assertTrue(described("الحلقة. حضر"))
+            "7-before" -> assertTrue(visible("حضر الكلّ") && visible("ابدأ التسميع مع سالم") && visible("اللقاء اليوم")); "8-all-heard" -> assertTrue(visible("سُمّع للجميع") && visible("٣ من ٣") && compose.onAllNodesWithText("اختم اللقاء").fetchSemanticsNodes().size == 1)
+            "9-no-one-next" -> assertTrue(visible("لا أحد في الدور") && visible("سُمّع ٣ من ٧")); "a-closed" -> assertTrue(visible("خُتم اللقاء") && visible("أعد فتحه") && visible("جهّز المقرّر") && !visible("القرعة")); "b-no-meeting" -> assertTrue(visible("اللقاء القادم") && visible("الأحد") && visible("جهّز المقرّر"))
+            "c-no-halaqa" -> assertTrue(visible("لا حلقة بعد") && !visible("ابدأ التسميع")); "d-girls" -> assertTrue(described("لينا، سُمّع لها، ٩٤")); "e-long-portion" -> assertTrue(visible("مراجعة بعيدة: آل عمران ١٩٥ – النساء ٦"))
+        }
+    }
+    @Test fun teacherHome() = homes("teacher", "home-teacher", teacherStates(), seen = ::teacherSays)
+    @Test fun teacherHomeByNight() = homes("teacher", "home-teacher-night", teacherStates().filter { it.first in setOf("1-real", "2-nine", "5-twenty", "8-all-heard", "d-girls") }, night, seen = ::teacherSays)
+    @Test fun teacherHomeWhole() = homes("teacher", "home-teacher-whole", teacherStates().filter { it.first in setOf("1-real", "2-nine", "5-twenty", "a-closed", "d-girls") }, whole, seen = ::teacherSays)
+    @Test fun teacherHomeLittle() = homes("teacher", "home-teacher-little", teacherStates(), little, seen = ::teacherSays)
+    @Test fun teacherHomeInLargeLetters() = homes("teacher", "home-teacher-large", teacherStates().take(4), phone, 1.3f, seen = ::teacherSays)
+    @Test fun teacherHomeInTheLargest() = homes("teacher", "home-teacher-largest", teacherStates().take(2), phone, 1.6f, seen = ::teacherSays)
+    @Test fun teacherHomeOnATablet() = homes("teacher", "home-teacher-tablet", teacherStates().take(4), "w1024dp-h1100dp-mdpi", seen = ::teacherSays)
+
+    private fun adminStates(): List<Pair<String, List<JsonObject>>> = listOf(
+        "1-real" to home("admin"), "2-no-meeting" to home("admin").filter { b -> b.a("items").none { it.s("label") == "حضر اليوم" } },
+        "3-many" to home("admin").onEach { b -> b.a("items").forEach { item -> if (item.s("label") == "حضر اليوم") { item.addProperty("value", "١٢٧"); item.addProperty("of", "١٥٠") }; if (item.s("label") == "سُمّع اليوم") item.addProperty("value", "٩٨") } },
+        "4-none-came" to home("admin").onEach { b -> b.a("items").forEach { item -> if (item.s("label") == "حضر اليوم") { item.addProperty("value", "٠"); item.addProperty("of", "٣٢") } } },
+    )
+    private fun adminSays(name: String) {
+        assertTrue(name, visible("٢٤ طلباً بانتظاركم") && visible("يحتاجون متابعة") && visible("لينا النموذجي") && visible("لم يُوقَّع الدفتر منذ أسبوعين") && described("حلقة عاصم، الشيخ فارس النموذجي، ٣ طلاب من ١٠ مقاعد"))
+        when (name) { "1-real" -> assertTrue(described("حضر ٢ من ١٦ اليوم") && visible("سُمّع لهم") && visible("حلقات")); "2-no-meeting" -> assertTrue(visible("لا لقاء اليوم") && described("١٦ طالباً في البرنامج")); "3-many" -> assertTrue(described("حضر ١٢٧ من ١٥٠ اليوم")); "4-none-came" -> assertTrue(described("حضر صفر من ٣٢ اليوم")) }
+    }
+    @Test fun adminHome() = homes("admin", "home-admin", adminStates(), seen = ::adminSays)
+    @Test fun adminHomeByNight() = homes("admin", "home-admin-night", adminStates().take(2), night, seen = ::adminSays)
+    @Test fun adminHomeWhole() = homes("admin", "home-admin-whole", adminStates().take(1), whole, seen = ::adminSays)
+    @Test fun adminHomeLittle() = homes("admin", "home-admin-little", adminStates(), little, seen = ::adminSays)
+    @Test fun adminHomeInLargeLetters() = homes("admin", "home-admin-large", adminStates().take(2), phone, 1.3f, seen = ::adminSays)
+
+    /** Before the first answer, and when it cannot be had: a sky all the same, with its greeting and what may be done. */
+    @Test fun homeBeforeItsFirstAnswer() {
+        RuntimeEnvironment.setQualifiers(phone); Studio.role = "student"; val shell = Studio.screen("home").o("shell")!!; val nav = Nav("today"); var error by mutableStateOf<String?>(null); var asked = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav, LocalShell provides shell) { DockFrame(nav, shell) { HomeHost(Route("today"), null, null, emptyList(), error, false, {}) { asked++ } } } } }
+        repeat(40) { tick() }; assertTrue(visible("بشر") && !broken()); shot("home-student-waits", "1-waits")
+        compose.runOnUiThread { error = "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول." }; repeat(20) { tick() }; assertTrue(visible("لا يوجد اتصال") && broken()); shot("home-student-waits", "2-failed")
+        press("حاول مرّةً أخرى"); assertTrue("it was not asked again", asked == 1)
+    }
+
+    /* ——— The words of a sky are read: by day and by night, 4.5 to 1 at the least, against the lightest of what stands beside them ——— */
+    private fun light(color: Int): Double { fun part(v: Int): Double { val c = v / 255.0; return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4) }; return 0.2126 * part(android.graphics.Color.red(color)) + 0.7152 * part(android.graphics.Color.green(color)) + 0.0722 * part(android.graphics.Color.blue(color)) }
+    /** Null when the word is not on the sky: the page under it is white, and its words are dark. */
+    private fun read(image: Bitmap, text: String, ink: Long): Double? {
+        val at = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { it.bottom < image.height * 0.5f } ?: return null
+        val x = listOf(at.left - 4, at.right + 4).map { it.toInt().coerceIn(0, image.width - 1) }; val y = listOf(at.top + 3, at.center.y, at.bottom - 3).map { it.toInt().coerceIn(0, image.height - 1) }
+        val behind = x.flatMap { px -> y.map { py -> light(image.getPixel(px, py)) } }.max(); val word = light(ink.toInt())
+        return (maxOf(word, behind) + 0.05) / (minOf(word, behind) + 0.05)
+    }
+    private fun legible(role: String, states: List<Pair<String, List<JsonObject>>>, qualifiers: String, vararg words: Pair<String, Long>) {
+        val told = mutableListOf<String>()
+        homes(role, "legible-$role" + if ("night" in qualifiers) "-night" else "", states, qualifiers) { name -> val image = picture(); words.forEach { (text, ink) -> read(image, text, ink)?.let { ratio -> told += "$name «$text» %.2f".format(ratio); assertTrue("$name: «$text» is read at only %.2f".format(ratio), ratio >= 4.5) } } }
+        assertTrue("none of the words was found: $told", told.size >= words.size / 2)
+    }
+    private val WHITE = 0xFFFFFFFF; private val PALE = 0xFFE1ECFA; private val GREEN = 0xFFC6E2A4
+    private val onHis = arrayOf("السلام عليكم يا" to PALE, "بشر" to WHITE, "مقرّر اليوم · حفظ" to GREEN, "الفتح ١–٥" to WHITE, "الواقعة ٧٩ – الحديد ٣" to WHITE, "تحفة الأطفال ٢٤–٢٥" to WHITE, "مراجعة" to PALE, "حلقتك اليوم" to WHITE, "في القاعة ١، مع الشيخ فارس النموذجي" to WHITE, "المقرّر يضعه معلّمك قبل اللقاء، فيظهر هنا." to PALE, "تقريرك اليوم" to GREEN, "ممتاز مرتفع" to WHITE)
+    @Test fun hisSkyIsReadByDay() = legible("student", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, phone, *onHis)
+    @Test fun hisSkyIsReadByNight() = legible("student", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, night, *onHis)
+    @Test fun hisSkyIsReadOnALittlePhone() = legible("student", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, little, *onHis)
+    private val onTheirs = arrayOf("السلام عليكم، هاني" to PALE, "حضر اليوم، وتقريره لم يصل بعد." to WHITE, "حضر اليوم، ودرجته ٩٥: ممتاز مرتفع، ٥ علامات." to WHITE, "غاب بشر الأحد. أخبروا المعلّم بالسبب بضغطتين." to WHITE)
+    @Test fun theFamilysSkyIsReadByDay() = legible("parent", familyStates().take(4), phone, *onTheirs)
+    @Test fun theFamilysSkyIsReadByNight() = legible("parent", familyStates().take(4), night, *onTheirs)
+    private val onTeachers = arrayOf("السلام عليكم، الشيخ فارس" to PALE, "حلقة نافع" to PALE, "سالم" to WHITE, "حفظ: الحاقة ١٣–٣٠" to PALE, "سُمّع للجميع" to WHITE, "٣ من ٣" to PALE)
+    @Test fun theTeachersSkyIsReadByDay() = legible("teacher", teacherStates().filter { it.first in setOf("1-real", "8-all-heard") }, phone, *onTeachers)
+    @Test fun theTeachersSkyIsReadByNight() = legible("teacher", teacherStates().filter { it.first in setOf("1-real", "8-all-heard") }, night, *onTeachers)
+    private val onTheOffice = arrayOf("إدارة" to PALE, "ناشئ وناشئة" to WHITE, "سُمّع لهم" to PALE, "حلقات" to PALE)
+    @Test fun theOfficesSkyIsReadByDay() = legible("admin", adminStates().take(2), phone, *onTheOffice)
+    @Test fun theOfficesSkyIsReadByNight() = legible("admin", adminStates().take(2), night, *onTheOffice)
+
+    /* ——— «تحدّي الوِرد» ——— */
+    private val challenge get() = JsonParser.parseString("""{"seed":5,"list":[{"kind":"حفظ","name":"الفتح ١–٥","from":48001,"to":48005},{"kind":"مراجعة","name":"الواقعة ٧٩ – الحديد ٣","from":56079,"to":57003}]}""").asJsonObject
+    private fun asked(): Verse { val all = versesOn(MushafStore.cached(511) ?: error("the page did not come"), Finder.book(app)); return all.first { visible(it.place) } }
+    private fun touchWord(text: String) { compose.onAllNodesWithContentDescription(text).let { nodes -> nodes[nodes.fetchSemanticsNodes().indexOfFirst { SemanticsActions.OnClick in it.config }.coerceAtLeast(0)] }.performSemanticsAction(SemanticsActions.OnClick); repeat(3) { tick() } }
+    /** The words that are touched to put the ayah in its order. */
+    private fun taken(verse: Verse) = verse.words.takeLast(if (verse.words.size <= 8) minOf(verse.words.size, 6) else 5)
+    /** The place that is open, read from what the ayah says of itself. */
+    private fun missing(verse: Verse): Int = verse.words.indices.first { gap -> described(verse.words.mapIndexed { i, w -> if (i == gap) "مكانٌ مفتوح" else w.text }.joinToString(" ")) }
+    private fun played(set: String, role: String, qualifiers: String, slips: Boolean) {
+        place(role, Route("challenge", native = challenge, kind = "challenge"), qualifiers); val girl = role == "student-girl"
+        settle("the challenge") { visible(if (girl) "رتّبي الآية" else "رتّب الآية") }
+        var count = 0; val kinds = mutableListOf<String>()
+        while (count < 5) {
+            count++; val verse = asked()
+            when {
+                visible(if (girl) "رتّبي الآية" else "رتّب الآية") -> {
+                    kinds += "order"; val words = taken(verse)
+                    if (slips && count == 1) { val wrong = words.first { it.plain != words[0].plain }; touchWord(wrong.text); assertTrue("it was scolded", described("ليست هي")); touchWord(wrong.text); shot(set, "1-order-hint") }
+                    words.forEachIndexed { i, word -> touchWord(word.text); if (i == 1) { repeat(8) { tick() }; shot(set, "$count-order") } }
+                }
+                visible("أيّ كلمةٍ مكانها؟") -> { kinds += "fill"; repeat(4) { tick() }; shot(set, "$count-fill"); touchWord(verse.words[missing(verse)].text) }
+                else -> { kinds += "next"; assertTrue(visible("ما التالية؟")); shot(set, "$count-next"); val next = versesOn(MushafStore.cached(511)!!, Finder.book(app)).first { it.code == verse.code + 1 }; touchWord(next.words.take(if (next.words.size <= 5) 5 else 4).joinToString(" ") { it.text } + if (next.words.size <= 5) "" else "…") }
+            }
+            repeat(6) { tick() }; shot(set, "$count-done"); repeat(30) { tick() }
+        }
+        assertTrue(kinds.toString(), kinds == listOf("order", "fill", "next", "fill", "order"))
+        settle("its end") { visible(if (girl) "أتممتِ خمسة" else "أتممتَ خمسة") }; shot(set, "6-ended")
+        assertTrue("the day was not counted as a day of reading", ReadDays.list.size == 1 && visible("انتهيت") && Studio.writes.isEmpty())
+        // What was hard is asked for once more, and nothing else is said of it.
+        if (slips) { assertTrue(visible("آيةٌ تحتاج مرّةً أخرى")); press(if (girl) "أعيديها مرّةً" else "أعدها مرّةً"); settle("the hard one again") { visible(if (girl) "رتّبي الآية" else "رتّب الآية") }; shot(set, "7-again") } else assertTrue(visible("تحدٍّ آخر"))
+        finish()
+    }
+    @Test fun hePlaysTheChallenge() = played("challenge", "student", phone, slips = true)
+    @Test fun shePlaysItByNight() = played("challenge-girl-night", "student-girl", night, slips = false)
+    @Test fun hePlaysItOnALittlePhone() = played("challenge-little", "student", little, slips = false)
+    @Test fun challengeWithNoPortionAsksForAPassage() { place("student", challengeRoute(null)); repeat(20) { tick() }; assertTrue("no passage was asked for", visible("اختر المقطع")) }
+    @Test fun challengeWithoutANetworkSaysSo() { Studio.down = true; place("student", Route("challenge", native = JsonParser.parseString("""{"list":[{"name":"المجادلة ١–٦","from":58001,"to":58006}]}""").asJsonObject, kind = "challenge")); settle("it says so") { visible("تعذّر فتح الصفحة") }; shot("challenge", "8-no-network"); finish() }
+
+    /* ——— «القرعة» and «المؤقّت» ——— */
+    private fun draw(set: String, roll: JsonObject, qualifiers: String = phone): Nav {
+        val route = drawRoute(roll.a("rows"), emptySet(), "h-test", null).let { it.copy(native = it.native!!.apply { addProperty("seed", 4) }) }
+        return place("teacher", route, qualifiers).also { repeat(70) { tick() }; shot("draw", set) }
+    }
+    @Test fun theDrawFallsOnOneOfThoseWhoWait() {
+        draw("1-nine", roll("hhpphpawp")); val waiting = listOf("كريم", "وائل", "أنس", "هاني")
+        assertTrue(visible("ابدأ معه") && visible("يُختار ممّن حضر ولم يُسمَّع له بعد:") && visible("كريم، ووائل، وأنس، وهاني."))
+        val first = Lots.drawn(app, "h-test").map { NAMES[it.drop(1).toInt()] }; assertTrue(first.toString(), first.single() in waiting && compose.onAllNodesWithText(first[0]).fetchSemanticsNodes().isNotEmpty())
+        press("اختر غيره"); repeat(70) { tick() }; val two = Lots.drawn(app, "h-test"); assertTrue("the same one came twice: $two", two.toSet().size == 2); assertTrue(Studio.writes.isEmpty()); shot("draw", "2-another"); finish()
+    }
+    @Test fun theDrawByNightForGirls() { draw("3-girls-night", roll("hpppwpp", HERS, true), night); assertTrue(visible("ابدأ معها") && visible("اختر غيرها") && visible("تُختار ممّن حضرن")); finish() }
+    @Test fun theDrawOfOneAndOfMany() { draw("4-one", roll("hhp"), little); assertTrue(visible("كريم") && visible("ابدأ معه") && !visible("اختر غيره")); finish() }
+    @Test fun theDrawAmongTwenty() { draw("5-twenty", roll("hhpphpawpplphpwaplpp")); assertTrue(visible("ابدأ معه")); finish() }
+    @Test fun theDrawWithNoOneLeft() { val nav = draw("6-none", roll("hha")); assertTrue(visible("سُمّع لكلّ من حضر")); press("عُد إلى الحلقة"); assertTrue(nav.stack.size == 1); finish() }
+    /** «ابدأ معه» goes to what is left for him to recite, by asking his own screen for it. */
+    @Test fun whoeverIsDrawnRecites() {
+        val nav = draw("7-real", home("teacher").first { it.s("type") == "rows" && seatsOf(it.a("rows")) != null }); assertTrue(visible("سالم"))
+        press("ابدأ معه"); settle("his recitation") { nav.stack.last().kind == "recite" }
+        assertTrue(nav.stack.toString(), nav.stack.last().native!!.s("studentId") == "NSH-1001" && nav.stack.none { it.kind == "draw" })
+    }
+    @Test fun theTurnIsTimed() {
+        place("teacher", Route("timer", native = json("""{"who":"سالم"}"""), kind = "timer")); assertTrue(visible("ابدأ") && described("٥ دقائق، بقيت من دور سالم") && !visible("ابدأ من أوّله")); shot("timer", "1-ready")
+        press("ابدأ"); assertTrue(visible("أوقفه قليلاً") && visible("ابدأ من أوّله") && Turn.ends > System.currentTimeMillis()); shot("timer", "2-goes")
+        press("٣ دقائق"); assertTrue("another length did not begin it anew", Turn.minutes == 3 && Turn.rest(System.currentTimeMillis()) > 170_000L && visible("أوقفه قليلاً"))
+        press("أوقفه قليلاً"); val left = Turn.rest(System.currentTimeMillis()); assertTrue(visible("تابع") && Turn.ends == 0L && Turn.rest(System.currentTimeMillis() + 60_000L) == left)
+        // Its end is a time of the clock: it is right after the app was left, and it is felt once.
+        val now = System.currentTimeMillis(); compose.runOnUiThread { Turn.again(app, now - 179_000L) }; val end = Turn.ends; Turn.load(app); assertTrue(Turn.ends == end)
+        settle("its end") { visible("دورٌ جديد") }; assertTrue(described("انتهى الدور")); shot("timer", "3-over")
+        assertTrue("it shook before its end, or twice", !Turn.tells(app, end, end - 1) && Turn.tells(app, end, end) && !Turn.tells(app, end, end + 10)); assertTrue("an end of long ago was felt", !Turn.tells(app, end + 1, end + 600_000L))
+        press("دورٌ جديد"); assertTrue(visible("ابدأ") && !Turn.begun()); finish()
+    }
+    @Test fun theTimerByNightOnALittlePhone() { Turn.start(app, System.currentTimeMillis() - 140_000L); place("teacher", Route("timer", kind = "timer"), "w360dp-h640dp-night-xhdpi"); assertTrue(described("بقيت من الدور")); shot("timer", "4-little-night"); finish() }
 
     @Test fun mushafPages() {
         RuntimeEnvironment.setQualifiers(phone)
@@ -494,8 +740,6 @@ class CaptureTest {
     private fun mushafOf(role: String): JsonObject { Studio.role = role; return Studio.screen("mushaf").o("screen")!!.o("mushaf")!! }
     private fun touch(about: String) { compose.onAllNodesWithContentDescription(about)[0].performSemanticsAction(SemanticsActions.OnClick); repeat(16) { tick() } }
     private fun described(about: String) = compose.onAllNodesWithContentDescription(about, substring = true).fetchSemanticsNodes().isNotEmpty()
-    private val night = "w393dp-h851dp-night-xhdpi"
-    private val little = "w360dp-h640dp-xhdpi"
 
     /** A word is searched for: its ayah is drawn with a line under the words found, and a touch opens its page. */
     @Test fun findAWord() {

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -202,7 +202,7 @@ fun ayahsSaid(n: Int, more: Boolean): String = "في " + counted(n, "آيةٍ و
     Row(Modifier.fillMaxWidth().pressable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile("mushaf", "green", 42.dp); Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Text(spot.label, color = p.head, style = MaterialTheme.typography.titleMedium); Text("صفحة ${spot.page.ar()}", color = p.muted, style = MaterialTheme.typography.bodySmall) }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = p.muted, modifier = Modifier.size(22.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.size(22.dp))
     }
 }
 @Composable private fun NotFound(girl: Boolean) {
@@ -224,7 +224,7 @@ fun ayahsSaid(n: Int, more: Boolean): String = "في " + counted(n, "آيةٍ و
     WhiteCard(Modifier.pressable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${SURAHS[code / 1000 - 1]} ${(code % 1000).ar()} · صفحة ${number.ar()}", Modifier.weight(1f), color = p.accent, style = MaterialTheme.typography.titleSmall)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = p.muted, modifier = Modifier.size(20.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.size(20.dp))
         }
         val here = page
         if (here != null) {

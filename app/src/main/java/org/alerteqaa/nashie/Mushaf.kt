@@ -100,7 +100,8 @@ import java.util.zip.Inflater
 /* ——— A page of the mushaf: its lines and the page's own font, kept on the phone after the first time ——— */
 class Word(val glyph: String, val key: String?, val text: String?)
 sealed class Line { class Surah(val number: Int) : Line(); object Basmala : Line(); class Words(val words: List<Word>, val width: Int) : Line() }
-class Page(val number: Int, val juz: Int, val width: Int, val lines: List<Line>, val font: FontFamily)
+/** [own]: false when its own letters could not be had, and its words are written in the app's. */
+class Page(val number: Int, val juz: Int, val width: Int, val lines: List<Line>, val font: FontFamily, val own: Boolean = true)
 
 /** The WOFF wrapper around a font, taken off: each table is inflated and the whole written back as a TrueType file. */
 fun woffToTtf(woff: ByteArray): ByteArray {
@@ -140,7 +141,10 @@ object MushafStore {
     private suspend fun <T> inTurn(number: Int, work: suspend () -> T): T = turns.getOrPut(number) { Mutex() }.withLock { work() }
     suspend fun basmala(context: Context): FontFamily = basmalaFont ?: inTurn(0) { basmalaFont ?: font(context, "bsml").also { basmalaFont = it } }
     suspend fun load(context: Context, number: Int): Page = pages[number] ?: inTurn(number) { pages[number] ?: fetch(context, number) }
-    private suspend fun fetch(context: Context, number: Int): Page {
+    private suspend fun fetch(context: Context, number: Int): Page = read(context, number, font(context, "p" + pad(number)), true).also { pages[number] = it }
+    /** The page for its words alone: if its own letters cannot be brought now, the app's stand for them, and it is asked for again the next time. */
+    suspend fun words(context: Context, number: Int): Page = try { load(context, number) } catch (e: CancellationException) { throw e } catch (e: Exception) { inTurn(number) { read(context, number, Hafs, false) } }
+    private suspend fun read(context: Context, number: Int, font: FontFamily, own: Boolean): Page {
         val file = File(dir(context), "${pad(number)}.json")
         Api.fetchFile("/data/nashie/mushaf/${pad(number)}.json", file)
         val root = withContext(Dispatchers.IO) { JsonParser.parseString(file.readText()).asJsonObject }
@@ -152,7 +156,7 @@ object MushafStore {
                 else -> Line.Words(line.getAsJsonArray("t").map { token -> val t = token.asJsonArray; Word(t[0].asString, t.takeIf { it.size() > 1 }?.get(1)?.asString, t.takeIf { it.size() > 2 }?.get(2)?.asString) }, line.get("w").asInt)
             }
         }
-        return Page(number, root.get("juz").asInt, root.get("width").asInt, lines, font(context, "p" + pad(number))).also { pages[number] = it }
+        return Page(number, root.get("juz").asInt, root.get("width").asInt, lines, font, own)
     }
     fun cached(number: Int) = pages[number]
 }
@@ -596,7 +600,8 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
     LaunchedEffect(Unit) { runCatching { (firstPage..lastPage).flatMap { wordsOf(MushafStore.load(context, it)) }.map { codeOf(it.key!!) }.distinct().filter { it in from..to } }.onSuccess { codes = it }.onFailure { toast("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.") } }
     // The page turns with the reciter.
     LaunchedEffect(player.active) { player.active?.let { key -> (firstPage..lastPage).firstOrNull { n -> MushafStore.cached(n)?.let(::wordsOf)?.any { it.key == key } == true }?.let { if (it - firstPage != pager.currentPage) pager.animateScrollToPage(it - firstPage) } } }
-    val advance: (Int) -> Unit = { value -> step = value; scope.launch { runCatching { Api.command("setPracticeStep", JsonArray().apply { add(studentId); add(span); add(value) }) } } }
+    // A step finished here is a day he read on, for the week on his first screen.
+    val advance: (Int) -> Unit = { value -> step = value; ReadDays.add(context); scope.launch { runCatching { Api.command("setPracticeStep", JsonArray().apply { add(studentId); add(span); add(value) }) } } }
     val mark: (String) -> WordMark? = { key ->
         val code = codeOf(key)
         val inside = code in from..to
@@ -622,6 +627,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
                 else -> BrandButton(if (revealed.size >= codes.size && codes.isNotEmpty()) (if (girl) "أتممتِ، بارك الله فيكِ" else "أتممت، بارك الله فيك") else "اكشف الآيات: ${revealed.size.ar()}/${codes.size.ar()}", Modifier.fillMaxWidth(), style = "green", enabled = revealed.size >= codes.size && codes.isNotEmpty()) {
                     scope.launch {
                         val draft = JsonObject().apply { addProperty("studentId", studentId); addProperty("kind", "guided"); add("span", span); addProperty("listens", listens); addProperty("level", 3); add("marks", JsonArray()); addProperty("seconds", ((System.currentTimeMillis() - began) / 1000).toInt()) }
+                        ReadDays.add(context)
                         try { Api.command("savePractice", JsonArray().apply { add(draft) }); toast(if (girl) "أنتِ مستعدّة للحلقة" else "أنت مستعدّ للحلقة"); cheer() } catch (e: ApiError) { toast(e.message ?: "") }
                         close()
                     }
