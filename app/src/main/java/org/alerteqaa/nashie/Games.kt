@@ -90,7 +90,9 @@ class Games(private val verses: List<Verse>, private val book: List<List<String>
         val others = verses.filter { it.code != verse.code && !twins.alike(it.code, verse.code) }
         for (gap in (1..verse.words.lastIndex).filter { verse.plain[it].length > 2 }.shuffled(random).take(4)) {
             val right = verse.words[gap]; val fits = fitting(book, verse.words.map { it.forms }, gap)
-            val pool = others.flatMap { v -> v.words.map { Choice(it, v.page) } }.filter { c -> c.token.plain.length > 2 && !resembles(c.token, right) && c.token.forms.none { it in fits } }
+            fun fair(from: List<Verse>) = from.flatMap { v -> v.words.map { Choice(it, v.page) } }.filter { c -> c.token.plain.length > 2 && !resembles(c.token, right) && c.token.forms.none { it in fits } }
+            // Of an ayah alone on its page the others are its own words.
+            val pool = fair(others).let { own -> if (own.distinctBy { it.token.plain }.size < 2) own + fair(listOf(verse)) else own }
                 // The nearest in length, so that length alone does not tell.
                 .shuffled(random).distinctBy { it.token.plain }.sortedBy { abs(it.token.plain.length - right.plain.length) }.take(8).shuffled(random)
             val wrong = ArrayList<Choice>()
@@ -143,7 +145,9 @@ private const val MOST_PAGES = 3
 internal suspend fun loadPassage(context: Context, passage: IntRange, book: List<List<String>>, random: Random): Loaded {
     val first = pageOf(passage.first); val last = pageOf(passage.last)
     val start = if (last - first < MOST_PAGES) first else first + random.nextInt(last - first - MOST_PAGES + 2)
-    val pages = (start..minOf(last, start + MOST_PAGES - 1)).mapNotNull { number -> try { MushafStore.words(context, number) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+    suspend fun bring(numbers: List<Int>): List<Page> = numbers.mapNotNull { number -> try { MushafStore.words(context, number) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+    // With no network the pages of the passage that the phone holds are enough.
+    val pages = bring((start..minOf(last, start + MOST_PAGES - 1)).toList()).ifEmpty { bring((first..last).filter { MushafStore.onPhone(context, it) }.shuffled(random).take(MOST_PAGES).sorted()) }
     if (pages.isEmpty()) throw IOException("no page of the passage")
     val here = withContext(Dispatchers.Default) { pages.flatMap { versesOn(it, book) } }
     return Loaded(widened(here, passage), pages.associateBy { it.number })

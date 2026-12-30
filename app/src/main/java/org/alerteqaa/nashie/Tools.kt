@@ -8,7 +8,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,30 +119,31 @@ fun namesSaid(names: List<String>): String = names.mapIndexed { i, name -> if (i
     }
     SkyHost { room ->
         val none = pool.isEmpty(); val within = room.box - 48.dp
-        val words = when { !none -> name; seats.none { it.came } -> "لم يُسجَّل حضور أحدٍ بعد"; else -> if (girls) "سُمّع لكلّ من حضرت" else "سُمّع لكلّ من حضر" }
+        val came = if (girls) "حضرت" else "حضر"
+        val words = when { !none -> name; seats.none { it.came } -> "لم يُسجَّل حضور أحدٍ بعد"; seats.none { it.place == Place.HEARD } -> "لا مقرّر لمن $came"; else -> "سُمّع لكلّ من $came" }
         val named = remember(words, ruler, within) { ruler.named(words.ifEmpty { " " }, within, room.letters, if (none) listOf(24 to 34, 21 to 30) else listOf(34 to 46, 28 to 40, 24 to 34)) }
-        val said = named.high + if (none) 0.dp else ruler.line(24)
+        val said = named.high + if (none) 0.dp else ruler.high(portion.ifEmpty { " " }, plex(15, 24, FontWeight.Medium), within)
         // The scene gives way before the name does, on a short screen.
-        val under = 65.dp + room.top + 18.dp + said + 38.dp; val wish = minOf(372.dp, room.box - 18.dp)
+        val above = 38.dp + room.lift; val under = 65.dp + room.top + 18.dp + said + above; val wish = minOf(372.dp, room.box - 18.dp)
         val high = WholeScene.highAt(wish).let { whole -> if (under + whole <= room.height * 0.72f) whole else (room.height * 0.72f - under).coerceIn(minOf(200.dp, whole), whole) }
         val crest = maxOf(room.height * 0.66f, under + high)
         val act = when { none -> Act("عُد إلى الحلقة", "halaqa") { nav.pop() }; row == null || busy -> Act("لحظة…", "shuffle") { }; else -> Act(if (girl) "ابدأ معها" else "ابدأ معه", "mic", say = "$name. $portion", go = begin) }
         SkyPage("draw", room, crest, act, if (row != null && pool.size > 1 && !busy) Quiet(if (girl) "اختر غيرها" else "اختر غيره") { round++ } else null, sky = { entrance ->
             ToolTop(room, "القرعة") { nav.pop() }
             HalaqaScene(seats, who, girlsIn(seats), wish * (high / WholeScene.highAt(wish)), Modifier.align(Alignment.TopCenter).padding(top = room.top + 65.dp).risen({ entrance.scene.value }, 16.dp), WholeScene, cushion = true, ring = ring, about = rollSaid(seats))
-            Column(Modifier.align(Alignment.TopCenter).padding(top = crest - 38.dp - said).width(within).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(words, color = Color.White, style = named.style, textAlign = TextAlign.Center)
-                if (!none) Text(portion, color = SkySecond, style = plex(15, 24, FontWeight.Medium), textAlign = TextAlign.Center)
+            Column(Modifier.align(Alignment.TopCenter).padding(top = crest - above - said).width(within).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Words(words, color = Color.White, style = named.style, textAlign = TextAlign.Center)
+                if (!none) Words(portion, color = SkySecond, style = plex(15, 24, FontWeight.Medium), textAlign = TextAlign.Center)
             }
         }) {
-            if (pool.size > 1) Text((if (girls) "تُختار ممّن حضرن ولم يُسمَّع لهنّ بعد:\n" else "يُختار ممّن حضر ولم يُسمَّع له بعد:\n") + namesSaid(pool.map { it.s("title") ?: "" }) + ".", Modifier.fillMaxWidth().padding(top = 14.dp), color = p.muted, style = plex(15, 25), textAlign = TextAlign.Center)
+            if (pool.size > 1) Words((if (girls) "تُختار ممّن حضرن ولم يُسمَّع لهنّ بعد:\n" else "يُختار ممّن حضر ولم يُسمَّع له بعد:\n") + namesSaid(pool.map { it.s("title") ?: "" }) + ".", Modifier.fillMaxWidth().padding(top = 14.dp), color = p.muted, style = plex(15, 25), textAlign = TextAlign.Center)
         }
     }
 }
 /** The way out of a tool, and its name in the middle of the sky's top line. */
 @Composable internal fun BoxScope.ToolTop(room: Room, title: String, close: () -> Unit) {
     SkyTool("close", "إغلاق", Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp, start = 18.dp), close)
-    Text(title, Modifier.align(Alignment.TopCenter).padding(top = room.top + 7.dp).semantics { heading() }, color = Color.White, style = plex(19, 44, FontWeight.Bold))
+    Words(title, Modifier.align(Alignment.TopCenter).padding(top = room.top + 7.dp).semantics { heading() }, color = Color.White, style = plex(19, 44, FontWeight.Bold))
 }
 
 /* ——— «المؤقّت»: a turn, as long for one as for another ——— */
@@ -156,6 +156,8 @@ object Turn {
     private var left by mutableLongStateOf(5 * 60_000L)
     /** The end that was told already: the phone shakes once for it. */
     private var told = 0L
+    /** Whose turn it is, from its beginning to its end, whoever is next meanwhile. */
+    var who by mutableStateOf<String?>(null); private set
     private fun whole(): Long = minutes * 60_000L
     fun rest(now: Long): Long = if (ends != 0L) (ends - now).coerceIn(0L, whole()) else left
     fun begun(): Boolean = ends != 0L || left < whole()
@@ -163,14 +165,14 @@ object Turn {
     fun over(now: Long): Boolean = ends != 0L && rest(now) == 0L
     /** An end of long ago says nothing of the turn that is on now. */
     fun old(now: Long): Boolean = ends != 0L && now - ends > 10 * 60_000L
-    fun load(context: Context) { val kept = Mine.prefs(context); minutes = kept.getInt("turnMinutes", 5); ends = kept.getLong("turnEnds", 0L); left = kept.getLong("turnLeft", whole()).coerceIn(0L, whole()); told = kept.getLong("turnTold", 0L) }
-    private fun keep(context: Context) { Mine.prefs(context).edit().putInt("turnMinutes", minutes).putLong("turnEnds", ends).putLong("turnLeft", left).putLong("turnTold", told).apply() }
+    fun load(context: Context) { val kept = Mine.prefs(context); minutes = kept.getInt("turnMinutes", 5); ends = kept.getLong("turnEnds", 0L); left = kept.getLong("turnLeft", whole()).coerceIn(0L, whole()); told = kept.getLong("turnTold", 0L); who = kept.getString("turnWho", null) }
+    private fun keep(context: Context) { Mine.prefs(context).edit().putInt("turnMinutes", minutes).putLong("turnEnds", ends).putLong("turnLeft", left).putLong("turnTold", told).putString("turnWho", who).apply() }
     /** It begins, or goes on from where it was stopped. */
-    fun start(context: Context, now: Long) { ends = now + left; keep(context) }
+    fun start(context: Context, now: Long, of: String? = who) { if (!begun()) who = of; ends = now + left; keep(context) }
     fun pause(context: Context, now: Long) { left = rest(now); ends = 0L; keep(context) }
-    fun again(context: Context, now: Long) { left = whole(); ends = now + left; keep(context) }
+    fun again(context: Context, now: Long, of: String? = who) { who = of; left = whole(); ends = now + left; keep(context) }
     /** A new turn that waits for its touch. */
-    fun renew(context: Context) { left = whole(); ends = 0L; keep(context) }
+    fun renew(context: Context) { left = whole(); ends = 0L; who = null; keep(context) }
     /** Another length begins it anew, and it goes on running if it was. */
     fun choose(context: Context, count: Int, now: Long) { val went = goes(now); minutes = count; left = whole(); ends = if (went) now + left else 0L; keep(context) }
     /** True the first time only, and only at the end itself: what ended while the app was away is seen, not felt. */
@@ -182,7 +184,8 @@ private fun shake(context: Context) { runCatching { val vibrator = context.getSy
 /** It ends wherever in the app he is: one soft vibration, no sound and no notice. */
 @Composable internal fun TurnRings() {
     val context = LocalContext.current; val end = Turn.ends
-    LaunchedEffect(end) { if (end != 0L) { delay((end - System.currentTimeMillis()).coerceAtLeast(0L)); if (Turn.tells(context, end, System.currentTimeMillis())) shake(context) } }
+    // A second at a time: while the phone is locked a wait stands still too, and a long one would go on after it is opened.
+    LaunchedEffect(end) { if (end != 0L) { while (System.currentTimeMillis() < end) delay((end - System.currentTimeMillis()).coerceIn(50L, 1000L)); if (Turn.tells(context, end, System.currentTimeMillis())) shake(context) } }
 }
 /** The clock now, read again and again while a turn goes on. */
 @Composable private fun turnClock(every: Long): Long {
@@ -195,38 +198,40 @@ private fun shake(context: Context) { runCatching { val vibrator = context.getSy
 
 @Composable internal fun TimerScreen(asked: JsonObject?) {
     val nav = LocalNav.current; val context = LocalContext.current; val view = LocalView.current; val p = LocalPalette.current
-    val who = asked?.s("who")?.takeIf { it.isNotBlank() }
     LaunchedEffect(Unit) { if (Turn.old(System.currentTimeMillis())) Turn.renew(context) }
+    // A turn that has begun keeps its owner, though another is next by now.
+    val next = asked?.s("who")?.takeIf { it.isNotBlank() }; val who = if (Turn.begun()) Turn.who else next
     val now = turnClock(200); val over = Turn.over(now); val goes = Turn.goes(now); val rest = Turn.rest(now)
     // The screen stays lit while a turn goes on.
     DisposableEffect(goes) { view.keepScreenOn = goes; onDispose { view.keepScreenOn = false } }
     SkyHost { room ->
-        val need = room.top + 513.dp
+        val need = room.top + 513.dp + room.lift
         val radius = if (need <= room.height * 0.8f) 124.dp else (124.dp - (need - room.height * 0.8f) / 2).coerceAtLeast(92.dp)
-        val middle = room.top + 119.dp + radius; val pills = middle + radius + 42.dp; val crest = maxOf(room.height * 0.66f, pills + 104.dp)
+        val middle = room.top + 119.dp + radius; val pills = middle + radius + 42.dp; val crest = maxOf(room.height * 0.66f, pills + 104.dp + room.lift)
         val cap = minOf(room.letters, 1.25f) / room.letters
         val act = when {
             over -> Act("دورٌ جديد", "again") { Turn.renew(context) }
             goes -> Act("أوقفه قليلاً", "pause") { Turn.pause(context, System.currentTimeMillis()) }
             Turn.begun() -> Act("تابع", "play") { Turn.start(context, System.currentTimeMillis()) }
-            else -> Act("ابدأ", "play") { Turn.start(context, System.currentTimeMillis()) }
+            else -> Act("ابدأ", "play") { Turn.start(context, System.currentTimeMillis(), next) }
         }
         SkyPage("timer", room, crest, act, if (Turn.begun() && !over) Quiet("ابدأ من أوّله") { Turn.again(context, System.currentTimeMillis()) } else null, sky = { entrance ->
             ToolTop(room, "المؤقّت") { nav.pop() }
             Light(room.box / 2, middle, 200.dp, 0.24f, entrance)
             TurnRing(1f - rest / (Turn.minutes * 60_000f), radius, Modifier.align(Alignment.TopCenter).padding(top = middle - radius - 7.dp))
             Column(Modifier.align(Alignment.TopCenter).padding(top = middle - radius).size(radius * 1.72f, radius * 2).clearAndSetSemantics { if (over) { liveRegion = LiveRegionMode.Polite }; contentDescription = if (over) "انتهى الدور" else secondsSaid(((rest + 999) / 1000).toInt()) + (if (who != null) "، بقيت من دور $who" else "، بقيت من الدور") }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                if (over) Text("انتهى الدور", color = Color.White, style = plex(34 * cap, 46 * cap, FontWeight.Bold), textAlign = TextAlign.Center) else Text(clockSaid(rest), color = Color.White, style = plex(64 * cap, 80 * cap, FontWeight.Bold), softWrap = false)
-                if (!over || who != null) Text(if (over) "دور $who" else if (who != null) "بقيت من دور $who" else "بقيت من الدور", color = SkySecond, style = plex(16 * cap, 26 * cap, FontWeight.Medium), textAlign = TextAlign.Center)
+                // Where a name is long the words under the figures go to a second line, within the ring.
+                if (over) Words("انتهى الدور", color = Color.White, style = plex(34 * cap, 46 * cap, FontWeight.Bold), textAlign = TextAlign.Center) else Words(clockSaid(rest), color = Color.White, style = plex(64 * cap, 80 * cap, FontWeight.Bold), softWrap = false)
+                if (!over || who != null) Words(if (over) "دور $who" else if (who != null) "بقيت من دور $who" else "بقيت من الدور", color = SkySecond, style = plex(16 * cap, 26 * cap, FontWeight.Medium), textAlign = TextAlign.Center)
             }
             Row(Modifier.align(Alignment.TopCenter).padding(top = pills, start = 18.dp, end = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Turn.LENGTHS.forEach { n -> Minutes(n, n == Turn.minutes, Modifier.weight(1f, fill = false)) { Turn.choose(context, n, System.currentTimeMillis()) } }
             }
-        }) { Text("يهتزّ الهاتف مرّةً واحدةً حين ينتهي الدور.", Modifier.fillMaxWidth().padding(top = 14.dp), color = p.muted, style = plex(15, 25), textAlign = TextAlign.Center) }
+        }) { Words("يهتزّ الهاتف مرّةً واحدةً حين ينتهي الدور.", Modifier.fillMaxWidth().padding(top = 14.dp), color = p.muted, style = plex(15, 25), textAlign = TextAlign.Center) }
     }
 }
 @Composable private fun Minutes(count: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.semantics { selected = on; role = Role.RadioButton }.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.14f)).pressable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 18.dp), Alignment.Center) { Text("${count.ar()} دقائق", color = if (on) Brand.blue else Color.White, style = plex(15, 26, FontWeight.SemiBold), textAlign = TextAlign.Center) }
+    Box(modifier.semantics { selected = on; role = Role.RadioButton }.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.14f)).pressable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 18.dp), Alignment.Center) { Words("${count.ar()} دقائق", color = if (on) Brand.blue else Color.White, style = plex(15, 26, FontWeight.SemiBold), textAlign = TextAlign.Center) }
 }
 /** The turn gone by, from the top towards the left. */
 @Composable private fun TurnRing(share: Float, radius: Dp, modifier: Modifier) {

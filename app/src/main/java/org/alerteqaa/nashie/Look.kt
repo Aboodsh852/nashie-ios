@@ -251,7 +251,7 @@ val LocalWallet = compositionLocalOf<Int?> { null }
 }
 
 @Composable private fun Rows(b: JsonObject) {
-    val p = LocalPalette.current; val run = LocalRunner.current; val wallet = LocalWallet.current
+    val p = LocalPalette.current; val run = LocalRunner.current; val wallet = LocalWallet.current; val girl = LocalShell.current?.b("girl") == true
     var query by remember { mutableStateOf("") }
     var all by remember { mutableStateOf(false) }
     val hint = b.s("searchable")
@@ -275,7 +275,7 @@ val LocalWallet = compositionLocalOf<Int?> { null }
                 PlainRow(row, touched[id]) { segment -> if (segment.o("action")?.o("confirm") == null) touched[id] = segment.s("label") ?: ""; run.perform(segment.o("action")) }
             }
         }
-        if (shown.size < found.size) BrandButton("اعرض الباقي (${(found.size - shown.size).ar()})", Modifier.fillMaxWidth(), style = "soft") { all = true }
+        if (shown.size < found.size) BrandButton((if (girl) "اعرضي الباقي (" else "اعرض الباقي (") + (found.size - shown.size).ar() + ")", Modifier.fillMaxWidth(), style = "soft") { all = true }
         if (found.isEmpty()) Text("لا نتائج", Modifier.fillMaxWidth().padding(20.dp), color = p.muted, textAlign = TextAlign.Center)
     }
 }

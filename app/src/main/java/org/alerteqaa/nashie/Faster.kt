@@ -2,14 +2,27 @@ package org.alerteqaa.nashie
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.google.gson.JsonArray
+import com.google.gson.JsonNull
 import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.launch
 
 /* ——— «أسرع للمعلّم»: what is done to each row one by one, done to all of them with one touch ——— */
 
 /** A touch that stands for many needs its screen: [ahead] is what it shows as done before the server says so, [again] reads the screen anew. */
-class Desk(val ahead: MutableState<Set<String>>, val again: suspend () -> JsonObject?) { var busy = false }
+class Desk(val ahead: MutableState<Set<String>>, val again: suspend () -> JsonObject?) {
+    var busy = false
+    /** Counts what is sent, when it goes and when it is done: an answer asked for in between knows nothing of it. */
+    var sent = 0
+    /** Counts what the server refused: what was shown as done before its answer is taken back at once. */
+    var refused by mutableIntStateOf(0)
+    /** A mark that waits on the phone for the network is given here, to stay where it was put. */
+    var keep: (JsonArray) -> Unit = {}
+}
 val LocalDesk = compositionLocalOf<Desk?> { null }
 /** Something said for six seconds with a way to take it back. */
 val LocalOffer = compositionLocalOf<(String, () -> Unit) -> Unit> { { _, _ -> } }
@@ -48,6 +61,20 @@ fun marked(blocks: List<JsonObject>, ahead: Set<String>): List<JsonObject> {
         else block.deepCopy().also { copy -> copy.a("rows").filter(::touched).forEach { row -> row.a("segments").forEach { choice -> choice.addProperty("selected", choice.presents() || choice.approves()) } } }
     }
 }
+private val MARKS = mapOf("حاضر" to "present", "متأخّر" to "late", "غائب" to "absent")
+/** One mark that waits for the network stays as it was put, in the list and on the rug; the choice that is on then offers to take itself away, as the server's own answer would have it. */
+fun keptMark(answer: JsonObject, args: JsonArray): JsonObject {
+    if (args.size() < 3) return answer
+    val who = args[0].asString; val mark = args[2].takeIf { it.isJsonPrimitive }?.asString
+    return answer.deepCopy().also { copy ->
+        (copy.o("screen")?.a("blocks") ?: emptyList()).flatMap { it.a("rows") }.flatMap { it.a("segments") }.filter { it.attends() }.forEach { choice ->
+            val own = choice.command()?.getAsJsonArray("args"); val kind = MARKS[choice.s("label") ?: ""]
+            if (own != null && kind != null && own.size() > 2 && own[0].asString == who && own[1] == args[1]) { val on = kind == mark; choice.addProperty("selected", on); own.set(2, if (on) JsonNull.INSTANCE else JsonPrimitive(kind)) }
+        }
+    }
+}
+/** What the phone kept, with the marks that still wait on it to be sent: opened again without a network, the sitting is as it was left. */
+fun withWaiting(answer: JsonObject, waiting: List<JsonObject>): JsonObject = waiting.filter { it.s("name") == "setAttendance" }.fold(answer) { now, one -> one.getAsJsonArray("args")?.let { keptMark(now, it) } ?: now }
 /** «حضر الكلّ» over the roll, in the place of the server's own, and «اعتمد الكلّ» over the plans that wait. */
 fun faster(blocks: List<JsonObject>): List<JsonObject> {
     val out = blocks.toMutableList(); val away = onLeave(blocks)
@@ -87,10 +114,10 @@ suspend fun sendAll(action: JsonObject, desk: Desk?, say: (String) -> Unit, offe
     val roll = action.s("type") == "everyone"
     val errands = action.a("items").mapNotNull { item -> item.o("command")?.let { Errand(item.s("id") ?: "", item.s("title") ?: "", item.b("girl"), it) } }
     if (errands.isEmpty()) return
-    desk?.busy = true; desk?.ahead?.value = errands.map { it.id }.toSet()
+    desk?.busy = true; desk?.let { it.sent++ }; desk?.ahead?.value = errands.map { it.id }.toSet()
     val sent = send(errands)
     val done = errands.take(sent.count)
-    desk?.busy = false
+    desk?.busy = false; desk?.let { it.sent++ }
     if (sent.why != null) {
         desk?.ahead?.value = done.map { it.id }.toSet()
         desk?.again?.invoke()

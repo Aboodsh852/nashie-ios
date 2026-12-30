@@ -168,6 +168,8 @@ object Api {
     }
 
     private fun readOutbox(): JsonArray = runCatching { JsonParser.parseString(secure.getString("outbox", "[]")).asJsonArray }.getOrDefault(JsonArray())
+    /** What was done on this phone and has not reached the server yet. */
+    fun waiting(): List<JsonObject> = readOutbox().filter { it.isJsonObject }.map { it.asJsonObject }
     private suspend fun enqueue(payload: JsonObject) = outboxLock.withLock { val list = readOutbox(); list.add(payload); secure.edit().putString("outbox", list.toString()).apply() }
 
     /** What was done offline goes out in the order it was done; a refused change is dropped, as on the site. */

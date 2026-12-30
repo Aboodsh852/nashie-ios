@@ -105,15 +105,19 @@ fun substitute(element: com.google.gson.JsonElement, values: Map<String, Any?>):
     val shell = rememberUpdatedState(LocalShell.current)
     // What went wrong, or null once it is done (or kept to be sent when the connection is back).
     val cheer by rememberUpdatedState(LocalCheer.current)
+    val desk = rememberUpdatedState(LocalDesk.current)
     val attempt: suspend (JsonObject, suspend () -> Unit) -> String? = { action, work ->
         try { work(); action.s("done")?.let { toast(it); if (action.s("name") in CHEERED) cheer() }; if (action.b("signOutAfter")) Api.signOut() else reload(); null }
-        catch (e: ApiError) { if (e.code == "queued") { toast(e.message ?: ""); reload(); null } else e.message ?: "تعذّر الحفظ الآن" }
+        catch (e: ApiError) { if (e.code == "queued") { if (action.s("name") == "setAttendance") desk.value?.keep?.invoke(action.getAsJsonArray("args")); toast(e.message ?: ""); reload(); null } else e.message ?: "تعذّر الحفظ الآن" }
     }
     val spanOpen = remember { mutableStateOf<JsonObject?>(null) }
     val hush = LocalHush.current
-    val runCommand: (JsonObject) -> Unit = { action -> hush(); scope.launch { attempt(action) { Api.command(action.s("name")!!, action.getAsJsonArray("args")) }?.let(toast) } }
+    val runCommand: (JsonObject) -> Unit = { action ->
+        hush(); val at = desk.value; at?.let { it.sent++ }
+        scope.launch { try { attempt(action) { Api.command(action.s("name")!!, action.getAsJsonArray("args")) }?.let { toast(it); at?.let { d -> d.refused++ }; reload() } } finally { at?.let { it.sent++ } } }
+    }
     // One touch that stands for many: it goes on by itself if the screen is left meanwhile.
-    val desk = rememberUpdatedState(LocalDesk.current); val offer = LocalOffer.current
+    val offer = LocalOffer.current
     val runMany: (JsonObject) -> Unit = { action -> Api.background.launch { sendAll(action, desk.value, toast, offer) } }
     val runApi: (JsonObject, JsonObject) -> Unit = { action, body -> hush(); scope.launch { attempt(action) { Api.rest(action.s("method")!!, action.s("path")!!, body) }?.let(toast) } }
     val perform: (JsonObject?) -> Unit = { action ->

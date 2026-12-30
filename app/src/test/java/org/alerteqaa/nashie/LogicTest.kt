@@ -95,17 +95,27 @@ class LogicTest {
     }
     @Test fun everyoneHasAPlaceRoundTheRug() {
         fun seats(n: Int) = List(n) { Seat("$it", "س$it", "س", false, Place.PRESENT) }
-        assertEquals(listOf(96.0), spread(1)); assertEquals(listOf(58.0, 130.0), spread(2)); assertEquals(34.0, spread(5).first(), 0.01); assertEquals(143.0, spread(5).last(), 0.01)
+        assertEquals(listOf(96.0), spread(1)); assertEquals(listOf(54.0, 132.0), spread(2)); assertEquals(listOf(34.0, 67.0, 111.0, 143.0), spread(4)); assertEquals(34.0, spread(5).first(), 0.01); assertEquals(143.0, spread(5).last(), 0.01)
         for (n in 1..MOST_FIGURES + 1) {
             val sat = seated(seats(n), "0"); assertEquals(n, sat.size); assertEquals("0", sat.single { it.front }.seat.id); assertEquals('m', sat.single { it.front }.piece)
             assertTrue("$n: someone sits off the rug", sat.all { it.x in -320f..320f && it.y in -160f..150f }); assertEquals(sat.map { it.y }.sorted(), sat.map { it.y })
-            // One to the right and one to the left, in the order of the rows.
-            assertTrue(sat.filter { !it.front }.all { s -> (s.x > 6.5f) == (s.seat.id.toInt() % 2 == 1) })
+            // One to the right and one to the left, in the order of the rows; one alone crosses over, where a side would be left the shorter.
+            val (right, left) = sat.filter { !it.front }.partition { it.x > 6.5f }; assertTrue("$n", right.size - left.size in 0..1); assertTrue("$n", sat.filter { !it.front }.count { s -> (s.x > 6.5f) != (s.seat.id.toInt() % 2 == 0) } <= 1)
         }
-        // Nine, as the design drew them: the first name over its head, the last two under theirs, those between inwards; and each figure faces the rug.
+        // Whoever comes to the front, the others keep their sides: the halaqa does not change places at every turn.
+        for (n in 3..11) { val sides = (0 until n).map { front -> sidesOf(seats(n), "$front") }; for (id in 0 until n) assertTrue("$n: $id", sides.count { (right, _) -> right.any { it.id == "$id" } != (id % 2 == 0) } <= n / 2 + 1) }
+        // Nine: the names of the two by the teacher over their heads, of the two at the foot under their feet; and each figure faces the rug.
         val right = seated(seats(9), "5").filter { !it.front && it.x > 6.5f }
-        assertEquals(listOf(Tag.OVER, Tag.INNER, Tag.UNDER, Tag.UNDER), right.map { it.tag }); assertEquals("bdfh", right.joinToString("") { "${it.piece}" }); assertTrue(right.all { it.scale == 0.76f })
+        assertEquals(listOf(Tag.OVER, Tag.OVER, Tag.UNDER, Tag.UNDER), right.map { it.tag }); assertEquals("bdfh", right.joinToString("") { "${it.piece}" }); assertTrue(right.all { it.scale == 0.76f })
         assertTrue(seated(seats(3), null).none { it.front })
+        // No name lies on another, whoever sits there and however many they are, on a rug of 336 points; and the words in its middle end before the names beside them.
+        val k = 652f / 336f
+        for (n in 1..MOST_FIGURES + 1) for (points in listOf(38f, 52f, 78f)) for (front in listOf(null, "0")) {
+            if (front == null && n > MOST_FIGURES) continue
+            val plates = seated(seats(n), front).filter { !it.front }.map { plateOf(it, points, k) }
+            for (a in plates.indices) for (b in 0 until a) { val one = plates[a]; val two = plates[b]; assertTrue("$n of $points: two names lie on each other", kotlin.math.abs(one.x - two.x) >= (one.wide + two.wide) / 2 - 1f || kotlin.math.abs(one.top - two.top) >= NAME_HIGH * k - 1f) }
+            assertTrue(plates.all { kotlin.math.abs(it.x) + it.wide / 2 <= 342.5f }); assertTrue(middleRoom(plates, -84f, -47f, k, 181f) >= 60f)
+        }
         for (n in listOf(11, 19, 28)) { val rim = rim(n); assertEquals(n, rim.size); val steps = rim.zipWithNext { a, b -> kotlin.math.hypot(a.first - b.first, a.second - b.second) }; assertTrue("$n beads are not even", steps.max() < steps.min() * 1.15f) }
     }
 
@@ -365,6 +375,21 @@ class LogicTest {
         // Of a long ayah only its last five words are taken out, and of a short one as many as two rows hold.
         val games = Games(verses(48001..48005), book, twins, kotlin.random.Random(3)); assertEquals(5, games.order(verses(48004..48004)[0])!!.tiles.size); assertEquals(0, games.order(verses(48001..48001)[0])!!.first); assertNull(games.order(verses(112002..112002)[0]))
         assertTrue(Games.resembles(Token("", "", listOf("السكينه")), Token("", "", listOf("والسكينه")))); assertFalse(Games.resembles(Token("", "", listOf("نصرا")), Token("", "", listOf("عزيزا"))))
+    }
+    @Test fun anAyahAloneIsStillAskedAbout() {
+        // Of a page that holds one ayah the words to choose from are its own.
+        val all = verses(2282..2282); val quests = Games(all, book, twins, kotlin.random.Random(2)).five(); assertTrue(quests.map { it.kind }.toString(), quests.size >= 2 && quests.any { it is FillQuest })
+    }
+    @Test fun aMarkThatWaitsStaysWhereItWasPut() {
+        val answer = saved("teacher", "today"); val args = com.google.gson.JsonArray().apply { add("NSH-1016"); add("2026-12-27"); add("absent"); add("الشيخ فارس") }
+        fun roll(data: JsonObject) = data.o("screen")!!.a("blocks").first { b -> b.s("type") == "rows" && seatsOf(b.a("rows")) != null }.a("rows")
+        val kept = keptMark(answer, args); assertEquals(Place.ABSENT, seatsOf(roll(kept))!!.last().place); assertEquals("the server's own answer was changed", Place.WAITING, seatsOf(roll(answer))!!.last().place)
+        // The choice that is on offers to take itself away.
+        assertTrue(roll(kept).last().a("segments").first { it.b("selected") }.o("action")!!.getAsJsonArray("args")[2].isJsonNull)
+        // Opened again with no network, what waits on the phone to be sent is still there; a mark of another day is not put on this one.
+        fun sent(day: String) = listOf(JsonObject().apply { addProperty("name", "setAttendance"); add("args", args.deepCopy().apply { set(1, com.google.gson.JsonPrimitive(day)) }) })
+        assertEquals(Place.ABSENT, seatsOf(roll(withWaiting(answer, sent("2026-12-27"))))!!.last().place); assertEquals(Place.WAITING, seatsOf(roll(withWaiting(answer, sent("2026-12-20"))))!!.last().place)
+        args.set(2, com.google.gson.JsonNull.INSTANCE); assertEquals(Place.WAITING, seatsOf(roll(keptMark(kept, args)))!!.last().place)
     }
     @Test fun aShortPassageBringsItsNeighbours() {
         val page = verses(112001..114006); assertEquals(listOf(112001, 112002, 112003, 112004), widened(page, 112001..112004).map { it.code }); assertEquals(5, widened(page, 113005..113005).size); assertTrue(widened(page, 113005..113005).any { it.code == 113005 })

@@ -1,7 +1,9 @@
 package org.alerteqaa.nashie
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -20,10 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -51,8 +55,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -116,7 +120,7 @@ fun challengeRoute(steps: JsonObject?): Route {
     LaunchedEffect(now, now?.over) { if (now != null && now.over && !now.again && now.quests.size >= 5) ReadDays.add(context) }
     SkyHost { room ->
         when {
-            failed -> Bare(room, "تعذّر فتح الصفحة", "يلزمها اتصالٌ بالشبكة في المرّة الأولى.", Act("حاول مرّةً أخرى", "again") { round++ }, null, close)
+            failed -> Bare(room, "تعذّر فتح الصفحة", "يلزمها اتصالٌ بالشبكة في المرّة الأولى.", Act(if (girl) "حاولي مرّةً أخرى" else "حاول مرّةً أخرى", "again") { round++ }, null, close)
             now == null -> Waiting(room, close)
             now.quests.isEmpty() -> Bare(room, "هذا المقطع قصير", if (girl) "اختاري مقطعاً أطول منه." else "اختر مقطعاً أطول منه.", Act(if (girl) "اختاري المقطع" else "اختر المقطع", "passage") { picking = true }, null, close)
             now.over -> Ended(room, girl, now, name, close, other = { choosing = true }) {
@@ -128,7 +132,7 @@ fun challengeRoute(steps: JsonObject?): Route {
     }
     if (choosing) ModalBottomSheet({ choosing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.card) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 26.dp)) {
-            Text(if (girl) "من أين تريدين التحدّي؟" else "من أين تريد التحدّي؟", color = p.head, style = plex(20, 30, FontWeight.Bold))
+            Words(if (girl) "من أين تريدين التحدّي؟" else "من أين تريد التحدّي؟", color = p.head, style = plex(20, 30, FontWeight.Bold))
             sources.forEach { source -> OpenLine("book", source.name, source.kind.ifBlank { "مقرّر اليوم" }) { choosing = false; if (passage == source.passage) round++ else passage = source.passage } }
             OpenLine("search", "مقطعٌ آخر", if (girl) "تختارين سورته وآياته" else "تختار سورته وآياته") { choosing = false; picking = true }
         }
@@ -141,12 +145,12 @@ fun challengeRoute(steps: JsonObject?): Route {
 
 /** A sky with a few words on it: what went wrong, and the way on. */
 @Composable private fun Bare(room: Room, title: String, line: String, act: Act, quiet: Quiet?, close: () -> Unit) {
-    val crest = maxOf(room.top + 337.dp, room.height * 0.5f)
+    val crest = maxOf(room.top + 337.dp, room.height * 0.5f); val floor = crest - room.lift
     SkyPage("challenge-bare", room, crest, act, quiet, sky = { entrance ->
         ToolTop(room, "تحدّي الوِرد", close)
-        Rings(room.box / 2, crest - 58.dp); Light(room.box / 2, crest - 130.dp, 150.dp, 0.5f, entrance)
-        Rug(188.dp, at(room.box / 2 - 94.dp, crest - 78.dp)); Cut("mushaf-stand", at(room.box / 2 - 70.dp, crest - 165.dp).size(140.dp, 113.dp))
-        Column(Modifier.align(Alignment.TopCenter).padding(top = room.top + 72.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(title, color = Color.White, style = plex(26, 38, FontWeight.Bold), textAlign = TextAlign.Center); Text(line, color = SkySecond, style = plex(16, 26, FontWeight.Medium), textAlign = TextAlign.Center) }
+        Rings(room.box / 2, floor - 58.dp); Light(room.box / 2, floor - 130.dp, 150.dp, 0.5f, entrance)
+        Rug(188.dp, at(room.box / 2 - 94.dp, floor - 78.dp)); Cut("mushaf-stand", at(room.box / 2 - 70.dp, floor - 165.dp).size(140.dp, 113.dp))
+        Column(Modifier.align(Alignment.TopCenter).padding(top = room.top + 72.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Words(title, color = Color.White, style = plex(26, 38, FontWeight.Bold), textAlign = TextAlign.Center); Words(line, color = SkySecond, style = plex(16, 26, FontWeight.Medium), textAlign = TextAlign.Center) }
     }) { }
 }
 @Composable private fun Waiting(room: Room, close: () -> Unit) {
@@ -159,12 +163,14 @@ fun challengeRoute(steps: JsonObject?): Route {
     val title = when (quest.kind) { Kind.ORDER -> if (girl) "رتّبي الآية" else "رتّب الآية"; Kind.FILL -> if (girl) "أكملي الآية" else "أكمل الآية"; Kind.NEXT -> "ما التالية؟" }
     // What is said to whoever listens to the screen; what is seen needs no words.
     var heard by remember { mutableStateOf("") }
-    SkyOver(room, room.top + 65.dp + ruler.line(42) + ruler.line(24) + 28.dp, {
+    // On a small phone the sky gives the ayah some of its height.
+    val over = room.top + if (room.small) 56.dp else 65.dp
+    SkyOver(room, over + ruler.line(30, 42) + ruler.line(15, 24) + if (room.small) 18.dp else 28.dp, {
         SkyTool("close", "إغلاق", Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp, start = 18.dp), close)
         Five(game.at, game.quests.size, Modifier.align(Alignment.TopCenter).padding(top = room.top + 7.dp).height(44.dp))
         if (!game.again) SkyTool("passage", if (girl) "اختاري مقطعاً آخر" else "اختر مقطعاً آخر", Modifier.align(Alignment.TopEnd).padding(top = room.top + 7.dp, end = 18.dp), other)
-        Column(Modifier.align(Alignment.TopCenter).padding(top = room.top + 65.dp).semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = Color.White, style = plex(30, 42, FontWeight.Bold)); Text(quest.verse.place, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
+        Column(Modifier.align(Alignment.TopCenter).padding(top = over).semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Words(title, color = Color.White, style = plex(30, 42, FontWeight.Bold)); Words(quest.verse.place, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
         }
     }) {
         Crossfade(game.at, Modifier.fillMaxSize(), tween(200), label = "question") { at ->
@@ -186,9 +192,15 @@ fun challengeRoute(steps: JsonObject?): Route {
 private class Bit(val token: Token?, val place: Int, val now: Boolean = false, val ringed: Boolean = false, val unseen: Boolean = false)
 private const val END = -1
 /** The size of the letters, the line they stand in, and how many lines are still pleasant at that size. */
-private val SIZES = listOf(Triple(40, 84, 2), Triple(36, 77, 3), Triple(31, 68, 5), Triple(27, 57, Int.MAX_VALUE))
+private val SIZES = listOf(Triple(40, 84, 2), Triple(36, 77, 3), Triple(31, 68, 5), Triple(27, 57, Int.MAX_VALUE), Triple(27, 51, Int.MAX_VALUE))
 private fun shown(token: Token, page: Page): String = if (page.own) token.glyph else token.text
-private fun quran(page: Page, size: Number) = TextStyle(fontFamily = page.font, fontSize = size.toFloat().sp, textDirection = TextDirection.Rtl)
+private fun quran(page: Page, size: TextUnit): TextStyle = TextStyle(fontFamily = page.font, fontSize = size, textDirection = TextDirection.Rtl)
+/** What is played with is as large as the room lets it be, whatever the phone's letters are: a size of so many points, and no more. */
+private fun Ruler.quran(page: Page, size: Number): TextStyle = quran(page, exact(size))
+/** The ayah's number never stands on a line of its own: it goes with the last word, whichever line that is on. */
+private fun paired(widths: List<Float>, gap: Float): List<Float> = if (widths.size < 2) widths else widths.dropLast(2) + (widths[widths.size - 2] + gap + widths.last())
+/** Whoever listens to the screen hears the ayah to its end before the next question comes. */
+@Composable private fun rememberPause(): Long { val context = LocalContext.current; return if (remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }) 3L else 1L }
 
 /**
  * An ayah, whole. Its letters are as large as the room lets them be; when they are at their least and it is still too long,
@@ -197,30 +209,39 @@ private fun quran(page: Page, size: Number) = TextStyle(fontFamily = page.font, 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun Ayah(verse: Verse, page: Page, bits: List<Bit>, box: Pair<Float, Float>, modifier: Modifier = Modifier, onPlace: (Int, Rect) -> Unit = { _, _ -> }) {
     val p = LocalPalette.current; val ruler = rememberRuler()
-    val widths = remember(verse, page, ruler) { verse.words.map { ruler.wide(shown(it, page), quran(page, 40)).value } + (if (page.own) ruler.wide(verse.end, quran(page, 40)).value else 40f) }
-    val said = bits.joinToString(" ") { bit -> if (bit.place == END) "، آية ${(verse.code % 1000).ar()}" else bit.token?.text ?: "مكانٌ مفتوح" }
+    val widths = remember(verse, page, ruler) { verse.words.map { ruler.wide(shown(it, page), ruler.quran(page, 40)).value } + (if (page.own) ruler.wide(verse.end, ruler.quran(page, 40)).value else 40f) }
+    // Of the open places only the one that is asked for is said.
+    val said = bits.mapNotNull { bit -> if (bit.place == END) "، آية ${(verse.code % 1000).ar()}" else bit.token?.text ?: if (bit.now) "مكانٌ مفتوح" else null }.joinToString(" ")
     BoxWithConstraints(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said }, Alignment.Center) {
         val high = if (constraints.hasBoundedHeight) maxHeight else 460.dp
         // Reckoned with every word in its place, so that the letters never change their size under his finger.
         val taken = bits.filter { it.token == null || it.unseen }.map { it.place }.toSet()
-        val full = widths.mapIndexed { i, w -> if (i in taken) maxOf(w, box.first) else w }
-        val way = SIZES.firstOrNull { (size, line, most) -> val k = size / 40f; val lines = Games.linesOf(full.map { it * k }, 8 * k, maxWidth.value).last() + 1; lines <= most && ruler.line(line) * lines <= high } ?: SIZES.last()
-        val k = way.first / 40f; val line = ruler.line(way.second)
+        val full = paired(widths.mapIndexed { i, w -> if (i in taken) maxOf(w, box.first) else w }, 8f)
+        val way = SIZES.firstOrNull { (size, line, most) -> val k = size / 40f; val lines = Games.linesOf(full.map { it * k }, 8 * k, maxWidth.value).last() + 1; lines <= most && line.dp * lines <= high } ?: SIZES.last()
+        val k = way.first / 40f; val line = way.second.dp
         val rows = remember(full, k, maxWidth) { Games.linesOf(full.map { it * k }, 8 * k, maxWidth.value) }
         val scroll = rememberScrollState(); val open = bits.firstOrNull { it.now }?.place; val density = LocalDensity.current
         LaunchedEffect(open, rows) { val row = if (open == null) 0 else rows.getOrElse(open) { 0 }; val to = with(density) { (line * (row + 0.5f) - high / 2).roundToPx() }; if (to > 0) scroll.animateScrollTo(to) else if (scroll.value > 0) scroll.animateScrollTo(0) }
-        FlowRow(Modifier.fillMaxWidth().then(if (constraints.hasBoundedHeight && line * (rows.last() + 1) > high) Modifier.verticalScroll(scroll) else Modifier), horizontalArrangement = Arrangement.spacedBy((8 * k).dp, Alignment.CenterHorizontally)) {
-            bits.forEach { bit ->
-                Box(Modifier.height(line), Alignment.Center) {
-                    when {
-                        bit.place == END -> if (page.own) Text(verse.end, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = quran(page, way.first), maxLines = 1, softWrap = false) else AyahNumber(verse.code % 1000, (34 * k).dp)
-                        bit.token == null || bit.unseen -> OpenPlace(Modifier.size((box.first * k).dp, (box.second * k).dp).onGloballyPositioned { onPlace(bit.place, it.boundsInRoot()) }, bit.now)
-                        else -> Text(shown(bit.token, page), Modifier.then(if (bit.ringed) Modifier.border(2.dp, Brand.green, RoundedCornerShape(15.dp)).padding(horizontal = 6.dp) else Modifier).wrapContentHeight(unbounded = true), color = p.head, style = quran(page, way.first), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
-                    }
+        val ground = airs(p).page; val piece: @Composable (Bit) -> Unit = { bit ->
+            Box(Modifier.height(line), Alignment.Center) {
+                when {
+                    bit.place == END -> if (page.own) Text(verse.end, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, way.first), maxLines = 1, softWrap = false) else AyahNumber(verse.code % 1000, (34 * k).dp)
+                    bit.token == null || bit.unseen -> OpenPlace(Modifier.size((box.first * k).dp, (box.second * k).dp).onGloballyPositioned { onPlace(bit.place, it.boundsInRoot()) }, bit.now)
+                    else -> Text(shown(bit.token, page), Modifier.then(if (bit.ringed) Modifier.border(2.dp, Brand.green, RoundedCornerShape(15.dp)).padding(horizontal = 6.dp) else Modifier).wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, way.first), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
                 }
             }
         }
+        // Too long even so, it slides, and fades where it goes on.
+        FlowRow(Modifier.fillMaxWidth().then(if (constraints.hasBoundedHeight && line * (rows.last() + 1) > high) Modifier.fading(scroll, ground).verticalScroll(scroll) else Modifier), horizontalArrangement = Arrangement.spacedBy((8 * k).dp, Alignment.CenterHorizontally)) {
+            bits.dropLast(2).forEach { piece(it) }
+            Row(horizontalArrangement = Arrangement.spacedBy((8 * k).dp)) { bits.takeLast(2).forEach { piece(it) } }
+        }
     }
+}
+private fun Modifier.fading(scroll: ScrollState, ground: Color): Modifier = drawWithContent {
+    drawContent(); val high = 26.dp.toPx(); val clear = ground.copy(alpha = 0f)
+    if (scroll.canScrollBackward) drawRect(Brush.verticalGradient(listOf(ground, clear), 0f, high), size = Size(size.width, high))
+    if (scroll.canScrollForward) drawRect(Brush.verticalGradient(listOf(clear, ground), size.height - high, size.height), Offset(0f, size.height - high), Size(size.width, high))
 }
 /** A dotted place: the one that waits now in green, the others in blue. */
 @Composable private fun OpenPlace(modifier: Modifier, now: Boolean) {
@@ -232,7 +253,7 @@ private fun quran(page: Page, size: Number) = TextStyle(fontFamily = page.font, 
     })
 }
 /** The number that ends an ayah, where the page's own sign could not be had. */
-@Composable private fun AyahNumber(number: Int, size: Dp) { val p = LocalPalette.current; Box(Modifier.size(size).border(1.6.dp, p.head, CircleShape), Alignment.Center) { Text(number.ar(), color = p.head, style = plex(13, 18, FontWeight.SemiBold)) } }
+@Composable private fun AyahNumber(number: Int, size: Dp) { val p = LocalPalette.current; val letters = LocalDensity.current.fontScale; Box(Modifier.size(size).border(1.6.dp, p.head, CircleShape), Alignment.Center) { Words(number.ar(), color = p.head, style = plex(13 / letters, 18 / letters, FontWeight.SemiBold)) } }
 
 /** A word on its way from the tray to its place. */
 private class Flight(val text: String, val page: Page, val place: Int, val from: Rect, val to: Rect)
@@ -242,21 +263,47 @@ private class Flight(val text: String, val page: Page, val place: Int, val from:
     Text(flight.text, Modifier.align(AbsoluteAlignment.TopLeft).layout { measurable, _ ->
         val word = measurable.measure(Constraints())
         layout(0, 0) { val t = go.value; val a = flight.from.center; val b = flight.to.center; word.place((a.x + (b.x - a.x) * t - origin.x - word.width / 2).roundToInt(), (a.y + (b.y - a.y) * t - origin.y - word.height / 2).roundToInt()) }
-    }.clearAndSetSemantics { }, color = ink, style = quran(flight.page, 38), maxLines = 1, softWrap = false)
+    }.clearAndSetSemantics { }, color = ink, style = rememberRuler().quran(flight.page, 38), maxLines = 1, softWrap = false)
 }
-/** The page of a question: the ayah in the middle of what is left, what is asked, and the choices at the foot where the thumb is. */
-@Composable private fun Table(room: Room, ask: String, flight: Flight?, landed: () -> Unit, ayah: @Composable (Modifier) -> Unit, tray: @Composable ColumnScope.() -> Unit) {
-    val p = LocalPalette.current; var origin by remember { mutableStateOf(Offset.Zero) }
+/**
+ * The page of a question: the ayah in the middle of what is left, what is asked, and the choices at the foot where the thumb
+ * is. [kept]: the height of all that is offered at first; as it grows less the ayah does not move, and what is asked stands
+ * right over what is left.
+ */
+@Composable private fun Table(ask: String, flight: Flight?, landed: () -> Unit, kept: Dp, ayah: @Composable (Modifier) -> Unit, tray: @Composable () -> Unit) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
     val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
         val tight = maxHeight < 480.dp; val flat = maxHeight < 380.dp
-        Column(Modifier.fillMaxSize().then(if (flat) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 20.dp, end = 20.dp, top = if (tight) 46.dp else 56.dp, bottom = (if (tight) 22.dp else 56.dp) + foot), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().then(if (flat) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 20.dp, end = 20.dp, top = if (tight) 40.dp else 56.dp, bottom = (if (tight) 18.dp else 56.dp) + foot), horizontalAlignment = Alignment.CenterHorizontally) {
             // On a phone laid on its side the whole page scrolls instead.
             ayah(if (flat) Modifier.padding(vertical = 14.dp) else Modifier.weight(1f))
-            Text(ask, Modifier.padding(top = 8.dp, bottom = if (tight) 10.dp else 18.dp), color = p.muted, style = plex(16, 26, FontWeight.Medium), textAlign = TextAlign.Center)
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = tray)
+            Box(Modifier.widthIn(max = 520.dp).fillMaxWidth(), Alignment.BottomCenter) {
+                if (kept > 0.dp) Column(Modifier.fillMaxWidth().clearAndSetSemantics { }.graphicsLayer { alpha = 0f }) { Asked(ask, tight); Spacer(Modifier.height(kept)) }
+                Column(Modifier.fillMaxWidth()) { Asked(ask, tight); tray() }
+            }
         }
         if (flight != null) Flying(flight, origin, landed)
+    }
+}
+@Composable private fun Asked(ask: String, tight: Boolean) { Words(ask, Modifier.fillMaxWidth().padding(top = if (tight) 4.dp else 8.dp, bottom = if (tight) 8.dp else 18.dp), color = LocalPalette.current.muted, style = plex(16, 26, FontWeight.Medium), textAlign = TextAlign.Center) }
+private val GAP = 12.dp
+private fun across(count: Int): Int = if (count == 4) 2 else count.coerceIn(1, 3)
+/** The height of so many words to choose from, each [high]. */
+private fun trayHigh(count: Int, high: Dp): Dp = ((count + across(count) - 1) / across(count)).coerceAtLeast(1).let { rows -> high * rows + GAP * (rows - 1) }
+/** The words still to choose from, by their numbers: three in a row at most, all of one width, the last row in the middle. As they go the others close up, and leave no holes. */
+@Composable private fun Tray(left: List<Int>, high: Dp, tile: @Composable (Int, Modifier) -> Unit) {
+    val still = rememberStill(); val move: AnimationSpec<Dp> = if (still) snap() else tween(240, easing = FastOutSlowInEasing)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(trayHigh(left.size, high))) {
+        val each = across(left.size); val rows = (left.size + each - 1) / each; val wide = minOf(170.dp, (maxWidth - GAP * (each - 1)) / each); val whole = maxWidth
+        left.forEachIndexed { at, i ->
+            key(i) {
+                val row = at / each; val here = minOf(each, left.size - row * each); val from = (whole - wide * here - GAP * (here - 1)) / 2
+                val x by animateDpAsState(from + (wide + GAP) * (at % each), move, label = "x"); val y by animateDpAsState((high + GAP) * (row - rows + 1), move, label = "y"); val w by animateDpAsState(wide, move, label = "wide")
+                // Counted from the foot, which does not move.
+                tile(i, Modifier.align(Alignment.BottomStart).offset(x = x, y = y).width(w))
+            }
+        }
     }
 }
 /** Three small shakes of the head. */
@@ -271,8 +318,8 @@ private class Flight(val text: String, val page: Page, val place: Int, val from:
     BoxWithConstraints(modifier.height(high).onGloballyPositioned { onPlace(it.boundsInRoot()) }.graphicsLayer { translationX = shake * density; alpha = if (gone) 0f else 1f }
         .then(if (gone) Modifier.clearAndSetSemantics { } else Modifier.clearAndSetSemantics { contentDescription = token.text; role = Role.Button; onTouch { onClick(); true } })
         .then(if (p.dark) Modifier else Modifier.glowing(26.dp, *LIFT_DAY)).clip(RoundedCornerShape(26.dp)).background(air.dock).then(if (hint) Modifier.border(2.dp, Brand.green, RoundedCornerShape(26.dp)) else if (p.dark) Modifier.border(1.dp, air.line, RoundedCornerShape(26.dp)) else Modifier).pressable(!gone, onClick), Alignment.Center) {
-        val need = remember(text, page, ruler) { ruler.wide(text, quran(page, 36)) }; val room = maxWidth - 14.dp
-        Text(text, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = quran(page, if (need > room) 36 * (room / need) else 36f), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        val need = remember(text, page, ruler) { ruler.wide(text, ruler.quran(page, 36)) }; val room = maxWidth - 14.dp
+        Text(text, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, if (need > room) 36 * (room / need) else 36f), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
 }
 
@@ -286,35 +333,29 @@ private class Flight(val text: String, val page: Page, val place: Int, val from:
     var hard by remember(quest) { mutableStateOf(false) }
     var flight by remember(quest) { mutableStateOf<Flight?>(null) }
     val slots = remember(quest) { HashMap<Int, Rect>() }; val tiles = remember(quest) { HashMap<Int, Rect>() }
-    val want = quest.first + placed; val full = want > words.lastIndex
-    LaunchedEffect(full) { if (full) { delay(1300); done(hard) } }
+    val want = quest.first + placed; val full = want > words.lastIndex; val pause = rememberPause()
+    LaunchedEffect(full) { if (full) { delay(1300 * pause); done(hard) } }
+    // Two quick touches are one: the words are still on their way to their places.
+    var busy by remember(quest) { mutableStateOf(false) }
+    LaunchedEffect(placed) { if (busy) { delay(300); busy = false } }
     val touch: (Int) -> Unit = { i ->
         val word = words[quest.tiles[i]]; val next = words.getOrNull(quest.first + placed)
-        if (next != null && i !in gone) {
+        if (next != null && !busy && i !in gone) {
             // The same word twice in one ayah is right in either place.
             if (word.plain == next.plain) {
                 val from = tiles[i]; val to = slots[quest.first + placed]
                 flight = if (still || from == null || to == null) null else Flight(shown(next, page), page, quest.first + placed, from, to)
-                gone.add(i); placed++; misses = 0
+                gone.add(i); placed++; misses = 0; busy = true
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); say(next.text)
             } else { misses++; shakes[i] = (shakes[i] ?: 0) + 1; if (misses >= 2) hard = true; say(notIt(girl, misses)) }
         }
     }
     val bits = words.mapIndexed { i, word -> if (i < quest.first + placed) Bit(word, i, unseen = flight?.place == i) else Bit(null, i, now = i == want) } + Bit(null, END)
     val ask = if (want == 0) (if (girl) "المسي أوّل كلمة" else "المس أوّل كلمة") else if (girl) "المسي الكلمة التي تليها" else "المس الكلمة التي تليها"
-    Table(room, ask, flight, { flight = null }, { modifier -> Ayah(quest.verse, page, bits, 52f to 54f, modifier) { place, rect -> slots[place] = rect } }) {
-        val hint = if (misses >= 2 && !full) quest.tiles.indices.firstOrNull { it !in gone && words[quest.tiles[it]].plain == words[want].plain } else null
-        // A tile keeps its place when another is taken, so that a quick finger never meets the wrong word.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = (maxWidth - 24.dp) / 3; val high = if (room.height < 700.dp && quest.tiles.size > 3) 72.dp else 92.dp
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                quest.tiles.indices.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-                        row.forEach { i -> WordTile(words[quest.tiles[i]], page, high, Modifier.width(wide), shakes[i] ?: 0, hint == i, i in gone, { tiles[i] = it }) { touch(i) } }
-                    }
-                }
-            }
-        }
+    val high = if (room.height < 700.dp && quest.tiles.size > 3) 72.dp else 92.dp; val left = quest.tiles.indices.filter { it !in gone }
+    Table(ask, flight, { flight = null }, trayHigh(quest.tiles.size, high), { modifier -> Ayah(quest.verse, page, bits, 52f to 54f, modifier) { place, rect -> slots[place] = rect } }) {
+        val hint = if (misses >= 2 && !full) left.firstOrNull { words[quest.tiles[it]].plain == words[want].plain } else null
+        Tray(left, high) { i, modifier -> WordTile(words[quest.tiles[i]], page, high, modifier, shakes[i] ?: 0, hint == i, false, { tiles[i] = it }) { touch(i) } }
     }
 }
 /** Nothing harsh; and a zero-width sign makes the same words a new saying to a screen reader. */
@@ -328,8 +369,8 @@ private fun notIt(girl: Boolean, times: Int): String = (if (girl) "ليست هي
     var misses by remember(quest) { mutableIntStateOf(0) }
     var flight by remember(quest) { mutableStateOf<Flight?>(null) }
     val slot = remember(quest) { arrayOfNulls<Rect>(1) }; val tiles = remember(quest) { HashMap<Int, Rect>() }
-    val hard = misses >= 2
-    LaunchedEffect(filled) { if (filled) { delay(if (hard) 2200 else 1300); done(hard) } }
+    val hard = misses >= 2; val pause = rememberPause()
+    LaunchedEffect(filled) { if (filled) { delay((if (hard) 2200 else 1300) * pause); done(hard) } }
     val touch: (Int) -> Unit = { i ->
         if (!filled) {
             if (i == quest.right) {
@@ -340,7 +381,7 @@ private fun notIt(girl: Boolean, times: Int): String = (if (girl) "ليست هي
         }
     }
     val bits = quest.verse.words.mapIndexed { i, word -> if (i != quest.gap) Bit(word, i) else if (filled) Bit(word, i, ringed = hard, unseen = flight != null) else Bit(null, i, now = true) } + Bit(null, END)
-    Table(room, "أيّ كلمةٍ مكانها؟", flight, { flight = null }, { modifier -> Ayah(quest.verse, page, bits, 108f to 57f, modifier) { _, rect -> slot[0] = rect } }) {
+    Table("أيّ كلمةٍ مكانها؟", flight, { flight = null }, 0.dp, { modifier -> Ayah(quest.verse, page, bits, 108f to 57f, modifier) { _, rect -> slot[0] = rect } }) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             quest.choices.forEachIndexed { i, choice -> WordTile(choice.token, loaded.pages.getValue(choice.page), 92.dp, Modifier.weight(1f), tried[i] ?: 0, hard && i == quest.right, filled && !hard && i == quest.right, { tiles[i] = it }) { touch(i) } }
         }
@@ -353,31 +394,32 @@ private fun notIt(girl: Boolean, times: Int): String = (if (girl) "ليست هي
     var found by remember(quest) { mutableStateOf(false) }
     val tried = remember(quest) { mutableStateMapOf<Int, Int>() }
     var misses by remember(quest) { mutableIntStateOf(0) }
-    val hard = misses >= 2
-    LaunchedEffect(found) { if (found) { delay(if (hard) 2200 else 1300); done(hard) } }
-    Table(room, "أيّ آيةٍ بعدها؟", null, { }, { modifier -> Ayah(quest.verse, page, quest.verse.words.mapIndexed { i, word -> Bit(word, i) } + Bit(null, END), 52f to 54f, modifier) }) {
-        quest.choices.forEachIndexed { i, verse ->
-            Beginning(verse, loaded.pages.getValue(verse.page), tried[i] ?: 0, found && i == quest.right) {
+    val hard = misses >= 2; val pause = rememberPause()
+    LaunchedEffect(found) { if (found) { delay((if (hard) 2200 else 1300) * pause); done(hard) } }
+    Table("أيّ آيةٍ بعدها؟", null, { }, 0.dp, { modifier -> Ayah(quest.verse, page, quest.verse.words.mapIndexed { i, word -> Bit(word, i) } + Bit(null, END), 52f to 54f, modifier) }) {
+        val small = room.height < 700.dp
+        Column(verticalArrangement = Arrangement.spacedBy(if (small) 8.dp else GAP)) { quest.choices.forEachIndexed { i, verse ->
+            Beginning(verse, loaded.pages.getValue(verse.page), if (small) 56.dp else 64.dp, tried[i] ?: 0, found && i == quest.right) {
                 if (!found) {
                     if (i == quest.right) { found = true; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); say("نعم، هي") }
                     else { misses++; tried[i] = (tried[i] ?: 0) + 1; if (misses >= 2) { found = true; say("هي: ${quest.choices[quest.right].words.take(4).joinToString(" ") { it.text }}") } else say(notIt(girl, misses)) }
                 }
             }
-        }
+        } }
     }
 }
 /** The beginning of an ayah, with the dots that say it goes on; a short one is written whole, with its number. */
-@Composable private fun Beginning(verse: Verse, page: Page, misses: Int, right: Boolean, onClick: () -> Unit) {
+@Composable private fun Beginning(verse: Verse, page: Page, high: Dp, misses: Int, right: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current; val air = airs(p); val shake by rememberShake(misses); val ruler = rememberRuler()
     val whole = verse.words.size <= 5; val words = if (whole) verse.words else verse.words.take(4)
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 64.dp).graphicsLayer { translationX = shake * density }
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = high).graphicsLayer { translationX = shake * density }
         .clearAndSetSemantics { contentDescription = words.joinToString(" ") { it.text } + if (whole) "" else "…"; role = Role.Button; onTouch { onClick(); true } }
         .then(if (p.dark) Modifier else Modifier.glowing(22.dp, *LIFT_DAY)).clip(RoundedCornerShape(22.dp)).background(if (right) air.greenSoft else air.dock).then(if (right) Modifier.border(2.dp, Brand.green, RoundedCornerShape(22.dp)) else if (p.dark) Modifier.border(1.dp, air.line, RoundedCornerShape(22.dp)) else Modifier).pressable(onClick = onClick).padding(horizontal = 14.dp), Alignment.Center) {
-        val need = remember(verse, page, ruler) { words.fold(0.dp) { sum, w -> sum + ruler.wide(shown(w, page), quran(page, 27)) + 6.dp } + 34.dp }
+        val need = remember(verse, page, ruler) { words.fold(0.dp) { sum, w -> sum + ruler.wide(shown(w, page), ruler.quran(page, 27)) + 6.dp } + 34.dp }
         val size = if (need > maxWidth) 27 * (maxWidth / need) else 27f
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            words.forEach { Text(shown(it, page), Modifier.wrapContentHeight(unbounded = true), color = p.head, style = quran(page, size), maxLines = 1, softWrap = false) }
-            if (!whole) Text("…", color = p.muted, style = plex(18, 26, FontWeight.Medium)) else if (page.own) Text(verse.end, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = quran(page, size), maxLines = 1, softWrap = false) else AyahNumber(verse.code % 1000, 26.dp)
+            words.forEach { Text(shown(it, page), Modifier.wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, size), maxLines = 1, softWrap = false) }
+            if (!whole) Words("…", color = p.muted, style = plex(18, 26, FontWeight.Medium)) else if (page.own) Text(verse.end, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, size), maxLines = 1, softWrap = false) else AyahNumber(verse.code % 1000, 26.dp)
         }
     }
 }
@@ -390,26 +432,26 @@ fun needSaid(count: Int): String = when (count) { 1 -> "آيةٌ تحتاج مر
 @Composable private fun Ended(room: Room, girl: Boolean, game: Game, name: String, close: () -> Unit, other: () -> Unit, more: () -> Unit) {
     val p = LocalPalette.current; val ruler = rememberRuler()
     val hard = game.hard.map { it.verse }.distinctBy { it.code }
-    val words = ruler.line(48) + ruler.line(26); val foot = room.top + 81.dp + words
+    val words = ruler.line(34, 48) + ruler.high("من $name", plex(16, 26, FontWeight.Medium), room.box - 48.dp); val foot = room.top + 81.dp + words
     // His figure as large as the drawing has it, and smaller where the screen is short; with no room for it the words stand alone.
     val crest = maxOf(room.height * 0.59f, foot + 60.dp)
-    val figure = minOf(160.dp, (crest - 69.dp - foot - 8.dp) * (169.2f / 234f)).let { if (it < 76.dp) 0.dp else it }
-    SkyPage("challenge-end", room, crest, if (hard.isEmpty()) Act("تحدٍّ آخر", "shuffle", go = more) else Act(againSaid(hard.size, girl), "repeat", go = more), Quiet("انتهيت", go = close), sky = { entrance ->
-        val middle = room.box / 2
+    val figure = minOf(160.dp, (crest - 69.dp - room.lift - foot - 8.dp) * (169.2f / 234f)).let { if (it < 76.dp) 0.dp else it }
+    SkyPage("challenge-end", room, crest, if (hard.isEmpty()) Act("تحدٍّ آخر", "shuffle", go = more) else Act(againSaid(hard.size, girl), "repeat", go = more), Quiet(if (girl) "انتهيتِ" else "انتهيت", go = close), sky = { entrance ->
+        val middle = room.box / 2; val floor = crest - room.lift
         SkyTool("close", "إغلاق", Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp, start = 18.dp), close)
         Five(game.quests.size, game.quests.size, Modifier.align(Alignment.TopCenter).padding(top = room.top + 7.dp).height(44.dp))
         if (figure > 0.dp) {
-            Rings(middle, crest - 70.dp); Light(middle, crest - 150.dp, 190.dp, 0.62f, entrance)
-            Box(Modifier.fillMaxSize().risen({ entrance.scene.value }, 16.dp)) { Rug(figure * 1.4f, at(middle - figure * 0.7f, crest - 70.dp - figure * 0.14f)); Cut(Arts.named("student-boy", girl), at(middle - figure / 2, crest - 69.dp - figure * (234f / 169.2f)).size(figure, figure * (234f / 169.2f))) }
+            Rings(middle, floor - 70.dp); Light(middle, floor - 150.dp, 190.dp, 0.62f, entrance)
+            Box(Modifier.fillMaxSize().risen({ entrance.scene.value }, 16.dp)) { Rug(figure * 1.4f, at(middle - figure * 0.7f, floor - 70.dp - figure * 0.14f)); Cut(Arts.named("student-boy", girl), at(middle - figure / 2, floor - 69.dp - figure * (234f / 169.2f)).size(figure, figure * (234f / 169.2f))) }
         }
         Column(Modifier.align(Alignment.TopCenter).padding(top = room.top + 81.dp, start = 24.dp, end = 24.dp).semantics(mergeDescendants = true) { heading(); liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(finishedSaid(game.quests.size, girl), color = Color.White, style = plex(34, 48, FontWeight.Bold), textAlign = TextAlign.Center); Text("من $name", color = SkySecond, style = plex(16, 26, FontWeight.Medium), textAlign = TextAlign.Center)
+            Words(finishedSaid(game.quests.size, girl), color = Color.White, style = plex(34, 48, FontWeight.Bold), textAlign = TextAlign.Center); Words("من $name", color = SkySecond, style = plex(16, 26, FontWeight.Medium), textAlign = TextAlign.Center)
         }
     }) {
         if (hard.isNotEmpty()) {
-            Text(needSaid(hard.size), Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp).semantics { heading() }, color = p.head, style = plex(18, 28, FontWeight.Bold), textAlign = TextAlign.Center)
+            Words(needSaid(hard.size), Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp).semantics { heading() }, color = p.head, style = plex(18, 28, FontWeight.Bold), textAlign = TextAlign.Center)
             hard.forEach { verse ->
-                Text(verse.place, Modifier.fillMaxWidth().padding(top = 6.dp), color = p.muted, style = plex(14, 22, FontWeight.Medium), textAlign = TextAlign.Center)
+                Words(verse.place, Modifier.fillMaxWidth().padding(top = 6.dp), color = p.muted, style = plex(14, 22, FontWeight.Medium), textAlign = TextAlign.Center)
                 WholeAyah(verse, game.loaded.pages.getValue(verse.page))
             }
         }
@@ -418,9 +460,10 @@ fun needSaid(count: Int): String = when (count) { 1 -> "آيةٌ تحتاج مر
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun WholeAyah(verse: Verse, page: Page) {
-    val p = LocalPalette.current; val line = rememberRuler().line(52)
+    val p = LocalPalette.current; val ruler = rememberRuler(); val line = 52.dp; val number: @Composable () -> Unit = { Box(Modifier.height(line), Alignment.Center) { if (page.own) Text(verse.end, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, 28), maxLines = 1, softWrap = false) else AyahNumber(verse.code % 1000, 26.dp) } }
+    val word: @Composable (Token) -> Unit = { Box(Modifier.height(line), Alignment.Center) { Text(shown(it, page), Modifier.wrapContentHeight(unbounded = true), color = p.head, style = ruler.quran(page, 28), maxLines = 1, softWrap = false) } }
     FlowRow(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = verse.words.joinToString(" ") { it.text } }, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-        verse.words.forEach { Box(Modifier.height(line), Alignment.Center) { Text(shown(it, page), Modifier.wrapContentHeight(unbounded = true), color = p.head, style = quran(page, 28), maxLines = 1, softWrap = false) } }
-        Box(Modifier.height(line), Alignment.Center) { if (page.own) Text(verse.end, Modifier.wrapContentHeight(unbounded = true), color = p.head, style = quran(page, 28), maxLines = 1, softWrap = false) else AyahNumber(verse.code % 1000, 26.dp) }
+        verse.words.dropLast(1).forEach { word(it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { word(verse.words.last()); number() }
     }
 }

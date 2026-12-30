@@ -15,7 +15,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +55,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,11 +104,11 @@ fun atHome(nav: Nav, shell: JsonObject?): Boolean = nav.stack.size == 1 && nav.s
     val name = when (role) { "student" -> full; "admin" -> "ناشئ وناشئة"; else -> calledBy(full.substringBefore(' '), full) ?: "" }
     val said = ruler.greeted(room, greet, name, together = room.small); val top = room.top + 7.dp + said.high + 14.dp
     val words = if (error == null) 0.dp else ruler.high(error, plex(20, 32, FontWeight.SemiBold), room.box - 48.dp)
-    val crest = maxOf(room.top + (if (room.small) 299.dp else 363.dp), top + words + 100.dp); val middle = room.box / 2
-    SkyPage("waiting", room, crest, if (error != null) Act("حاول مرّةً أخرى", "again", go = retry) else null, waits = error == null, sky = { entrance ->
-        Rings(middle, crest - 56.dp); Light(middle, crest - 120.dp, 150.dp, 0.5f, entrance); Rug(188.dp, at(middle - 94.dp, crest - 78.dp), alone = false)
+    val crest = maxOf(room.top + (if (room.small) 299.dp else 363.dp), top + words + 100.dp); val middle = room.box / 2; val girl = shell?.b("girl") == true; val lift = room.lift
+    SkyPage("waiting", room, crest, if (error != null) Act(if (girl) "حاولي مرّةً أخرى" else "حاول مرّةً أخرى", "again", go = retry) else null, waits = error == null, sky = { entrance ->
+        Rings(middle, crest - 56.dp - lift); Light(middle, crest - 120.dp - lift, 150.dp, 0.5f, entrance); Rug(188.dp, at(middle - 94.dp, crest - 78.dp - lift), alone = false)
         Greeting(room, said, entrance); AccountPill(room)
-        if (error != null) Text(error, Modifier.align(Alignment.TopStart).padding(top = top, start = 24.dp, end = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White, style = plex(20, 32, FontWeight.SemiBold))
+        if (error != null) Words(error, Modifier.align(Alignment.TopStart).padding(top = top, start = 24.dp, end = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White, style = plex(20, 32, FontWeight.SemiBold))
     }) {
         if (error == null) Row(Modifier.fillMaxWidth().padding(top = 32.dp).clearAndSetSemantics { contentDescription = "لحظة…" }, horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(air.tileA, air.tileB).forEach { Box(Modifier.weight(1f).height(156.dp).clip(RoundedCornerShape(26.dp)).background(it)) } }
     }
@@ -125,8 +125,15 @@ fun atHome(nav: Nav, shell: JsonObject?): Boolean = nav.stack.size == 1 && nav.s
     if (room.two) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(48.dp)) { Column(Modifier.weight(1f), content = first); Column(Modifier.weight(1f), content = second) }
     else { Column(Modifier.fillMaxWidth(), content = first); Column(Modifier.fillMaxWidth(), content = second) }
 }
+/** A heading as the server writes it, with whatever way it offers beside it. */
+@Composable private fun HeadOf(head: JsonObject, sub: String? = head.s("sub"), top: Dp = 32.dp) {
+    val run = LocalRunner.current; val way = head.o("action")
+    Head(head.s("title") ?: "", sub, top, way?.s("label")) { run.perform(way?.o("action")) }
+}
+/** «اعرض الباقي (٣)», as it is said to a boy and to a girl. */
+@Composable private fun restSaid(count: Int): String = (if (LocalShell.current?.b("girl") == true) "اعرضي الباقي (" else "اعرض الباقي (") + count.ar() + ")"
 @Composable internal fun Onward() { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = LocalPalette.current.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp)) }
-@Composable private fun Letter(letter: String, girl: Boolean) { val p = LocalPalette.current; val air = airs(p); Box(Modifier.size(46.dp).clip(CircleShape).background(if (girl) air.greenSoft else air.soft2), Alignment.Center) { Text(letter, color = if (girl) p.head else p.accent, style = plex(18, 28, FontWeight.Bold)) } }
+@Composable private fun Letter(letter: String, girl: Boolean) { val p = LocalPalette.current; val air = airs(p); Box(Modifier.size(46.dp).clip(CircleShape).background(if (girl) air.greenSoft else air.soft2), Alignment.Center) { Words(letter, color = if (girl) p.head else p.accent, style = plex(18, 28, FontWeight.Bold)) } }
 
 /** The choices of a row on one quiet track; the chosen one is filled, and what it is filled with says which it is. */
 @Composable private fun Track(choices: List<JsonObject>, beside: Boolean, modifier: Modifier, onChoose: (JsonObject) -> Unit) {
@@ -137,7 +144,7 @@ fun atHome(nav: Nav, shell: JsonObject?): Boolean = nav.stack.size == 1 && nav.s
             val fill by animateColorAsState(if (!on) Color.Transparent else if (tone == "green") Brand.green else if (tone == "warn") (if (p.dark) Brand.skyEnd else Brand.navy) else Brand.blue, tween(180), label = "choice")
             val ink = if (on) (if (tone == "green") Brand.navy else Color.White) else if (!beside && i == 0) p.accent else p.muted
             Box((if (beside) Modifier else Modifier.weight(1f)).semantics { selected = on; role = Role.Button }.pressable { onChoose(choice) }.padding(vertical = 3.dp)) {
-                Box(Modifier.then(if (beside) Modifier else Modifier.fillMaxWidth()).clip(RoundedCornerShape(13.dp)).background(fill).heightIn(min = 40.dp).padding(horizontal = 9.dp), Alignment.Center) { Text(choice.s("label") ?: "", color = ink, style = if (beside) plex(13, 20, FontWeight.SemiBold) else plex(14, 22, if (i == 0) FontWeight.Bold else FontWeight.SemiBold), maxLines = 1) }
+                Box(Modifier.then(if (beside) Modifier else Modifier.fillMaxWidth()).clip(RoundedCornerShape(13.dp)).background(fill).heightIn(min = 40.dp).padding(horizontal = 9.dp), Alignment.Center) { Words(choice.s("label") ?: "", color = ink, style = if (beside) plex(13, 20, FontWeight.SemiBold) else plex(14, 22, if (i == 0) FontWeight.Bold else FontWeight.SemiBold), maxLines = 1) }
             }
         }
     }
@@ -155,13 +162,13 @@ private val AWAY_WORDS = setOf("إلغاء", "ألغِ", "احذف", "حذف")
             if (face != null) { Letter(face.s("letter") ?: "", face.b("girl")); Spacer(Modifier.width(14.dp)) }
             else if (row.s("icon") != null) { val green = row.s("tone") == "green"; Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(if (green) air.greenSoft else air.soft2), Alignment.Center) { Icon(iconOf(row.s("icon")), null, tint = if (green) p.head else p.accent, modifier = Modifier.size(22.dp)) }; Spacer(Modifier.width(14.dp)) }
             Column(Modifier.weight(1f)) {
-                Text(row.s("title") ?: "", color = p.head, style = plex(16, 25, FontWeight.Bold))
-                if (!sub.isNullOrBlank()) { if (reasons) sub.split("، ").take(2).forEach { Text(it, color = p.muted, style = plex(14, 22)) } else Text(sub, color = p.muted, style = plex(14, 22), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                Words(row.s("title") ?: "", color = p.head, style = plex(16, 25, FontWeight.Bold))
+                if (!sub.isNullOrBlank()) { if (reasons) sub.split("، ").take(2).forEach { Words(it, color = p.muted, style = plex(14, 22)) } else Words(sub, color = p.muted, style = plex(14, 22), maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
             (row.i("badge") ?: 0).takeIf { it > 0 }?.let { Spacer(Modifier.width(8.dp)); CountBadge(it) }
-            row.s("trailing")?.let { mark -> val figure = numberIn(mark) != null; Spacer(Modifier.width(8.dp)); Text(mark, color = if (figure) p.accent else p.muted, style = if (figure) plex(18, 26, FontWeight.Bold) else plex(14, 22, FontWeight.SemiBold)) }
+            row.s("trailing")?.let { mark -> val figure = numberIn(mark) != null; Spacer(Modifier.width(8.dp)); Words(mark, color = if (figure) p.accent else p.muted, style = if (figure) plex(18, 26, FontWeight.Bold) else plex(14, 22, FontWeight.SemiBold)) }
             if (beside) { Spacer(Modifier.width(8.dp)); Track(choices, true, Modifier, choose) }
-            if (lone != null) { Spacer(Modifier.width(8.dp)); val quiet = lone.s("label") in AWAY_WORDS; Box(Modifier.semantics { role = Role.Button }.pressable { choose(lone) }.padding(vertical = 2.dp).clip(CircleShape).background(if (quiet) air.soft else air.soft2).heightIn(min = 40.dp).padding(horizontal = 16.dp), Alignment.Center) { Text(lone.s("label") ?: "", color = if (quiet) p.muted else p.accent, style = plex(14, 22, FontWeight.Bold)) } }
+            if (lone != null) { Spacer(Modifier.width(8.dp)); val quiet = lone.s("label") in AWAY_WORDS; Box(Modifier.semantics { role = Role.Button }.pressable { choose(lone) }.padding(vertical = 2.dp).clip(CircleShape).background(if (quiet) air.soft else air.soft2).heightIn(min = 40.dp).padding(horizontal = 16.dp), Alignment.Center) { Words(lone.s("label") ?: "", color = if (quiet) p.muted else p.accent, style = plex(14, 22, FontWeight.Bold)) } }
             if (action != null && choices.isEmpty() && action.s("type") != "command" && action.s("type") != "api") Onward()
         }
         if (choices.size > 1 && !beside) Track(choices, false, Modifier.padding(start = if (screen.fontScale > 1.3f) 0.dp else 60.dp, top = 6.dp).fillMaxWidth(), choose)
@@ -173,19 +180,19 @@ private val AWAY_WORDS = setOf("إلغاء", "ألغِ", "احذف", "حذف")
     val shown = if (all || rows.size <= most) rows else rows.take(most)
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         shown.forEachIndexed { i, row -> key(row.s("id") ?: i) { HomeRow(row, i == shown.lastIndex, reasons = reasons) } }
-        if (shown.size < rows.size) SoftButton("اعرض الباقي (${(rows.size - shown.size).ar()})", Modifier.padding(top = 14.dp)) { all = true }
+        if (shown.size < rows.size) SoftButton(restSaid(rows.size - shown.size), Modifier.padding(top = 14.dp)) { all = true }
     }
 }
 
 /** What is coming, a line for each, its day at the start; a day that comes again is left blank, and still spoken. */
-@Composable private fun Agenda(dues: List<Due>, more: JsonObject?) {
+@Composable private fun Agenda(dues: List<Due>, more: List<JsonObject>) {
     val run = LocalRunner.current; var all by remember { mutableStateOf(false) }
     val shown = if (all || dues.size <= 4) dues else dues.take(4)
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         shown.forEachIndexed { i, due -> DueLine(due, i > 0 && due.day.isNotEmpty() && shown[i - 1].day == due.day) }
-        if (shown.size < dues.size) SoftButton("اعرض الباقي (${(dues.size - shown.size).ar()})", Modifier.padding(top = 8.dp)) { all = true }
+        if (shown.size < dues.size) SoftButton(restSaid(dues.size - shown.size), Modifier.padding(top = 8.dp)) { all = true }
         // «كلّ الدروس», as the server offers it over them.
-        more?.let { m -> QuietTouch(m.s("label") ?: "") { run.perform(m.o("action")) } }
+        more.forEach { m -> QuietTouch(m.s("label") ?: "") { run.perform(m.o("action")) } }
     }
 }
 @Composable private fun DueLine(due: Due, again: Boolean) {
@@ -193,31 +200,40 @@ private val AWAY_WORDS = setOf("إلغاء", "ألغِ", "احذف", "حذف")
     Row(Modifier.fillMaxWidth().then(if (due.action != null) Modifier.pressable { run.perform(due.action) } else Modifier.semantics(mergeDescendants = true) { }).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(wide).align(Alignment.Top)) {
             if (due.day.isEmpty()) Icon(iconOf(due.icon), null, tint = p.accent, modifier = Modifier.padding(top = 2.dp).size(20.dp))
-            else Text(if (again) "" else due.day, Modifier.semantics { contentDescription = due.day }, color = p.accent, style = plex(14, 24, FontWeight.Bold))
+            else Words(if (again) "" else due.day, Modifier.semantics { contentDescription = due.day }, color = p.accent, style = plex(14, 24, FontWeight.Bold))
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Text(due.what, color = p.head, style = plex(15.5f, 24, FontWeight.SemiBold)); if (due.where.isNotBlank()) Text(due.where, color = p.muted, style = plex(14, 22)) }
+        Column(Modifier.weight(1f)) { Words(due.what, color = p.head, style = plex(15.5f, 24, FontWeight.SemiBold)); if (due.where.isNotBlank()) Words(due.where, color = p.muted, style = plex(14, 22)) }
         if (due.action != null) Onward()
     }
 }
 
 /* ——— The names over a sky: one large, the others a touch away ——— */
 internal class NameTab(val id: String, val name: String, val status: String, val on: Boolean, val go: () -> Unit)
-internal fun Ruler.namesHigh(greet: String, names: List<NameTab>, room: Room): Dp = high(greet, plex(15, 24, FontWeight.Medium), room.beside()) + if (names.size > 1) maxOf(46.dp, line(46 * minOf(room.letters, 1.25f) / room.letters), line(40)) else named(names.firstOrNull()?.name ?: "", room.beside(), room.letters).high
+private fun Room.held(): Float = minOf(letters, 1.25f) / letters
+internal fun Ruler.namesHigh(greet: String, names: List<NameTab>, room: Room): Dp {
+    val hello = high(greet, plex(15, 24, FontWeight.Medium), room.beside()); if (names.size < 2) return hello + named(names.firstOrNull()?.name ?: "", room.beside(), room.letters).high
+    val cap = room.held(); return hello + maxOf(46.dp, line(30 * cap, 46 * cap), line(18 * cap, 22 * cap) + line(13 * cap, 18 * cap))
+}
+/** The chosen name is a little smaller where that keeps all of them in sight; where nothing does, they slide. */
+private fun Ruler.chosen(names: List<NameTab>, room: Room): TextStyle {
+    val cap = room.held(); val others = names.filter { !it.on }.fold(0.dp) { sum, tab -> sum + 18.dp + maxOf(44.dp, wide(tab.name, plex(18 * cap, 22 * cap, FontWeight.SemiBold)), wide(tab.status, plex(13 * cap, 18 * cap))) }; val name = names.firstOrNull { it.on }?.name ?: ""
+    return listOf(30, 28, 26).map { plex(it * cap, 46 * cap, FontWeight.Bold) }.let { all -> all.firstOrNull { wide(name, it) + others <= room.beside() } ?: all[0] }
+}
 @Composable private fun BoxScope.Names(room: Room, greet: String, names: List<NameTab>, entrance: Entrance) {
-    val ruler = rememberRuler(); val cap = minOf(room.letters, 1.25f) / room.letters
+    val ruler = rememberRuler(); val cap = room.held(); val large = remember(names, room.width, room.letters, ruler) { ruler.chosen(names, room) }
     Column(Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp, start = 24.dp).width(room.beside()).risen({ entrance.words.value }).semantics { isTraversalGroup = true }) {
-        Text(greet, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
-        if (names.size < 2) Text(names.firstOrNull()?.name ?: "", Modifier.semantics { heading() }, color = Color.White, style = ruler.named(names.firstOrNull()?.name ?: "", room.beside(), room.letters).style)
+        Words(greet, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
+        if (names.size < 2) Words(names.firstOrNull()?.name ?: "", Modifier.semantics { heading() }, color = Color.White, style = ruler.named(names.firstOrNull()?.name ?: "", room.beside(), room.letters).style)
         else AnimatedContent(names, Modifier.fillMaxWidth(), label = "names", contentKey = { list -> list.firstOrNull { it.on }?.id }, transitionSpec = { (fadeIn(tween(220, 40)) + slideInHorizontally(tween(260)) { -it / 8 }) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(tween(260)) { it / 8 }) using SizeTransform(clip = false) }) { list ->
             val scroll = rememberScrollState()
             // Names that do not fit slide sideways, and fade where they go on.
-            Row(Modifier.fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Transparent, (28.dp.toPx() / size.width).coerceIn(0f, 1f) to Color.Black), blendMode = BlendMode.DstIn) }.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().graphicsLayer { alpha = 0.99f; compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Transparent, (28.dp.toPx() / size.width).coerceIn(0f, 1f) to Color.Black), blendMode = BlendMode.DstIn) }.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 list.sortedByDescending { it.on }.forEach { tab ->
-                    if (tab.on) Text(tab.name, Modifier.heightIn(min = 46.dp).clearAndSetSemantics { heading(); selected = true; contentDescription = tab.name }, color = Color.White, style = plex(30 * cap, 46 * cap, FontWeight.Bold), softWrap = false)
+                    if (tab.on) Words(tab.name, Modifier.heightIn(min = 46.dp).clearAndSetSemantics { heading(); selected = true; contentDescription = tab.name }, color = Color.White, style = large, softWrap = false)
                     else Column(Modifier.semantics(mergeDescendants = true) { role = Role.Button }.pressable(onClick = tab.go).heightIn(min = 44.dp).widthIn(min = 44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(tab.name, color = SkySecond, style = plex(18 * cap, 22 * cap, FontWeight.SemiBold), softWrap = false)
-                        if (tab.status.isNotBlank()) Text(tab.status, color = SkySecond, style = plex(13 * cap, 18 * cap), softWrap = false)
+                        Words(tab.name, color = SkySecond, style = plex(18 * cap, 22 * cap, FontWeight.SemiBold), softWrap = false)
+                        if (tab.status.isNotBlank()) Words(tab.status, color = SkySecond, style = plex(13 * cap, 18 * cap), softWrap = false)
                     }
                 }
             }
@@ -228,7 +244,9 @@ internal fun Ruler.namesHigh(greet: String, names: List<NameTab>, room: Room): D
 /* ——— The student ——— */
 private class StudentRead(blocks: List<JsonObject>) {
     private val pack = Pack(blocks)
-    val hero = pack.one("hero"); val verdict = pack.one("verdict"); val steps = pack.one("steps"); val empty = pack.one("empty")
+    val hero = pack.one("hero"); val verdict = pack.one("verdict"); val steps = pack.one("steps")
+    /** Beside a portion or a report the sky has no place for it: it stays with what is drawn at the foot. */
+    val empty = if (verdict == null && steps == null) pack.one("empty") else null
     val quests = pack.part("مهامّ اليوم"); val lessons = pack.part("دروس الحلقة"); val activities = pack.part("أنشطة الأسبوع")
     val circle = pack.part("حلقتي", "mates"); val meter = if (circle != null) pack.one("meter") else null
     val rest = pack.rest()
@@ -237,7 +255,7 @@ private class StudentRead(blocks: List<JsonObject>) {
     val portions: List<Pair<String, String>> = steps?.a("items")?.map { (it.s("kind") ?: "") to (it.s("title") ?: "") }?.takeIf { it.isNotEmpty() } ?: listOfNotNull(steps?.s("title")?.let { "" to it })
 }
 /** Where the words, the figure and the crest are, reckoned from the words themselves. [foot]: the middle of the rug, a little under the figure. */
-internal class SkyPlan(val down: Boolean, val figure: Dp, val middle: Dp, val foot: Dp, val top: Dp, val wide: Dp, val gap: Dp, val size: Int, val pitch: Dp, val crest: Dp)
+internal class SkyPlan(val down: Boolean, val figure: Dp, val middle: Dp, val foot: Dp, val top: Dp, val wide: Dp, val gap: Dp, val size: Int, val pitch: Dp, val lean: Dp, val crest: Dp)
 private const val TALL_FIGURE = 234f / 169.2f
 /**
  * The portion beside the figure; or, when a line of it is too long, the letters are large or its lines are many, the words
@@ -250,22 +268,24 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
     val column = room.box - 24.dp - (middle + figure / 2 + 12.dp); val nameFoot = room.top + 7.dp + greeted
     val otherWide = others.map { wide(it.first, plex(14, 26)) + 8.dp + wide(it.second, plex(15, 26, FontWeight.SemiBold)) }
     val widest = (otherWide + wide(eyebrow, plex(14, 22, FontWeight.SemiBold)) + wide(first, plex(30, 42, FontWeight.Bold))).fold(0.dp) { a, b -> maxOf(a, b) }
-    val thread = if (labels.isEmpty()) 0.dp else 43.dp + line(22)
-    if (!room.low && (room.large || room.width < 340.dp || lines > 3 || widest + 1.dp > column)) {
+    val thread = if (labels.isEmpty()) 0.dp else 43.dp + line(14, 22); val row = maxOf(line(14, 26), line(15, 26))
+    // The first bead draws in from the margin as far as the word under it is wider than itself.
+    val lean = if (labels.isEmpty()) 0.dp else ((wide(labels[0], plex(14, 22, FontWeight.Bold)) - 36.dp) / 2).coerceAtLeast(0.dp); val between = (labels.size - 1).coerceAtLeast(1)
+    if (!room.low && (room.large || room.width < 340.dp || lines > 3 || widest + 1.dp > column || labels.isNotEmpty() && lean + 63.dp * between + 36.dp > column)) {
         val full = room.box - 48.dp
         val size = listOf(30, 28, 26).firstOrNull { wide(first, plex(it, 42, FontWeight.Bold)) + 1.dp <= full } ?: 26
         var textFoot = maxOf(room.top + 81.dp, nameFoot + 6.dp); val top = textFoot
-        textFoot += line(22) + high(first, plex(size, 42, FontWeight.Bold), full)
-        others.forEachIndexed { i, other -> textFoot += line(26) + if (otherWide[i] + 1.dp <= full) 0.dp else high(other.second, plex(15, 26, FontWeight.SemiBold), full) }
+        textFoot += line(14, 22) + high(first, plex(size, 42, FontWeight.Bold), full)
+        others.forEachIndexed { i, other -> textFoot += if (otherWide[i] + 1.dp <= full) row else line(14, 26) + high(other.second, plex(15, 26, FontWeight.SemiBold), full) }
         val small = if (room.large) 104.dp else 110.dp; val at = small * 0.7f; val left = room.box - 24.dp - (at + small / 2 + 12.dp)
-        val between = (labels.size - 1).coerceAtLeast(1); val label = labels.fold(0.dp) { a, b -> maxOf(a, wide(b, plex(14, 22, FontWeight.Bold))) }
-        val alone = room.width < 340.dp || room.letters >= 1.6f || maxOf(label + 6.dp, 44.dp) * between + 36.dp > left
-        val pitch = minOf(if (room.large) 77.dp else 67.dp, ((if (alone) full else left) - 36.dp) / between)
+        val label = labels.fold(0.dp) { a, b -> maxOf(a, wide(b, plex(14, 22, FontWeight.Bold))) }
+        val alone = room.width < 340.dp || room.letters >= 1.6f || lean + maxOf(label + 6.dp, 44.dp) * between + 36.dp > left
+        val pitch = minOf(if (room.large) 77.dp else 67.dp, ((if (alone) full else left) - 36.dp - lean) / between)
         val wordsFoot = (if (labels.isEmpty()) textFoot else textFoot + 18.dp + thread) + 14.dp
-        val foot = if (alone) wordsFoot else maxOf(wordsFoot, textFoot + 8.dp + small * TALL_FIGURE)
-        return SkyPlan(true, if (alone) 0.dp else small, at, foot, top, full, 18.dp, size, pitch, foot + 50.dp)
+        val foot = if (alone) wordsFoot else maxOf(wordsFoot, textFoot + 12.dp + small * TALL_FIGURE)
+        return SkyPlan(true, if (alone) 0.dp else small, at, foot, top, full, 18.dp, size, pitch, lean, foot + 50.dp)
     }
-    val text = line(22) + line(42) + line(26) * others.size
+    val text = line(14, 22) + line(30, 42) + row * others.size
     val from = maxOf(room.top + if (room.small) 59.dp else if (lines >= 3) 81.dp else 91.dp, nameFoot + 4.dp)
     val base = room.top + if (room.low) 300.dp else if (room.small) 299.dp else 363.dp
     val wish = if (room.small || room.low) 14.dp else if (lines >= 3) 20.dp else 30.dp
@@ -274,24 +294,26 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
     val crest = maxOf(base, from + words + 46.dp); val foot = crest - if (room.small) 42.dp else 50.dp
     // A matn has no steps: its words stand against the middle of the figure.
     val top = if (labels.isEmpty()) maxOf(from, foot - 4.dp - figure * TALL_FIGURE / 2 - words / 2) else from
-    return SkyPlan(false, figure, middle, foot, top, column, gap, 30, 63.dp, crest)
+    return SkyPlan(false, figure, middle, foot, top, column, gap, 30, 63.dp, lean, crest)
 }
 /** The student's own figure on its rug, or the mushaf on its stand, with the light behind it. */
 @Composable private fun BoxScope.Figure(art: String, stand: Boolean, figure: Dp, middle: Dp, foot: Dp, entrance: Entrance) {
     if (figure <= 0.dp) return
     val high = figure * TALL_FIGURE; val rug = figure * 1.4f
-    Rings(middle + 2.dp, foot - 6.dp); Light(middle + 4.dp, foot - high * 0.55f, figure * 1.164f, 0.62f, entrance)
+    Rings(middle + 2.dp, foot - 6.dp)
+    // The mushaf is wider than he is, and the words stand nearer to it: its light is smaller, and drawn away from them.
+    if (stand) Light(middle - 8.dp, foot - figure * 0.65f, figure * 1.05f, 0.55f, entrance) else Light(middle + 4.dp, foot - high * 0.55f, figure * 1.164f, 0.62f, entrance)
     Box(Modifier.fillMaxSize().risen({ entrance.scene.value }, 16.dp)) {
         Rug(rug, at(middle - rug / 2, foot - 28.dp))
         if (stand) { val w = figure * 1.18f; val h = w * (95.6f / 118.6f); Cut("mushaf-stand", at(middle - w / 2, foot - h - 2.dp).size(w, h)) } else Cut(art, at(middle - figure / 2, foot - high - 4.dp).size(figure, high))
     }
 }
 /** The steps on their thread: done, now, and next. A step that is done turns green, the thread runs on to the next, and that one turns white. */
-@Composable private fun StepThread(steps: List<JsonObject>, pitch: Dp, entrance: Entrance) {
-    val still = rememberStill(); val states = steps.map { it.s("state") }; val high = 43.dp + rememberRuler().line(22)
+@Composable private fun StepThread(steps: List<JsonObject>, pitch: Dp, lean: Dp, entrance: Entrance) {
+    val still = rememberStill(); val states = steps.map { it.s("state") }; val high = 43.dp + rememberRuler().line(14, 22)
     val said = "الخطوات: " + steps.joinToString(". ") { "${it.s("label")}، " + when (it.s("state")) { "done" -> "تمّت"; "now" -> "الآن"; else -> "بعدها" } } + "."
     val runs = states.dropLast(1).map { state -> animateFloatAsState(if (state == "done") 1f else 0f, if (still) snap() else tween(320, 240), label = "run") }
-    Box(Modifier.size(36.dp + pitch * (steps.size - 1), high).clearAndSetSemantics { contentDescription = said }) {
+    Box(Modifier.padding(start = lean).size(36.dp + pitch * (steps.size - 1), high).clearAndSetSemantics { contentDescription = said }) {
         Canvas(Modifier.fillMaxWidth().height(36.dp)) {
             val bead = 36.dp.toPx(); val step = pitch.toPx(); val y = size.height / 2
             runs.forEachIndexed { i, run ->
@@ -309,7 +331,7 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
             Box(Modifier.offset(x = pitch * i).size(36.dp).drawBehind { if (now) drawCircle(Color.White.copy(alpha = 0.2f), size.minDimension / 2 + 5.dp.toPx()) }.clip(CircleShape).background(fill).then(if (done || now) Modifier else Modifier.border(1.5.dp, Color.White.copy(alpha = 0.42f), CircleShape)), Alignment.Center) {
                 if (done) Icon(Icons.Filled.Check, null, tint = Brand.navy, modifier = Modifier.size(20.dp)) else Icon(iconOf(step.s("icon")), null, tint = if (now) Brand.blue else Color.White, modifier = Modifier.size(20.dp))
             }
-            Text(step.s("label") ?: "", Modifier.offset(x = pitch * i + 18.dp - pitch / 2, y = 43.dp).width(pitch), color = Color.White, style = plex(14, 22, if (now) FontWeight.Bold else FontWeight.Medium), textAlign = TextAlign.Center, softWrap = false, overflow = TextOverflow.Visible)
+            Words(step.s("label") ?: "", Modifier.offset(x = pitch * i + 18.dp - pitch / 2, y = 43.dp).width(pitch), color = Color.White, style = plex(14, 22, if (now) FontWeight.Bold else FontWeight.Medium), textAlign = TextAlign.Center, softWrap = false, overflow = TextOverflow.Visible)
         }
     }
 }
@@ -343,23 +365,23 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
     val page: @Composable ColumnScope.() -> Unit = { StudentPage(room, read, girl, quiet != null, closed, challenge) }
     val alone = room.letters >= 1.6f || room.width < 340.dp
     val figure = if (alone) 0.dp else if (room.low || room.large) 104.dp else if (room.small) 112.dp else 134.dp
-    val middle = if (room.small || room.large) 86.dp else 102.dp; val down = if (room.small) 42.dp else 50.dp
+    val middle = if (room.small || room.large) 86.dp else 102.dp; val down = (if (room.small) 42.dp else 50.dp) + room.lift
     if (verdict != null) {
         // Heard today: the mark, large; with the marks hidden, the words and five small beads.
         val big = verdict.s("big"); val parts = (verdict.s("title") ?: "").split(" · "); val stars = verdict.i("stars")
-        val wide = room.box - 24.dp - if (alone) 24.dp else middle + figure / 2 + 12.dp; val top = maxOf(room.top + 85.dp, nameFoot + 6.dp)
+        val wide = room.box - 24.dp - if (alone) 24.dp else middle + figure / 2 + 12.dp; val top = maxOf(room.top + if (room.small) 62.dp else 85.dp, nameFoot + 6.dp)
         val after = parts.drop(1).joinToString(" · "); val name = if (big != null) plex(20, 30, FontWeight.Bold) else plex(28, 40, FontWeight.Bold)
-        val words = ruler.line(22) + (if (big != null) ruler.line(84) else 0.dp) + ruler.high(parts[0], name, wide) + (if (after.isNotBlank()) ruler.high(after, plex(15, 24, FontWeight.Medium), wide) else 0.dp) + (if (big == null && stars != null) 26.dp else 0.dp) + if (verdict.s("fruits") != null) 14.dp + maxOf(36.dp, ruler.line(26)) else 0.dp
-        val crest = maxOf(room.top + if (room.low) 300.dp else if (room.small) 299.dp else 363.dp, top + words + 46.dp)
+        val words = ruler.line(14, 22) + (if (big != null) ruler.line(72, 84) else 0.dp) + ruler.high(parts[0], name, wide) + (if (after.isNotBlank()) ruler.high(after, plex(15, 24, FontWeight.Medium), wide) else 0.dp) + (if (big == null && stars != null) 26.dp else 0.dp) + if (verdict.s("fruits") != null) 14.dp + maxOf(36.dp, ruler.line(15, 26) + 10.dp) else 0.dp
+        val crest = maxOf(room.top + if (room.low) 300.dp else if (room.small) 299.dp else 363.dp, top + words + 46.dp + room.lift)
         SkyPage(place, room, crest, act, quiet, verdict.s("eyebrow") ?: "اليوم", refreshing = refreshing, onRefresh = onRefresh, sky = { entrance ->
             Figure(art, !known, figure, middle, crest - down, entrance); Greeting(room, said, entrance); AccountPill(room)
             Column(Modifier.align(Alignment.TopStart).padding(top = top, start = 24.dp).width(wide).risen({ entrance.words.value }).semantics(mergeDescendants = true) { isTraversalGroup = true; liveRegion = LiveRegionMode.Polite }) {
-                Text(verdict.s("eyebrow") ?: "", color = SkyGreen, style = plex(14, 22, FontWeight.SemiBold))
-                if (big != null) Text(big, color = Color.White, style = plex(72, 84, FontWeight.Bold), softWrap = false)
-                Text(parts[0], color = Color.White, style = name)
-                if (after.isNotBlank()) Text(after, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
+                Words(verdict.s("eyebrow") ?: "", color = SkyGreen, style = plex(14, 22, FontWeight.SemiBold))
+                if (big != null) Words(big, color = Color.White, style = plex(72, 84, FontWeight.Bold), softWrap = false)
+                Words(parts[0], color = Color.White, style = name)
+                if (after.isNotBlank()) Words(after, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
                 if (big == null && stars != null) Row(Modifier.padding(top = 14.dp).clearAndSetSemantics { contentDescription = "${stars.ar()} من ٥" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(5) { Box(Modifier.size(12.dp).clip(CircleShape).background(if (it < stars) Brand.green else Color.White.copy(alpha = 0.24f))) } }
-                verdict.s("fruits")?.let { Text(it, Modifier.padding(top = 14.dp).clip(CircleShape).background(Brand.green200).heightIn(min = 36.dp).padding(horizontal = 16.dp, vertical = 5.dp), color = Brand.navy, style = plex(15, 26, FontWeight.Bold)) }
+                verdict.s("fruits")?.let { Words(it, Modifier.padding(top = 14.dp).clip(CircleShape).background(Brand.green200).heightIn(min = 36.dp).padding(horizontal = 16.dp, vertical = 5.dp), color = Brand.navy, style = plex(15, 26, FontWeight.Bold)) }
             }
         }, page = page)
     } else if (steps != null) {
@@ -369,30 +391,30 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
             Figure(art, !known, plan.figure, plan.middle, plan.foot, entrance); Greeting(room, said, entrance); AccountPill(room)
             Column(Modifier.align(Alignment.TopStart).padding(top = plan.top, start = 24.dp).width(plan.wide).risen({ entrance.words.value }).semantics { isTraversalGroup = true }) {
                 Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                    Text(eyebrow, color = SkyGreen, style = plex(14, 22, FontWeight.SemiBold))
-                    Text(portions.firstOrNull()?.second ?: "", color = Color.White, style = plex(plan.size, 42, FontWeight.Bold))
+                    Words(eyebrow, color = SkyGreen, style = plex(14, 22, FontWeight.SemiBold))
+                    Words(portions.firstOrNull()?.second ?: "", color = Color.White, style = plex(plan.size, 42, FontWeight.Bold))
                     portions.drop(1).forEach { (kind, title) -> Portion(kind, title, plan.wide, ruler) }
                 }
-                if (thread.isNotEmpty()) { Spacer(Modifier.height(plan.gap)); StepThread(thread, plan.pitch, entrance) }
+                if (thread.isNotEmpty()) { Spacer(Modifier.height(plan.gap)); StepThread(thread, plan.pitch, plan.lean, entrance) }
             }
         }, page = page)
     } else {
-        // No portion yet: the mushaf waits on its stand, and the day is said in its place.
+        // No portion yet: the mushaf waits on its stand, and the day is said in its place. All of it is white: it stands in the light of the mushaf.
         val split = meetingSplit(hero?.s("text")); val note = listOfNotNull(empty?.s("title"), empty?.s("text")).filter { it.isNotBlank() }
-        val lines: List<Triple<String, androidx.compose.ui.text.TextStyle, Color>> = when {
-            closed -> listOf(Triple(empty?.s("title") ?: "", plex(30, 42, FontWeight.Bold), Color.White), Triple(empty?.s("text") ?: "", plex(16, 26, FontWeight.Medium), SkySecond))
-            split != null -> listOf(Triple(split.first, plex(30, 42, FontWeight.Bold), Color.White), Triple(split.second, plex(16, 26, FontWeight.Medium), Color.White), Triple(note.joinToString(" "), plex(14.5f, 23), SkySecond))
-            !hero?.s("text").isNullOrBlank() -> listOf(Triple(hero?.s("text") ?: "", plex(20, 32, FontWeight.SemiBold), Color.White), Triple(note.joinToString(" "), plex(14.5f, 23), SkySecond))
+        val lines: List<Triple<String, TextStyle, Color>> = when {
+            closed -> listOf(Triple(empty?.s("title") ?: "", plex(30, 42, FontWeight.Bold), Color.White), Triple(empty?.s("text") ?: "", plex(16, 26, FontWeight.Medium), Color.White))
+            split != null -> listOf(Triple(split.first, plex(30, 42, FontWeight.Bold), Color.White), Triple(split.second, plex(16, 26, FontWeight.Medium), Color.White), Triple(note.joinToString(" "), plex(14.5f, 23), Color.White))
+            !hero?.s("text").isNullOrBlank() -> listOf(Triple(hero?.s("text") ?: "", plex(20, 32, FontWeight.SemiBold), Color.White), Triple(note.joinToString(" "), plex(14.5f, 23), Color.White))
             else -> listOf(Triple(empty?.s("text") ?: "", plex(22, 34, FontWeight.Bold), Color.White))
         }.filter { it.first.isNotBlank() }
         val stand = !closed || !known; val half = if (stand) figure * 0.59f else figure / 2
         val wide = room.box - 24.dp - if (alone) 24.dp else middle + half + 12.dp; val top = maxOf(room.top + if (room.small) 66.dp else 99.dp, nameFoot + 10.dp)
         val words = lines.fold(0.dp) { sum, line -> sum + ruler.high(line.first, line.second, wide) } + 14.dp
-        val crest = maxOf(room.top + if (room.low) 300.dp else if (room.small) 287.dp else 337.dp, top + words + 46.dp)
+        val crest = maxOf(room.top + if (room.low) 300.dp else if (room.small) 287.dp else 337.dp, top + words + 46.dp + room.lift)
         SkyPage(place, room, crest, act, quiet, if (closed) null else "اليوم", refreshing = refreshing, onRefresh = onRefresh, sky = { entrance ->
             Figure(art, stand, figure, middle, crest - down, entrance); Greeting(room, said, entrance); AccountPill(room)
             Column(Modifier.align(Alignment.TopStart).padding(top = top, start = 24.dp).width(wide).risen({ entrance.words.value }).semantics(mergeDescendants = true) { isTraversalGroup = true; liveRegion = LiveRegionMode.Polite }) {
-                lines.forEachIndexed { i, (text, style, color) -> Text(text, Modifier.padding(top = if (i == 2) 12.dp else if (i == 1) 2.dp else 0.dp), color = color, style = style) }
+                lines.forEachIndexed { i, (text, style, color) -> Words(text, Modifier.padding(top = if (i == 2) 12.dp else if (i == 1) 2.dp else 0.dp), color = color, style = style) }
             }
         }, page = page)
     }
@@ -400,8 +422,8 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
 /** Another portion of the day: its kind, then its name; the name goes under its kind when they do not fit one line. */
 @Composable private fun Portion(kind: String, title: String, within: Dp, ruler: Ruler) {
     val quiet = plex(14, 26); val strong = plex(15, 26, FontWeight.SemiBold)
-    if (ruler.wide(kind, quiet) + 9.dp + ruler.wide(title, strong) <= within) Row(verticalAlignment = Alignment.CenterVertically) { if (kind.isNotBlank()) { Text(kind, color = SkySecond, style = quiet, softWrap = false); Spacer(Modifier.width(8.dp)) }; Text(title, color = Color.White, style = strong, softWrap = false) }
-    else Column { Text(kind, color = SkySecond, style = quiet); Text(title, color = Color.White, style = strong) }
+    if (ruler.wide(kind, quiet) + 9.dp + ruler.wide(title, strong) <= within) Row(verticalAlignment = Alignment.CenterVertically) { if (kind.isNotBlank()) { Words(kind, color = SkySecond, style = quiet, softWrap = false); Spacer(Modifier.width(8.dp)) }; Words(title, color = Color.White, style = strong, softWrap = false) }
+    else Column { Words(kind, color = SkySecond, style = quiet); Words(title, color = Color.White, style = strong) }
 }
 
 @Composable private fun ColumnScope.StudentPage(room: Room, read: StudentRead, girl: Boolean, quiet: Boolean, closed: Boolean, challenge: () -> Unit) {
@@ -412,14 +434,14 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
         if (lines.isNotEmpty()) {
             Head(if (girl) "ما سمّعتِه" else "ما سمّعتَه", top = if (quiet) 14.dp else 28.dp)
             lines.forEachIndexed { i, line -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.drawBehind { if (i < lines.lastIndex || steps != null) drawRect(air.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(line.s("label") ?: "", Modifier.weight(1f), color = p.head, style = plex(16, 25, FontWeight.Bold)); Spacer(Modifier.width(12.dp)); Text(line.s("text") ?: "", color = if (line.s("tone") == "green") p.head else p.muted, style = plex(14, 22, FontWeight.Medium)) } }
+                Words(line.s("label") ?: "", Modifier.weight(1f), color = p.head, style = plex(16, 25, FontWeight.Bold)); Spacer(Modifier.width(12.dp)); Words(line.s("text") ?: "", color = if (line.s("tone") == "green") p.head else p.muted, style = plex(14, 22, FontWeight.Medium)) } }
         }
         // The next portion follows what was heard, and its first step is a touch away.
         if (steps != null) read.portions.forEachIndexed { i, (kind, title) ->
             val go = if (i > 0) null else steps.o("primary")?.o("action")
             Row(Modifier.fillMaxWidth().then(if (go != null) Modifier.pressable { run.perform(go) } else if (i == 0 && steps.s("ready") != null) Modifier.pressable(onClick = challenge) else Modifier.semantics(mergeDescendants = true) { }).heightIn(min = 68.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(air.soft2), Alignment.Center) { Icon(iconOf("mushaf"), null, tint = p.accent, modifier = Modifier.size(22.dp)) }; Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) { Text(title, color = p.head, style = plex(16, 25, FontWeight.Bold)); Text(if (i == 0) listOfNotNull(steps.s("eyebrow"), kind.takeIf { it.isNotBlank() }).joinToString(" · ") else kind, color = p.muted, style = plex(14, 22)) }
+                Column(Modifier.weight(1f)) { Words(title, color = p.head, style = plex(16, 25, FontWeight.Bold)); Words(if (i == 0) listOfNotNull(steps.s("eyebrow"), kind.takeIf { it.isNotBlank() }).joinToString(" · ") else kind, color = p.muted, style = plex(14, 22)) }
                 if (go != null) Onward()
             }
         }
@@ -427,12 +449,12 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
     Parts(room, {
         StudentTiles(room, girl, if (read.verdict != null) 26.dp else if (quiet) 14.dp else 32.dp, challenge) { nav.push(voiceRoute(passageIn(read.portions.firstOrNull()?.second), steps?.o("primary")?.o("action")?.i("reciter") ?: 6)) }
         read.quests?.let { part ->
-            Head(part.head.s("title") ?: "", part.head.s("sub"))
+            HeadOf(part.head)
             part.rows.forEachIndexed { i, row -> val done = row.s("icon") == "check"
                 Row(Modifier.fillMaxWidth().then(row.o("action")?.let { a -> Modifier.pressable { run.perform(a) } } ?: Modifier.semantics(mergeDescendants = true) { }).drawBehind { if (i < part.rows.lastIndex) drawRect(air.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (done) Ticked(24.dp, Modifier.semantics { contentDescription = "تمّت" }) else Box(Modifier.size(24.dp).border(2.dp, Brand.blue300, CircleShape)); Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) { Text(row.s("title") ?: "", color = p.head, style = plex(15.5f, 24, FontWeight.SemiBold)); row.s("sub")?.takeIf { it.isNotBlank() }?.let { Text(it, color = p.muted, style = plex(14, 22)) } }
-                    row.s("trailing")?.let { Text(it, Modifier.padding(start = 10.dp), color = p.accent, style = plex(14, 22, FontWeight.Bold)) }
+                    Column(Modifier.weight(1f)) { Words(row.s("title") ?: "", color = p.head, style = plex(15.5f, 24, FontWeight.SemiBold)); row.s("sub")?.takeIf { it.isNotBlank() }?.let { Words(it, color = p.muted, style = plex(14, 22)) } }
+                    row.s("trailing")?.let { Words(it, Modifier.padding(start = 10.dp), color = p.accent, style = plex(14, 22, FontWeight.Bold)) }
                 } }
         }
         val circle = circleIn(read.circle?.head?.s("sub")); val text = read.hero?.s("text"); val activities = read.activities?.rows ?: emptyList()
@@ -440,21 +462,21 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
         Week(read.today, ReadDays.list, weekMarks(setOfNotNull(if (!text.isNullOrBlank()) "اليوم" else null, circle?.day), activities, read.today), girl)
         // The sky with no portion has said the meeting already.
         val told = read.steps == null && read.verdict == null && !text.isNullOrBlank()
-        Agenda(agendaOf(text, circle, girl, told, (read.lessons?.rows ?: emptyList()) + activities, read.today), read.lessons?.head?.o("action"))
+        Agenda(agendaOf(text, circle, girl, told, (read.lessons?.rows ?: emptyList()) + activities, read.today), listOfNotNull(read.lessons?.head?.o("action"), read.activities?.head?.o("action")))
     }, {
         read.circle?.let { part ->
             val mates = part.body.a("items"); val seats = mates.mapIndexed { i, m -> Seat("mate-$i", m.s("name") ?: "", (m.s("name") ?: "").take(1), m.b("girl"), Place.PRESENT, me = m.b("me")) }
             if (mates.isNotEmpty()) {
-                Head(part.head.s("title") ?: "حلقتي", circleIn(part.head.s("sub"))?.line)
+                HeadOf(part.head, circleIn(part.head.s("sub"))?.line)
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.TopCenter) {
                     val wide = minOf(290.dp, maxWidth)
                     // A soft light on the page, for a white head-dress to be seen on white.
                     Box(Modifier.matchParentSize().drawBehind { val r = 150.dp.toPx(); val c = Offset(size.width / 2, 80.dp.toPx()); scale(1f, 0.64f, c) { drawCircle(Brush.radialGradient(0f to air.soft2, 0.3f to air.soft2, 1f to air.soft2.copy(alpha = 0f), center = c, radius = r), r, c) } })
                     HalaqaScene(seats, seats.firstOrNull { it.me }?.id, girlsIn(seats), wide, part = WholeScene, named = true, about = "حلقتك: " + namesSaid(seats.filter { !it.me }.map { it.name }).ifEmpty { "أنت وحدك فيها" })
                 }
-                mates.firstOrNull { it.b("me") }?.s("star")?.let { Text((if (girl) "نجمكِ هذا الأسبوع: " else "نجمك هذا الأسبوع: ") + it, Modifier.fillMaxWidth().padding(top = 6.dp), color = p.accent, style = plex(15, 24, FontWeight.SemiBold), textAlign = TextAlign.Center) }
+                mates.firstOrNull { it.b("me") }?.s("star")?.let { Words((if (girl) "نجمكِ هذا الأسبوع: " else "نجمك هذا الأسبوع: ") + it, Modifier.fillMaxWidth().padding(top = 6.dp), color = p.accent, style = plex(15, 24, FontWeight.SemiBold), textAlign = TextAlign.Center) }
                 read.meter?.let { m -> val share = ((m.d("value") ?: 0.0) / (m.d("max") ?: 1.0).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp)) { Text(m.s("label") ?: "", Modifier.weight(1f), color = p.head, style = plex(15, 24, FontWeight.SemiBold)); Text(m.s("text") ?: "${(share * 100).roundToInt().ar()}٪", color = p.accent, style = plex(15, 24, FontWeight.Bold)) }
+                    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp)) { Words(m.s("label") ?: "", Modifier.weight(1f), color = p.head, style = plex(15, 24, FontWeight.SemiBold)); Words(m.s("text") ?: "${(share * 100).roundToInt().ar()}٪", color = p.accent, style = plex(15, 24, FontWeight.Bold)) }
                     ThinBar(share)
                 }
             }
@@ -478,7 +500,7 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
                         if (done) Icon(Icons.Filled.Check, null, tint = Brand.navy, modifier = Modifier.size(20.dp)) else if (mark != null) Icon(iconOf(mark), null, tint = p.accent, modifier = Modifier.size(19.dp))
                     }
                     val day = days[on + 3]
-                    Text(if (now && !short) "اليوم" else if (short) SHORT.getValue(day) else DAYS.getValue(day), Modifier.padding(top = 6.dp), color = if (now) p.head else p.muted, style = plex(12.5f, 18, if (now) FontWeight.Bold else FontWeight.Medium), softWrap = false, overflow = TextOverflow.Visible)
+                    Words(if (now && !short) "اليوم" else if (short) SHORT.getValue(day) else DAYS.getValue(day), Modifier.padding(top = 6.dp), color = if (now) p.head else p.muted, style = plex(12.5f, 18, if (now) FontWeight.Bold else FontWeight.Medium), softWrap = false, overflow = TextOverflow.Visible)
                 }
             }
         }
@@ -570,25 +592,25 @@ private fun rowOf(id: String, title: String, sub: String?, icon: String, tone: S
     val saidTop = maxOf(top, room.top + 7.dp + ruler.namesHigh(greet, names, room) + 4.dp)
     val saidFoot = saidTop + (if (sentence.text.isBlank()) 0.dp else ruler.high(sentence.text, say, within)) + if (stages.isNotEmpty()) 34.dp else 0.dp
     // The two on their rug, as large as the sky has room for.
-    val wide = if (room.low) 200.dp else if (room.letters >= 1.6f) 0.dp else 260.dp; val high = wide * (218f / 276f); val crest = maxOf(room.top + if (room.low) 300.dp else 385.dp, saidFoot + 8.dp + if (wide > 0.dp) high + 44.dp else 50.dp)
+    val wide = if (room.low) 200.dp else if (room.letters >= 1.6f) 0.dp else 260.dp; val high = wide * (218f / 276f); val crest = maxOf(room.top + if (room.low) 300.dp else 385.dp, saidFoot + 8.dp + if (wide > 0.dp) high + 44.dp + room.lift else 50.dp); val floor = crest - room.lift
     SkyPage(route.id, room, crest, act, quiet, if (read.empty != null) null else read.name.ifBlank { "الرئيسية" }, refreshing = refreshing, onRefresh = onRefresh, sky = { entrance ->
         val middle = room.box / 2
         if (wide > 0.dp) {
-            Rings(middle, crest - 62.dp); Light(middle, crest - 48.dp - high * 0.5f, 190.dp, 0.6f, entrance)
+            Rings(middle, floor - 62.dp); Light(middle, floor - 48.dp - high * 0.5f, 190.dp, 0.6f, entrance)
             Crossfade(read.daughter, Modifier.fillMaxSize(), tween(200), label = "family") { hers ->
                 Box(Modifier.fillMaxSize().risen({ entrance.scene.value }, 16.dp)) {
-                    if (hers == null) { Rug(188.dp, at(middle - 94.dp, crest - 82.dp)); Cut("mushaf-stand", at(middle - 79.dp, crest - 183.dp).size(158.dp, 127.dp)) }
+                    if (hers == null) { Rug(188.dp, at(middle - 94.dp, floor - 82.dp)); Cut("mushaf-stand", at(middle - 79.dp, floor - 183.dp).size(158.dp, 127.dp)) }
                     else {
-                        val rug = wide * (308f / 260f); Rug(rug, at(middle - rug / 2, crest - 102.dp * (wide / 260.dp)), alone = false)
+                        val rug = wide * (308f / 260f); Rug(rug, at(middle - rug / 2, floor - 102.dp * (wide / 260.dp)), alone = false)
                         // The drawing's own disc and rug are left out, and on a day of absence the heart with them.
-                        Cut(if (hers) "welcome-family-girl" else "welcome-family", at(middle - wide / 2 - 4.dp, crest - 44.dp - high).size(wide, high), FAMILY, if (sentence.ofAbsence) (if (hers) setOf(0, 1, 2, 39, 40) else setOf(0, 1, 2, 47, 48)) else setOf(0, 1, 2))
+                        Cut(if (hers) "welcome-family-girl" else "welcome-family", at(middle - wide / 2 - 4.dp, floor - 44.dp - high).size(wide, high), FAMILY, if (sentence.ofAbsence) (if (hers) setOf(0, 1, 2, 39, 40) else setOf(0, 1, 2, 47, 48)) else setOf(0, 1, 2))
                     }
                 }
             }
         }
         Names(room, greet, names, entrance); AccountPill(room)
         Column(Modifier.align(Alignment.TopStart).padding(top = saidTop, start = 24.dp).width(within).risen({ entrance.words.value }).semantics(mergeDescendants = true) { isTraversalGroup = true; liveRegion = LiveRegionMode.Polite }) {
-            Text(buildAnnotatedString { append(sentence.text); sentence.bold?.let { b -> val from = sentence.text.indexOf(b); if (from >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), from, from + b.length) } }, color = Color.White, style = say)
+            Words(buildAnnotatedString { append(sentence.text); sentence.bold?.let { b -> val from = sentence.text.indexOf(b); if (from >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), from, from + b.length) } }, color = Color.White, style = say)
             if (stages.isNotEmpty()) StageBeads(stages)
         }
     }) { ParentPage(room, read, girl, teacher, fresh, notebook, alerts, asksReason, asksHearing, asksLine, needLabel, quiet != null, "file" in tabs, stages) }
@@ -606,13 +628,13 @@ private val FAMILY = Rect(88f, 22f, 364f, 240f)
     val word = remember(alerts, read) { wordIn(alerts, read.name) }; val space = if (quiet) 24.dp else 32.dp; val headTop = if (quiet) 20.dp else 28.dp
     // What waits for the family and is not the button already.
     val asks = (read.asks?.rows ?: emptyList()) + read.absences.drop(if (asksReason) 1 else 0).mapIndexed { i, n -> rowOf("absence-$i", n.s("title") ?: "", n.s("text"), "leave", "blue", n.o("action")?.o("action")) } + (if (read.need != null && !asksHearing) listOf(rowOf("need", needLabel, read.need.s("text"), "mic", "green", read.need.o("action")?.o("action"))) else emptyList<JsonObject>())
-    if (asks.isNotEmpty()) { Head(read.asks?.head?.s("title") ?: "تحتاجكم", top = headTop); HomeRows(asks) }
+    if (asks.isNotEmpty()) { val head = read.asks?.head; if (head != null) HeadOf(head, top = headTop) else Head("تحتاجكم", top = headTop); HomeRows(asks) }
     if (stages.isNotEmpty()) {
         Head("مراحل الطلب", read.request?.s("sub"), top = headTop)
         stages.forEachIndexed { i, s -> val state = s.s("state")
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.heightIn(min = 48.dp).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state == "done") Ticked(28.dp) else Box(Modifier.size(28.dp).clip(CircleShape).background(if (state == "now") Brand.blue else airs(p).soft2), Alignment.Center) { Text((i + 1).ar(), color = if (state == "now") Color.White else p.muted, style = plex(13, 18, FontWeight.Bold)) }
-                Spacer(Modifier.width(14.dp)); Text(s.s("label") ?: "", color = if (state == "next") p.muted else p.head, style = plex(15.5f, 24, if (state == "now") FontWeight.Bold else FontWeight.SemiBold))
+                if (state == "done") Ticked(28.dp) else Box(Modifier.size(28.dp).clip(CircleShape).background(if (state == "now") Brand.blue else airs(p).soft2), Alignment.Center) { Words((i + 1).ar(), color = if (state == "now") Color.White else p.muted, style = plex(13, 18, FontWeight.Bold)) }
+                Spacer(Modifier.width(14.dp)); Words(s.s("label") ?: "", color = if (state == "next") p.muted else p.head, style = plex(15.5f, 24, if (state == "now") FontWeight.Bold else FontWeight.SemiBold))
             } }
         read.buttons.drop(1).forEach { b -> SoftButton(b.s("label") ?: "", Modifier.padding(top = 14.dp), b.s("icon")) { run.perform(b.o("action")) } }
     }
@@ -626,15 +648,15 @@ private val FAMILY = Rect(88f, 22f, 364f, 240f)
             Column {
                 if (days.before.size >= 2) { Head("آخر اللقاءات", top = if (word == null && !opened) headTop else 32.dp); Meets(days, read.stats?.a("items")?.firstOrNull { it.s("label") == "الحضور" }?.s("value") in CAME) }
                 // Without the notebook what was heard today is written out here, for it is found nowhere else on this page.
-                else read.verdict?.a("lines")?.takeIf { it.isNotEmpty() }?.let { lines -> Head(read.verdict?.s("eyebrow") ?: "تقرير اليوم", top = if (word == null && !opened) headTop else 32.dp); lines.forEach { l -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(l.s("label") ?: "", Modifier.weight(1f), color = p.head, style = plex(16, 25, FontWeight.Bold)); Text(l.s("text") ?: "", color = p.muted, style = plex(14, 22, FontWeight.Medium)) } } }
+                else read.verdict?.a("lines")?.takeIf { it.isNotEmpty() }?.let { lines -> Head(read.verdict?.s("eyebrow") ?: "تقرير اليوم", top = if (word == null && !opened) headTop else 32.dp); lines.forEach { l -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Words(l.s("label") ?: "", Modifier.weight(1f), color = p.head, style = plex(16, 25, FontWeight.Bold)); Words(l.s("text") ?: "", color = p.muted, style = plex(14, 22, FontWeight.Medium)) } } }
             }
         }
     }, {
         val leave = read.leave?.deepCopy()?.apply { addProperty("title", "استئذان جديد") }
         val rows = (read.dates?.rows ?: emptyList()) + listOfNotNull(leave, read.line?.takeIf { word == null && !asksLine }, read.file?.takeIf { !hasFile }) + read.others
-        if (rows.isNotEmpty()) { Head(read.dates?.head?.s("title") ?: "مواعيدكم", top = if (word == null && notebook == null && !opened && !room.two) headTop else 32.dp); HomeRows(rows) }
+        if (rows.isNotEmpty()) { val head = read.dates?.head; val over = if (word == null && notebook == null && !opened && !room.two) headTop else 32.dp; if (head != null) HeadOf(head, top = over) else Head("مواعيدكم", top = over); HomeRows(rows) }
         val today = read.today ?: Outside.dayOf(System.currentTimeMillis()); val dues = agendaOf(null, null, girl, true, (read.lessons?.rows ?: emptyList()) + (read.activities?.rows ?: emptyList()), today)
-        if (dues.isNotEmpty()) { Head(if (read.activities != null) read.activities.head.s("title") ?: "أنشطة الأسبوع" else read.lessons?.head?.s("title") ?: ""); Agenda(dues, read.lessons?.head?.o("action")) }
+        if (dues.isNotEmpty()) { Head(if (read.activities != null) read.activities.head.s("title") ?: "أنشطة الأسبوع" else read.lessons?.head?.s("title") ?: ""); Agenda(dues, listOfNotNull(read.lessons?.head?.o("action"), read.activities?.head?.o("action"))) }
     })
     read.another?.let { row -> QuietTouch(row.s("title") ?: "", Modifier.padding(top = 24.dp)) { run.perform(row.o("action")) } }
     Others(read.rest)
@@ -647,10 +669,10 @@ private val CAME = setOf("حضر", "حضرت")
         if (figure) Box(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp).size(88.dp, 104.dp)) { Cut(if (teacher == "المعلّمة") "teacher-woman" else "teacher-man", Modifier.size(88.dp, 104.dp), if (teacher == "المعلّمة") Rect(-84.6f, -223.5f, 105.3f, 0.9f) else Rect(-84.6f, -225.6f, 105.4f, -1.1f)) }
         Column(Modifier.padding(start = 18.dp, top = 16.dp, bottom = 18.dp, end = if (figure) 104.dp else 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("كلمة $teacher", color = p.accent, style = plex(14, 22, FontWeight.Bold)); Spacer(Modifier.width(10.dp)); Text(since, color = p.muted, style = plex(13, 22), softWrap = false)
-                if (fresh) { Spacer(Modifier.width(8.dp)); Text("جديدة", Modifier.clip(CircleShape).background(Brand.green).padding(horizontal = 9.dp), color = Brand.navy, style = plex(12, 20, FontWeight.Bold), softWrap = false) }
+                Words("كلمة $teacher", color = p.accent, style = plex(14, 22, FontWeight.Bold)); Spacer(Modifier.width(10.dp)); Words(since, color = p.muted, style = plex(13, 22), softWrap = false)
+                if (fresh) { Spacer(Modifier.width(8.dp)); Words("جديدة", Modifier.clip(CircleShape).background(Brand.green).padding(horizontal = 9.dp), color = Brand.navy, style = plex(12, 20, FontWeight.Bold), softWrap = false) }
             }
-            Text(text, Modifier.padding(top = 2.dp), color = p.head, style = plex(17, 28, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Words(text, Modifier.padding(top = 2.dp), color = p.head, style = plex(17, 28, FontWeight.SemiBold), maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -669,13 +691,13 @@ private val CAME = setOf("حضر", "حضرت")
                     Box(Modifier.size(bead).drawBehind { if (now) drawCircle(air.soft2, size.minDimension / 2 + 4.dp.toPx()) }.clip(CircleShape).background(if (now || gone) air.page else air.greenSoft).then(if (now) Modifier.border(2.dp, p.accent, CircleShape) else if (gone) Modifier.drawBehind { drawCircle(Brand.blue300, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))) } else Modifier), Alignment.Center) {
                         when {
                             now -> if (came) Icon(Icons.Filled.Check, null, tint = p.accent, modifier = Modifier.size(20.dp)) else Unit
-                            mark != null -> Text(mark, color = p.head, style = plex(16 / LocalDensity.current.fontScale.coerceAtLeast(1.2f) * 1.2f, 20, FontWeight.Bold), softWrap = false)
+                            mark != null -> Words(mark, color = p.head, style = plex(16 / LocalDensity.current.fontScale.coerceAtLeast(1.2f) * 1.2f, 20, FontWeight.Bold), softWrap = false)
                             gone -> Unit
                             excused -> Icon(iconOf("leave"), null, tint = p.accent, modifier = Modifier.size(20.dp))
                             else -> Icon(Icons.Filled.Check, null, tint = p.head, modifier = Modifier.size(20.dp))
                         }
                     }
-                    Text(if (now) "اليوم" else (row?.s("title") ?: "").substringBefore(' '), Modifier.padding(top = 6.dp), color = if (now) p.head else p.muted, style = plex(12.5f, 18, if (now) FontWeight.Bold else FontWeight.Medium), softWrap = false, overflow = TextOverflow.Visible)
+                    Words(if (now) "اليوم" else (row?.s("title") ?: "").substringBefore(' '), Modifier.padding(top = 6.dp), color = if (now) p.head else p.muted, style = plex(12.5f, 18, if (now) FontWeight.Bold else FontWeight.Medium), softWrap = false, overflow = TextOverflow.Visible)
                 }
             }
         }
@@ -685,9 +707,11 @@ private val CAME = setOf("حضر", "حضرت")
 /* ——— The teacher and the supervisor ——— */
 private class StaffRead(blocks: List<JsonObject>) {
     private val pack = Pack(blocks)
-    val hero = pack.one("hero"); val filter = pack.one("filter"); val stats = pack.one("stats"); val note = pack.one("note"); val steps = pack.one("steps"); val empty = pack.one("empty")
+    val hero = pack.one("hero"); val filter = pack.one("filter"); val stats = pack.one("stats"); val steps = pack.one("steps"); val empty = pack.one("empty")
+    /** That the sitting is closed, or that there is none today; any other word of the server's is drawn at the foot. */
+    val note = pack.one("note") { it.s("tone") == "green" || it.s("title")?.startsWith("اللقاء القادم") == true }
     private val sitting = pack.part("الحضور")
-    val head = sitting?.head; val roll: JsonObject? = sitting?.body ?: pack.one("rows") { b -> seatsOf(b.a("rows")) != null }
+    val head = sitting?.head; val roll: JsonObject? = sitting?.body ?: pack.one("rows") { b -> b.a("rows").isEmpty() || seatsOf(b.a("rows")) != null }
     val waiting = pack.part("بانتظارك"); val buttons = pack.all("buttons").flatMap { it.a("items") }; val rest = pack.rest()
     val away = onLeave(blocks)
     val closing = buttons.firstOrNull { b -> b.o("action")?.s("name") == "closeSitting" } ?: buttons.firstOrNull { it.s("style") == "green" }
@@ -699,9 +723,9 @@ private class StaffRead(blocks: List<JsonObject>) {
     val nav = LocalNav.current; val run = LocalRunner.current; val shell = LocalShell.current; val ruler = rememberRuler(); val density = LocalDensity.current; val scope = rememberCoroutineScope(); val context = LocalContext.current
     val read = remember(blocks) { StaffRead(blocks) }; val steps = read.steps
     // A touch shows at once, in the list and in the circle; the server's answer replaces it, and a refusal takes it back.
-    val touched = remember { mutableStateMapOf<String, String>() }
-    LaunchedEffect(blocks) { touched.clear() }
-    LaunchedEffect(touched.toMap()) { if (touched.isNotEmpty()) { delay(4000); touched.clear() } }
+    val touched = remember(blocks) { mutableStateMapOf<String, String>() }; val desk = LocalDesk.current
+    LaunchedEffect(touched, desk?.refused) { touched.clear() }
+    LaunchedEffect(touched, touched.toMap()) { if (touched.isNotEmpty()) { delay(4000); touched.clear() } }
     val rows = remember(read, touched.toMap()) { touchedRoll(read.roll?.a("rows") ?: emptyList(), touched) }
     val seats = remember(rows, read) { seatsOf(rows, read.away) ?: emptyList() }
     val open = rows.any(::attends); val girls = girlsIn(seats); val hers = girls == true
@@ -716,6 +740,7 @@ private class StaffRead(blocks: List<JsonObject>) {
     val name: String; val line: String; val act: Act?; var under: Quiet? = null
     when {
         none -> { name = ""; line = ""; act = null }
+        rows.isEmpty() -> { name = "لا طلاب بعد"; line = ""; act = prepare }
         read.closed -> { name = "خُتم اللقاء"; line = read.note?.s("text") ?: ""; act = prepare; under = read.note?.o("action")?.let { a -> Quiet(a.s("label") ?: "") { run.perform(a.o("action")) } } }
         read.next != null -> { name = "اللقاء القادم"; line = read.next; act = prepare }
         before && everyone != null -> { name = "اللقاء اليوم"; line = "لم يُسجَّل الحضور بعد"; act = Act("حضر الكلّ", "check", "حضر الكلّ") { run.perform(everyone.o("action")) }; under = primary?.let { b -> Quiet("${b.s("label") ?: "ابدأ التسميع"} مع ${steps?.s("title") ?: ""}") { run.perform(b.o("action")) } } }
@@ -731,8 +756,13 @@ private class StaffRead(blocks: List<JsonObject>) {
     val greet = if (options.isEmpty()) hello.trim().removeSuffix("،") else "$hello $teacher"
     val wide = if (room.low) 240.dp else minOf(336.dp, room.box - 24.dp); val u = wide / 652f; val high = HomeScene.highAt(wide)
     val emptyWords = if (none) ruler.high(read.empty?.s("title") ?: "", plex(26, 38, FontWeight.Bold), room.box - 48.dp) + ruler.high(read.empty?.s("text") ?: "", plex(16, 26, FontWeight.Medium), room.box - 48.dp) + 8.dp else 0.dp
-    val crest = maxOf(room.top + if (room.low) 300.dp else 399.dp, room.top + 7.dp + ruler.namesHigh(greet, names, room) + 6.dp + emptyWords + high + 34.dp); val top = crest - 34.dp - high
-    val cap = minOf(room.letters, 1.2f) / room.letters; val small = plex(13.5f * cap, 17 * cap, FontWeight.Medium); val long = ruler.wide(line, small) > 150.dp * (wide / 336.dp)
+    val crest = maxOf(room.top + if (room.low) 300.dp else 399.dp, room.top + 7.dp + ruler.namesHigh(greet, names, room) + 6.dp + emptyWords + high + 34.dp + room.lift); val top = crest - 34.dp - room.lift - high
+    // The middle of the rug: his name as large as the names beside it leave room for, his portion under it; between the stand and his own head there is room for these two lines only, so they grow but a little.
+    val fit = minOf(room.letters, 1.1f) / room.letters; val from = u * 232f
+    val nameStyle = remember(name, seats, front, wide, fit, ruler) { val free = ruler.middle(seats, front, wide, room.letters, from + 9.dp, from + 28.dp); listOf(26 to 30, 22 to 26, 18 to 22, 15 to 19).map { (size, high) -> plex(size * fit, high * fit, FontWeight.Bold) }.let { all -> all.firstOrNull { ruler.wide(name, it) <= free } ?: all.last() } }
+    val lineStyle = remember(line, seats, front, wide, fit, ruler) { val free = minOf(150.dp * (wide / 336.dp) * minOf(room.letters, 1.1f), ruler.middle(seats, front, wide, room.letters, from + 30.dp, from + 47.dp)); listOf(13.5f, 12.5f).map { plex(it * fit, 17 * fit, FontWeight.Medium) }.firstOrNull { ruler.wide(line, it) <= free } }
+    // A portion that has no room there is said under the button.
+    val small = lineStyle ?: plex(12.5f * fit, 17 * fit, FontWeight.Medium); val long = lineStyle == null
     val quiet = under ?: if (long) Quiet(line, line.substringAfter(": ", "").ifBlank { null }) else null
     val scroll = rememberScrollState()
     val title = names.firstOrNull { it.on }?.name ?: teacher
@@ -740,21 +770,21 @@ private class StaffRead(blocks: List<JsonObject>) {
         Light(room.box / 2, top + 40.dp + high / 2, wide * 0.62f, 0.55f, entrance, flat = high / (wide * 1.24f))
         Box(Modifier.align(Alignment.TopCenter).padding(top = top).risen({ entrance.scene.value }, 16.dp)) {
             HalaqaScene(seats, front, if (none) null else girls, wide, cushion = front == null, open = open, onAll = { scope.launch { scroll.animateScrollTo(with(density) { (crest - room.top - 57.dp).roundToPx() }) } }) { seat -> seat.action?.let(run.perform) }
-            if (!none) Column(Modifier.align(Alignment.TopCenter).padding(top = u * 232f).widthIn(max = u * 400f).semantics(mergeDescendants = true) { isTraversalGroup = true; traversalIndex = 0.5f; liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-                val ink = if (hers) Brand.navy else Color.White; val named = ruler.named(name, u * 380f, room.letters, listOf(26 to 30, 22 to 26, 18 to 22))
-                Text(name, color = ink, style = named.style, textAlign = TextAlign.Center); if (!long && line.isNotBlank()) Text(line, color = if (hers) Brand.navy else SkySecond, style = small, textAlign = TextAlign.Center)
+            if (!none) Column(Modifier.align(Alignment.TopCenter).padding(top = from).widthIn(max = u * 400f).semantics(mergeDescendants = true) { isTraversalGroup = true; traversalIndex = 0.5f; liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+                val ink = if (hers) Brand.navy else Color.White
+                Words(name, color = ink, style = nameStyle, textAlign = TextAlign.Center); if (!long && line.isNotBlank()) Words(line, color = if (hers) Brand.navy else SkySecond, style = small, textAlign = TextAlign.Center)
             }
         }
         Names(room, greet, names, entrance); AccountPill(room)
-        if (none) Column(Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp + ruler.namesHigh(greet, names, room) + 6.dp, start = 24.dp).width(room.box - 48.dp).risen({ entrance.words.value }).semantics(mergeDescendants = true) { }) { Text(read.empty?.s("title") ?: "", color = Color.White, style = plex(26, 38, FontWeight.Bold)); Text(read.empty?.s("text") ?: "", color = SkySecond, style = plex(16, 26, FontWeight.Medium)) }
+        if (none) Column(Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp + ruler.namesHigh(greet, names, room) + 6.dp, start = 24.dp).width(room.box - 48.dp).risen({ entrance.words.value }).semantics(mergeDescendants = true) { }) { Words(read.empty?.s("title") ?: "", color = Color.White, style = plex(26, 38, FontWeight.Bold)); Words(read.empty?.s("text") ?: "", color = SkySecond, style = plex(16, 26, FontWeight.Medium)) }
     }) {
         val halaqa = read.filter?.s("value") ?: title; val target = primary?.o("action")?.o("target")
         val drawn = remember(rows, halaqa) { Lots.drawn(context, halaqa).lastOrNull() }; val turn = seats.firstOrNull { it.id == drawn && it.came && it.place != Place.HEARD }?.name ?: steps?.s("title")
         Parts(room, {
-            if (rows.isNotEmpty()) Roll(rows, seats, read, open, act?.label == "حضر الكلّ", quiet != null, hers) { row, choice -> if (choice.o("action")?.o("confirm") == null) touched[row.s("id") ?: ""] = choice.s("label") ?: ""; run.perform(choice.o("action")) }
+            if (rows.isNotEmpty()) Roll(rows, seats, read, open && unmarked(rows, read.away).isNotEmpty(), act?.label == "حضر الكلّ", quiet != null, hers) { row, choice -> if (choice.o("action")?.o("confirm") == null) touched[row.s("id") ?: ""] = choice.s("label") ?: ""; run.perform(choice.o("action")) }
         }, {
             if (open) StaffTiles(room, { nav.push(drawRoute(rows, read.away, halaqa, target)) }) { nav.push(Route("timer", native = JsonObject().apply { if (turn != null) addProperty("who", turn) }, kind = "timer")) }
-            read.waiting?.let { part -> Head(part.head.s("title") ?: "بانتظارك", part.head.s("sub"), action = part.head.o("action")?.s("label")) { run.perform(part.head.o("action")?.o("action")) }; HomeRows(part.rows, 3) }
+            read.waiting?.let { part -> HeadOf(part.head); HomeRows(part.rows, 3) }
             // What closes the sitting stands at the page's end, unless it is the button already.
             val main = act?.label; var first = true
             read.buttons.filter { it.s("label") != main || it !== read.closing }.forEach { b ->
@@ -766,9 +796,10 @@ private class StaffRead(blocks: List<JsonObject>) {
     }
 }
 /** The roll: who came and who was heard, in one line over it, and the three choices beside each name. */
-@Composable private fun ColumnScope.Roll(rows: List<JsonObject>, seats: List<Seat>, read: StaffRead, open: Boolean, asked: Boolean, quiet: Boolean, girls: Boolean, onChoose: (JsonObject, JsonObject) -> Unit) {
+@Composable private fun ColumnScope.Roll(rows: List<JsonObject>, seats: List<Seat>, read: StaffRead, waits: Boolean, asked: Boolean, quiet: Boolean, girls: Boolean, onChoose: (JsonObject, JsonObject) -> Unit) {
     val run = LocalRunner.current; val p = LocalPalette.current; var query by remember { mutableStateOf("") }; var all by remember { mutableStateOf(false) }
-    val action = read.head?.o("action")?.takeIf { !asked && open }
+    // Everyone has their mark, or the button of the sky says it already: then it is not offered here.
+    val action = read.head?.o("action")?.takeIf { !asked && waits }; val open = rows.any(::attends)
     Head(read.head?.s("title") ?: if (girls) "طالبات الحلقة" else "طلاب الحلقة", if (open) rollSaid(seats) else if (read.closed) read.note?.s("text") else null, top = if (quiet) 14.dp else 26.dp, action = action?.s("label")) { run.perform(action?.o("action")) }
     val hint = read.roll?.s("searchable") ?: if (rows.size > 8) "ابحث عن طالب" else null
     if (hint != null) { Spacer(Modifier.height(12.dp)); Field(query, { query = it }, hint, trailing = { Icon(Icons.Outlined.Search, null, tint = p.accent) }) }
@@ -777,8 +808,8 @@ private class StaffRead(blocks: List<JsonObject>) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         shown.forEachIndexed { i, row -> val seat = seats.firstOrNull { it.id == row.s("id") }
             key(row.s("id") ?: i) { HomeRow(row, i == shown.lastIndex, if (seat?.place == Place.AWAY) (if (seat.girl) "مستأذنة اليوم" else "مستأذن اليوم") else row.s("sub"), onChoose = { choice -> onChoose(row, choice) }) } }
-        if (shown.size < found.size) SoftButton("اعرض الباقي (${(found.size - shown.size).ar()})", Modifier.padding(top = 14.dp)) { all = true }
-        if (found.isEmpty()) Text("لا نتائج", Modifier.fillMaxWidth().padding(20.dp), color = p.muted, style = plex(15, 26), textAlign = TextAlign.Center)
+        if (shown.size < found.size) SoftButton(restSaid(found.size - shown.size), Modifier.padding(top = 14.dp)) { all = true }
+        if (found.isEmpty()) Words("لا نتائج", Modifier.fillMaxWidth().padding(20.dp), color = p.muted, style = plex(15, 26), textAlign = TextAlign.Center)
     }
 }
 @Composable private fun StaffTiles(room: Room, draw: () -> Unit, timer: () -> Unit) {
@@ -814,34 +845,34 @@ private class AdminRead(blocks: List<JsonObject>) {
     val waiting = tabs.firstOrNull { it.s("id") == "applications" }?.i("badge") ?: numberIn(read.requests?.s("value")) ?: 0
     val act = if (waiting > 0 && tabs.any { it.s("id") == "applications" }) Act(waitingSaid(waiting), "inbox", "الطلبات") { nav.select("applications") } else if (tabs.any { it.s("id") == "halaqas" }) Act("انظر في الحلقات", "halaqa", "الحلقات") { nav.select("halaqas") } else null
     val sitting = read.came != null; val on = numberIn(read.came?.s("value")) ?: 0; val of = numberIn(read.came?.s("of")) ?: numberIn(read.students?.s("value")) ?: 0
-    val off = if (sitting) 0.dp else ruler.line(24); val start = room.top + 7.dp + said.high + off
+    val off = if (sitting) 0.dp else ruler.line(15, 24); val start = room.top + 7.dp + said.high + off
     // The two figures stand beside the ring, or under it where there is no room for them.
     val radius = if (room.low) 74.dp else 92.dp; val under = room.width < 370.dp || room.letters >= 1.3f
-    val middle = maxOf(room.top + 203.dp - (92.dp - radius), start + 12.dp + radius + 9.dp); val sides = ruler.line(38) + ruler.line(20)
-    val crest = maxOf(room.top + if (room.low) 300.dp else 367.dp, middle + radius + 72.dp, if (under) middle + radius + 22.dp + sides + 44.dp else 0.dp)
-    val figures = listOf(if (sitting) read.heard?.let { figureSaid(it.s("value")) to "سُمّع لهم" } else read.requests?.let { figureSaid(it.s("value")) to "طلبات" }, read.halaqat?.let { figureSaid(it.s("value")) to "حلقات" })
+    val middle = maxOf(room.top + 203.dp - (92.dp - radius), start + 12.dp + radius + 9.dp); val sides = ruler.line(27, 38) + ruler.line(13.5f, 20)
+    val crest = maxOf(room.top + if (room.low) 300.dp else 367.dp, middle + radius + 72.dp, if (under) middle + radius + 22.dp + sides + 44.dp + room.lift else 0.dp)
+    val figures = listOf(if (sitting) read.heard?.let { figureSaid(it.s("value")) to "سُمّع لهم" } else read.requests?.let { figureSaid(it.s("value")) to nounOf(numberIn(it.s("value")) ?: 0, "طلب", "طلبان", "طلبات", "طلباً") }, read.halaqat?.let { figureSaid(it.s("value")) to nounOf(numberIn(it.s("value")) ?: 3, "حلقة", "حلقتان", "حلقات", "حلقةً") })
     SkyPage(place, room, crest, act, null, "نظرة عامة", refreshing = refreshing, onRefresh = onRefresh, sky = { entrance ->
         Light(room.box / 2, middle, 170.dp, 0.2f, entrance)
         Box(Modifier.align(Alignment.TopCenter).padding(top = middle - radius - 9.dp)) { DayRing(on, of, sitting, radius, entrance) }
         if (under) Row(Modifier.align(Alignment.TopCenter).padding(top = middle + radius + 22.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) { figures.filterNotNull().forEach { Side(it.first, it.second, Modifier.widthIn(min = 92.dp)) } }
         else { val y = middle - 34.dp; figures[0]?.let { Side(it.first, it.second, Modifier.align(Alignment.TopStart).padding(top = y, start = 8.dp).width(92.dp)) }; figures[1]?.let { Side(it.first, it.second, Modifier.align(Alignment.TopEnd).padding(top = y, end = 8.dp).width(92.dp)) } }
         Greeting(room, said, entrance); AccountPill(room)
-        if (!sitting) Text("لا لقاء اليوم", Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp + said.high, start = 24.dp), color = SkySecond, style = plex(15, 24, FontWeight.Medium))
+        if (!sitting) Words("لا لقاء اليوم", Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp + said.high, start = 24.dp), color = SkySecond, style = plex(15, 24, FontWeight.Medium))
     }) {
-        Parts(room, { read.needs?.let { part -> Head(part.head.s("title") ?: "", part.head.s("sub"), top = 32.dp); HomeRows(part.rows, 3, reasons = true) } }, { read.circles?.let { part -> Head(part.head.s("title") ?: "", part.head.s("sub")); Mats(part.rows) } })
+        Parts(room, { read.needs?.let { part -> HeadOf(part.head); HomeRows(part.rows, 3, reasons = true) } }, { read.circles?.let { part -> HeadOf(part.head); Mats(part.rows) } })
         Others((if (read.more.isEmpty()) emptyList<JsonObject>() else listOf(JsonObject().apply { addProperty("type", "stats"); add("items", JsonArray().apply { read.more.forEach { add(it) } }) })) + read.rest)
     }
 }
 private fun figureSaid(value: String?): String = if (numberIn(value) == 0) "صفر" else value ?: ""
-@Composable private fun Side(figure: String, label: String, modifier: Modifier) { Column(modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) { Text(figure, color = Color.White, style = plex(27, 38, FontWeight.Bold), textAlign = TextAlign.Center); Text(label, color = SkySecond, style = plex(13.5f, 20, FontWeight.Medium), textAlign = TextAlign.Center) } }
+@Composable private fun Side(figure: String, label: String, modifier: Modifier) { Column(modifier.semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) { Words(figure, color = Color.White, style = plex(27, 38, FontWeight.Bold), textAlign = TextAlign.Center); Words(label, color = SkySecond, style = plex(13.5f, 20, FontWeight.Medium), textAlign = TextAlign.Center) } }
 /** Everyone as a bead on one ring, lit as they come, from its head towards the left; past forty the ring fills instead. */
 @Composable private fun DayRing(on: Int, of: Int, sitting: Boolean, radius: Dp, entrance: Entrance) {
     val still = rememberStill(); val lit = remember { Animatable(if (still || entrance.scene.value >= 1f) on.toFloat() else 0f) }
     LaunchedEffect(on) { if (still) lit.snapTo(on.toFloat()) else lit.animateTo(on.toFloat(), tween(min(900, 40 * on.coerceAtLeast(1)), easing = LinearEasing)) }
-    val cap = minOf(LocalDensity.current.fontScale, 1.25f) / LocalDensity.current.fontScale
+    val letters = LocalDensity.current.fontScale; val cap = minOf(letters, 1.25f) / letters; val tight = minOf(letters, 1.1f) / letters
     val count = if (!sitting) of else if (on == 0) 0 else lit.value.roundToInt().coerceAtLeast(1)
-    val line = if (sitting) (if (of > 0) "من ${of.ar()} حضروا اليوم" else "حضروا اليوم") else nounOf(of, "طالبٌ", "طالبان", "طلاب", "طالباً") + " في البرنامج"
-    Box(Modifier.size(radius * 2 + 18.dp).clearAndSetSemantics { contentDescription = if (sitting) "حضر ${if (on == 0) "صفر" else on.ar()} من ${of.ar()} اليوم" else "${of.ar()} $line"; liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
+    val line = if (of == 0) "لا طلاب بعد" else if (sitting) (if (of > 0) "من ${of.ar()} حضروا اليوم" else "حضروا اليوم") else nounOf(of, "طالبٌ", "طالبان", "طلاب", "طالباً") + " في البرنامج"
+    Box(Modifier.size(radius * 2 + 18.dp).clearAndSetSemantics { contentDescription = if (of == 0) line else if (sitting) "حضر ${if (on == 0) "صفر" else on.ar()} من ${of.ar()} اليوم" else "${of.ar()} $line"; liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val r = radius.toPx(); val c = Offset(size.width / 2, size.height / 2)
             if (of in 1..40) {
@@ -859,8 +890,8 @@ private fun figureSaid(value: String?): String = if (numberIn(value) == 0) "صف
             }
         }
         Column(Modifier.width(radius * 1.6f), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (count == 0) Text("صفر", color = Color.White, style = plex(48 * cap, 64 * cap, FontWeight.Bold), softWrap = false) else Text(count.ar(), color = Color.White, style = plex(72 * cap, 84 * cap, FontWeight.Bold), softWrap = false)
-            Text(line, color = SkySecond, style = plex(15 * cap, 22 * cap, FontWeight.Medium), textAlign = TextAlign.Center)
+            if (count == 0) Words("صفر", color = Color.White, style = plex(48 * cap, 64 * cap, FontWeight.Bold), softWrap = false) else Words(count.ar(), color = Color.White, style = plex(72 * cap, 84 * cap, FontWeight.Bold), softWrap = false)
+            Words(line, color = SkySecond, style = plex(15 * tight, 22 * tight, FontWeight.Medium), textAlign = TextAlign.Center)
         }
     }
 }
@@ -886,10 +917,10 @@ private fun figureSaid(value: String?): String = if (numberIn(value) == 0) "صف
                     if (i >= places.second - places.first) { drawCircle(page, 7.5f * k, at); drawCircle(Brand.green, 5.5f * k, at) } else { drawCircle(Brand.blue300, 5.8f * k, at); drawCircle(page, 4.2f * k, at) }
                 }
             }
-            Text(places?.let { "${it.first.ar()} من ${it.second.ar()}" } ?: row.s("trailing") ?: "", Modifier.clearAndSetSemantics { }, color = Color.White, style = plex(14 * cap, 22 * cap, FontWeight.SemiBold), softWrap = false)
+            Words(places?.let { "${it.first.ar()} من ${it.second.ar()}" } ?: row.s("trailing") ?: "", Modifier.clearAndSetSemantics { }, color = Color.White, style = plex(14 * cap, 22 * cap, FontWeight.SemiBold), softWrap = false)
         }
-        Text(row.s("title") ?: "", Modifier.padding(top = 6.dp), color = p.head, style = plex(15.5f, 24, FontWeight.Bold), textAlign = TextAlign.Center)
-        row.s("sub")?.takeIf { it.isNotBlank() }?.let { Text(it, color = p.muted, style = plex(13, 20), textAlign = TextAlign.Center) }
+        Words(row.s("title") ?: "", Modifier.padding(top = 6.dp), color = p.head, style = plex(15.5f, 24, FontWeight.Bold), textAlign = TextAlign.Center)
+        row.s("sub")?.takeIf { it.isNotBlank() }?.let { Words(it, color = p.muted, style = plex(13, 20), textAlign = TextAlign.Center) }
     }
 }
 private fun studentsCounted(n: Int): String = if (n == 0) "لا طلاب" else counted(n, "طالبٌ واحد", "طالبان", "طلاب", "طالباً")

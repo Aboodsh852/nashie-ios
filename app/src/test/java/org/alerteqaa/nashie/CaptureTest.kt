@@ -224,7 +224,7 @@ class CaptureTest {
     }
     private fun clean(name: String) = name.replace(Regex("[^A-Za-z0-9-]+"), "_").take(60)
     /** A screen, or a home, that could not be had. */
-    private fun broken() = visible("حاول مرّة أخرى") || visible("حاول مرّةً أخرى")
+    private fun broken() = listOf("حاول مرّة أخرى", "حاول مرّةً أخرى", "حاولي مرّة أخرى", "حاولي مرّةً أخرى").any { visible(it) }
     private fun visible(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun stage(nav: Nav, shell: JsonObject?) {
@@ -505,8 +505,21 @@ class CaptureTest {
         homes(role, "legible-$role" + if ("night" in qualifiers) "-night" else "", states, qualifiers) { name -> val image = picture(); words.forEach { (text, ink) -> read(image, text, ink)?.let { ratio -> told += "$name «$text» %.2f".format(ratio); assertTrue("$name: «$text» is read at only %.2f".format(ratio), ratio >= 4.5) } } }
         assertTrue("none of the words was found: $told", told.size >= words.size / 2)
     }
+    /** No words of a sky lie under its button, whatever the size of the letters. */
+    private fun clear(set: String, name: String, button: String, vararg words: String) {
+        val on = compose.onAllNodesWithText(button).fetchSemanticsNodes().map { it.boundsInRoot }.minByOrNull { it.top } ?: error("$set $name has no «$button»")
+        // The steps are said as one: their words are found in that.
+        fun said(text: String) = (compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes() + compose.onAllNodesWithContentDescription("$text، ", substring = true, useUnmergedTree = true).fetchSemanticsNodes()).map { it.boundsInRoot }.minByOrNull { it.top }
+        words.forEach { text -> said(text)?.let { at -> assertTrue("$set $name: «$text» ends at ${at.bottom}, and the button begins at ${on.top}", at.bottom <= on.top + 2f || at.top > on.bottom) } }
+    }
+    private fun skyIsClear(set: String, qualifiers: String, letters: Float) = homes("student", set, studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none", "8-four") }, qualifiers, letters) { name ->
+        when (name) { "4-heard" -> clear(set, name, "انظر إلى بستانك", "+١٢ ثمرة", "٥ علامات", "ممتاز مرتفع"); "7-none" -> clear(set, name, "افتح مصحفك", "المقرّر يضعه معلّمك قبل اللقاء، فيظهر هنا."); else -> clear(set, name, "تابع: كرّر مع الإخفاء", "سمّع", "تحفة الأطفال ٢٤–٢٥") }
+    }
+    @Test fun nothingLiesUnderTheButton() = skyIsClear("clear", little, 1f)
+    @Test fun nothingLiesUnderTheButtonInLargeLetters() = skyIsClear("clear-large", phone, 1.3f)
+    @Test fun nothingLiesUnderTheButtonInTheLargest() = skyIsClear("clear-largest", phone, 1.6f)
     private val WHITE = 0xFFFFFFFF; private val PALE = 0xFFE1ECFA; private val GREEN = 0xFFC6E2A4
-    private val onHis = arrayOf("السلام عليكم يا" to PALE, "بشر" to WHITE, "مقرّر اليوم · حفظ" to GREEN, "الفتح ١–٥" to WHITE, "الواقعة ٧٩ – الحديد ٣" to WHITE, "تحفة الأطفال ٢٤–٢٥" to WHITE, "مراجعة" to PALE, "حلقتك اليوم" to WHITE, "في القاعة ١، مع الشيخ فارس النموذجي" to WHITE, "المقرّر يضعه معلّمك قبل اللقاء، فيظهر هنا." to PALE, "تقريرك اليوم" to GREEN, "ممتاز مرتفع" to WHITE)
+    private val onHis = arrayOf("السلام عليكم يا" to PALE, "بشر" to WHITE, "مقرّر اليوم · حفظ" to GREEN, "الفتح ١–٥" to WHITE, "الواقعة ٧٩ – الحديد ٣" to WHITE, "تحفة الأطفال ٢٤–٢٥" to WHITE, "مراجعة" to PALE, "حلقتك اليوم" to WHITE, "في القاعة ١، مع الشيخ فارس النموذجي" to WHITE, "المقرّر يضعه معلّمك قبل اللقاء، فيظهر هنا." to WHITE, "تقريرك اليوم" to GREEN, "ممتاز مرتفع" to WHITE)
     @Test fun hisSkyIsReadByDay() = legible("student", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, phone, *onHis)
     @Test fun hisSkyIsReadByNight() = legible("student", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, night, *onHis)
     @Test fun hisSkyIsReadOnALittlePhone() = legible("student", studentStates().filter { it.first in setOf("1-now", "4-heard", "7-none") }, little, *onHis)
@@ -523,7 +536,7 @@ class CaptureTest {
     /* ——— «تحدّي الوِرد» ——— */
     private val challenge get() = JsonParser.parseString("""{"seed":5,"list":[{"kind":"حفظ","name":"الفتح ١–٥","from":48001,"to":48005},{"kind":"مراجعة","name":"الواقعة ٧٩ – الحديد ٣","from":56079,"to":57003}]}""").asJsonObject
     private fun asked(): Verse { val all = versesOn(MushafStore.cached(511) ?: error("the page did not come"), Finder.book(app)); return all.first { visible(it.place) } }
-    private fun touchWord(text: String) { compose.onAllNodesWithContentDescription(text).let { nodes -> nodes[nodes.fetchSemanticsNodes().indexOfFirst { SemanticsActions.OnClick in it.config }.coerceAtLeast(0)] }.performSemanticsAction(SemanticsActions.OnClick); repeat(3) { tick() } }
+    private fun touchWord(text: String) { compose.onAllNodesWithContentDescription(text).let { nodes -> nodes[nodes.fetchSemanticsNodes().indexOfFirst { SemanticsActions.OnClick in it.config }.coerceAtLeast(0)] }.performSemanticsAction(SemanticsActions.OnClick); repeat(6) { tick() } }
     /** The words that are touched to put the ayah in its order. */
     private fun taken(verse: Verse) = verse.words.takeLast(if (verse.words.size <= 8) minOf(verse.words.size, 6) else 5)
     /** The place that is open, read from what the ayah says of itself. */
@@ -538,6 +551,7 @@ class CaptureTest {
                 visible(if (girl) "رتّبي الآية" else "رتّب الآية") -> {
                     kinds += "order"; val words = taken(verse)
                     if (slips && count == 1) { val wrong = words.first { it.plain != words[0].plain }; touchWord(wrong.text); assertTrue("it was scolded", described("ليست هي")); touchWord(wrong.text); shot(set, "1-order-hint") }
+                    // Two quick touches are one, and the words that are left close up with no hole between them.
                     words.forEachIndexed { i, word -> touchWord(word.text); if (i == 1) { repeat(8) { tick() }; shot(set, "$count-order") } }
                 }
                 visible("أيّ كلمةٍ مكانها؟") -> { kinds += "fill"; repeat(4) { tick() }; shot(set, "$count-fill"); touchWord(verse.words[missing(verse)].text) }
@@ -546,7 +560,7 @@ class CaptureTest {
             repeat(6) { tick() }; shot(set, "$count-done"); repeat(30) { tick() }
         }
         assertTrue(kinds.toString(), kinds == listOf("order", "fill", "next", "fill", "order"))
-        settle("its end") { visible(if (girl) "أتممتِ خمسة" else "أتممتَ خمسة") }; shot(set, "6-ended")
+        settle("its end") { visible(if (girl) "أتممتِ خمسة" else "أتممتَ خمسة") }; shot(set, "6-ended"); assertTrue(visible(if (girl) "انتهيتِ" else "انتهيت"))
         assertTrue("the day was not counted as a day of reading", ReadDays.list.size == 1 && visible("انتهيت") && Studio.writes.isEmpty())
         // What was hard is asked for once more, and nothing else is said of it.
         if (slips) { assertTrue(visible("آيةٌ تحتاج مرّةً أخرى")); press(if (girl) "أعيديها مرّةً" else "أعدها مرّةً"); settle("the hard one again") { visible(if (girl) "رتّبي الآية" else "رتّب الآية") }; shot(set, "7-again") } else assertTrue(visible("تحدٍّ آخر"))
