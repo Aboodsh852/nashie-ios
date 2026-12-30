@@ -31,7 +31,16 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: mkdir -p out && chmod +x gradlew && ./gradlew testDebugUnitTest --continue --console=plain > out/tests.txt 2>&1
+      - uses: actions/cache@v4
+        with: { path: ~/.m2/repository, key: robolectric-14 }
+      # The phone the pictures are drawn on is fetched while the tests start: when that fails nothing was tested, so ask once more.
+      - run: |
+          mkdir -p out && chmod +x gradlew
+          for try in 1 2 3; do
+            ./gradlew testDebugUnitTest --continue --console=plain > out/tests.txt 2>&1 && exit 0
+            grep -q "Failed to fetch maven artifact" app/build/test-results/testDebugUnitTest/*.xml || exit 1
+            sleep 20
+          done; exit 1
       - if: ${{ !cancelled() }}
         run: cp -r app/build/capture-studio out/ 2>/dev/null || true; cp app/build/test-results/testDebugUnitTest/*.xml out/ 2>/dev/null || true
       - if: ${{ !cancelled() }}
