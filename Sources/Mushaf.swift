@@ -314,6 +314,7 @@ struct MushafTab: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.dynamicTypeSize) private var letters
     let ctx: J
     /// Which tool it opens with: none, listening, or his own test.
     var opening = "none"
@@ -359,8 +360,11 @@ struct MushafTab: View {
             if ready {
                 TabView(selection: $page) { ForEach(1...604, id: \.self) { n in leaf(n, tone, own, flagged.contains(n)).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
             } else { Color.clear }
-            if tool == "listen" { listening } else if tool == "test" { testing }
-            foot
+            // However large the letters, the tools stay on the screen and the page keeps its place.
+            VStack(spacing: 0) {
+                if tool == "listen" { listening } else if tool == "test" { testing }
+                foot
+            }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .task(id: page) { if ready, let loaded = try? await MushafStore.shared.load(page), !Task.isCancelled { here = loaded } }
         .onAppear { if !ready { page = ctx.i("page") ?? 1; tool = opening; ready = true } }
@@ -374,15 +378,15 @@ struct MushafTab: View {
     }
     private var listenSheet: some View {
         ListenSheet(player: player, reciters: ctx.a("reciters"), reciter: reciter, hasPortion: planned != nil, choose: choose, rounds: $rounds, again: $again)
-            .environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents([.medium, .large]).presentationCornerRadius(26)
+            .dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents([.medium, .large]).presentationCornerRadius(26)
     }
     private var index: some View {
         MushafIndex { chosen, verse in picking = false; go(chosen, verse) }
-            .environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26)
+            .dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26)
     }
     private var whole: some View {
         FullMushaf(page: page, spot: spot) { left in page = left }
-            .environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
+            .dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
     }
     private func go(_ to: Int, _ verse: Int?) { withAnimation { page = min(604, max(1, to)) }; spot = verse }
     /// One page: what was marked on it, what he uncovered himself, and the verse he looked for.
@@ -397,21 +401,31 @@ struct MushafTab: View {
     }
     /// The surah itself is the screen's title: one bar, and the rest is the page's.
     private func bar(_ flagged: Bool) -> some View {
-        HStack(spacing: 8) {
-            Button { picking = true } label: { heading }.buttonStyle(Press()).accessibilityHint("يفتح الفهرس والبحث وعلاماتك").accessibilityIdentifier("index")
-            Spacer(minLength: 0)
-            if let planned, !(pageOf(planned.from)...pageOf(planned.to)).contains(page) { Chip(label: "وِرد اليوم", selected: false, tone: "green") { go(pageOf(planned.from), nil) }.fixedSize() }
-            RoundTool(icon: flagged ? "bookmark.fill" : "bookmark", label: flagged ? "على هذه الصفحة علامة، ارفعها" : "ضع علامةً على الصفحة", lit: flagged) { mark() }.accessibilityIdentifier("bookmark")
-            Menu {
-                Button { full = true } label: { Label("ملء الشاشة", systemImage: "arrow.up.left.and.arrow.down.right") }
-                Toggle(isOn: $past) { Label("المواضع", systemImage: "highlighter") }
-            } label: { RoundFace(icon: "ellipsis", lit: false) }.accessibilityLabel("المزيد").accessibilityIdentifier("more")
-            RoundTool(icon: "person", label: "الحساب", lit: false, act: account).accessibilityIdentifier("account")
-        }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 8)
+        let roomy = letters <= .xLarge
+        let ribbon: String = flagged ? speak("على هذه الصفحة علامة، ارفعها", "على هذه الصفحة علامة، ارفعيها") : speak("ضع علامةً على الصفحة", "ضعي علامةً على الصفحة")
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button { picking = true } label: { heading }.buttonStyle(Press()).accessibilityHint("يفتح الفهرس والبحث وعلاماتك").accessibilityIdentifier("index")
+                Spacer(minLength: 0)
+                if roomy { homeward }
+                RoundTool(icon: flagged ? "bookmark.fill" : "bookmark", label: ribbon, lit: flagged) { mark() }.accessibilityIdentifier("bookmark")
+                Menu {
+                    Button { full = true } label: { Label("ملء الشاشة", systemImage: "arrow.up.left.and.arrow.down.right") }
+                    Toggle(isOn: $past) { Label("المواضع", systemImage: "highlighter") }
+                } label: { RoundFace(icon: "ellipsis", lit: false) }.accessibilityLabel("المزيد").accessibilityIdentifier("more")
+                RoundTool(icon: "person", label: "الحساب", lit: false, act: account).accessibilityIdentifier("account")
+            }
+            // With larger letters the way back has a line of its own, and the surah keeps its name.
+            if !roomy { homeward }
+        }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 8).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+    /// The way back to today's portion, from any page outside it.
+    @ViewBuilder private var homeward: some View {
+        if let planned, !(pageOf(planned.from)...pageOf(planned.to)).contains(page) { Chip(label: "وِرد اليوم", selected: false, tone: "green") { go(pageOf(planned.from), nil) }.fixedSize() }
     }
     private var heading: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.headline2).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.6)
+            Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.headline2).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.5)
             Text(pageLine).font(.small).foregroundStyle(p.muted).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
@@ -420,8 +434,9 @@ struct MushafTab: View {
         session.say(put ? "وُضعت العلامة" : "رُفعت العلامة")
     }
     private var listening: some View {
-        HStack(spacing: 6) {
-            Button { toggleListen() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 19)).foregroundStyle(p.accent).frame(width: 44, height: 44) }.accessibilityLabel(player.playing ? "أوقف القارئ" : "شغّل القارئ")
+        let verb: String = player.playing ? speak("أوقف القارئ", "أوقفي القارئ") : speak("شغّل القارئ", "شغّلي القارئ")
+        return HStack(spacing: 6) {
+            Button { toggleListen() } label: { Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 19)).foregroundStyle(p.accent).frame(width: 44, height: 44) }.accessibilityLabel(verb)
             Button { choosing = true } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Label(reciterName ?? "الاستماع", systemImage: "slider.horizontal.3").labelStyle(TrailingIcon()).font(.titleS).foregroundStyle(p.accent).lineLimit(1).minimumScaleFactor(0.7)
@@ -483,18 +498,25 @@ struct MushafTab: View {
         if let verse { first = Array((all.contains(verse) ? all : codes).drop { $0 != verse }) }
         var finished = false
         await player.play(reciter: reciter, codes: first, rounds: rounds, again: again ? all : []) { finished = true }
-        guard finished, tool == "listen", page == loaded.number, page < 604 else { return }
+        guard finished, tool == "listen", page == loaded.number, page < 604 else { rested(); return }
         carry = true
         withAnimation { page += 1 }
-        if let next = try? await MushafStore.shared.load(loaded.number + 1), tool == "listen", page == next.number { await listen(next) }
+        if let next = try? await MushafStore.shared.load(loaded.number + 1), tool == "listen", page == next.number { await listen(next) } else { rested() }
     }
+    /// He fell silent without being asked to: a call, no network, the last page. The time given to him is counted anew when he
+    /// is started again; otherwise it would run out in the silence, and the next touch would play nothing.
+    private func rested() { if !player.playing { player.stop() } }
     private func orderedCodes(_ page: Page) -> [Int] { var seen = Set<Int>(); return page.words.compactMap { $0.key.map(codeOf) }.filter { seen.insert($0).inserted } }
     /// He goes on from the verse he stopped at.
     private func toggleListen() { if player.playing { player.stop() } else { Task { await resume() } } }
     private func resume() async {
         guard let loaded = try? await MushafStore.shared.load(page) else { session.say(speak("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.", "تعذّر تحميل الصفحة؛ تأكّدي من الاتصال.")); return }
         let codes = orderedCodes(loaded), last = player.at
-        await listen(loaded, from: codes.first { $0 == last } ?? codes.first)
+        // With no network he begins from the portion, which is on the phone, and not from what stands before it on the page.
+        var start = codes.first
+        if !session.online, let planned { start = codes.first { $0 >= planned.from && $0 <= planned.to } ?? start }
+        if let last, codes.contains(last) { start = last }
+        await listen(loaded, from: start)
     }
     private func flush() {
         defer { peeks = []; started = Date() }
@@ -504,7 +526,8 @@ struct MushafTab: View {
         guard !marks.isEmpty, let low = codes.min(), let high = codes.max() else { return }
         let seconds = Int(Date().timeIntervalSince(started))
         let draft: [String: Any] = ["studentId": student, "kind": "test", "span": ["kind": "quran", "from": low, "to": high] as [String: Any], "listens": 0, "level": level, "marks": marks, "seconds": seconds]
-        Task { try? await session.command("savePractice", [draft]); session.say("حُفظت \(ar(marks.count)) مواضع للمراجعة") }
+        let said = "حُفظ للمراجعة " + counted(marks.count, "موضعٌ واحد", "موضعان", "مواضع", "موضعاً")
+        Task { do { try await session.command("savePractice", [draft]); session.say(said) } catch { session.say(error.localizedDescription) } }
     }
 }
 
@@ -512,6 +535,7 @@ struct MushafTab: View {
 struct PageScreen: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
+    @Environment(\.dynamicTypeSize) private var letters
     let page: Int
     var spot: Int? = nil
     @State private var shown = 0; @State private var left = false; @State private var full = false
@@ -522,7 +546,7 @@ struct PageScreen: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { full = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("ملء الشاشة") } }
             .onAppear { if shown == 0 { shown = min(604, max(1, page)) } }
             .onChange(of: shown) { _, value in if value != page { left = true } }
-            .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, shown), spot: sought) { last in shown = last }.environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
+            .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, shown), spot: sought) { last in shown = last }.dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
     }
 }
 
@@ -538,20 +562,22 @@ struct WirdScreen: View {
         let from = action.i("from") ?? 0, to = action.i("to") ?? 0, first = action.i("page") ?? 1, last = action.i("lastPage") ?? first, girl = action.b("girl")
         let span: [String: Any] = ["kind": "quran", "from": from, "to": to]
         let titles = [girl ? "استمعي إلى القارئ" : "استمع إلى القارئ", girl ? "كرّري، والكلمات تختفي" : "كرّر، والكلمات تختفي", girl ? "سمّعي، ثم اكشفي كلّ آية" : "سمّع، ثم اكشف كلّ آية"]
+        let names: [String] = girl ? ["استمعي", "كرّري", "سمّعي"] : ["استمع", "كرّر", "سمّع"]
+        let hide: String = girl ? "أخفي أكثر" : "أخفِ أكثر", reveal: String = girl ? "اكشفي الآيات" : "اكشف الآيات"
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) { ForEach(0..<3, id: \.self) { i in Chip(label: ["استمع", "كرّر", "سمّع"][i], selected: step == i, tone: i < step ? "green" : nil) { if i <= step { step = i } } } }.padding(.horizontal, 14)
+            HStack(spacing: 6) { ForEach(0..<3, id: \.self) { i in Chip(label: names[i], selected: step == i, tone: i < step ? "green" : nil) { if i <= step { step = i } } } }.padding(.horizontal, 14)
             Text(titles[step]).font(.titleS).foregroundStyle(p.ink).padding(.horizontal, 18).padding(.vertical, 6)
             TabView(selection: $page) { ForEach(first...last, id: \.self) { n in PageView(number: n, mark: { key in let code = codeOf(key), inside = (from...to).contains(code); return WordMark(hidden: inside && ((step == 1 && veiled(key, veil)) || (step == 2 && !revealed.contains(code))), active: player.active == key, focus: inside) }, onWord: { word, _ in if step == 2, word.isWord, let key = word.key { let code = codeOf(key); if (from...to).contains(code) { revealed.insert(code) } } }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
             VStack(spacing: 8) {
                 if step == 0 {
                     if player.failed { Text(girl ? "تعذّر الاستماع. تأكّدي من الشبكة ثم أعيدي." : "تعذّر الاستماع. تأكّد من الشبكة ثم أعد.").font(.titleS).foregroundStyle(p.accent) }
                     BrandButton(label: player.playing ? "إيقاف" : girl ? "شغّلي بصوت القارئ ثلاث مرّات" : "شغّل بصوت القارئ ثلاث مرّات", icon: "listen") { if player.playing { player.stop() } else { Task { await player.play(reciter: action.i("reciter") ?? 6, codes: codes, rounds: 3) { listens += 3 } } } }
-                    BrandButton(label: "التالي: كرّر", style: "soft") { player.stop(); advance(1, span) }
+                    BrandButton(label: "التالي: \(names[1])", style: "soft") { player.stop(); advance(1, span) }
                 } else if step == 1 {
-                    HStack(spacing: 8) { BrandButton(label: veil < 3 ? "أخفِ أكثر" : "مخفيّةٌ كلّها", style: "soft", enabled: veil < 3) { veil += 1 }; BrandButton(label: "التالي: سمّع") { advance(2, span) } }
+                    HStack(spacing: 8) { BrandButton(label: veil < 3 ? hide : "مخفيّةٌ كلّها", style: "soft", enabled: veil < 3) { veil += 1 }; BrandButton(label: "التالي: \(names[2])") { advance(2, span) } }
                 } else {
                     let complete = !codes.isEmpty && revealed.count >= codes.count
-                    BrandButton(label: complete ? (girl ? "أتممتِ، بارك الله فيكِ" : "أتممت، بارك الله فيك") : "اكشف الآيات: \(ar(revealed.count))/\(ar(codes.count))", style: "green", enabled: complete) { finish(span, girl) }
+                    BrandButton(label: complete ? (girl ? "أتممتِ، بارك الله فيكِ" : "أتممت، بارك الله فيك") : "\(reveal): \(ar(revealed.count))/\(ar(codes.count))", style: "green", enabled: complete) { finish(span, girl) }
                 }
             }.padding(14)
         }

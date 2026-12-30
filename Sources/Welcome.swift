@@ -17,7 +17,8 @@ struct Welcome: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                NashieMark(size: 36)
+                // The mark's own blue is lost on the night's paper: there it stands on white, as in the bar of every screen.
+                NashieMark(size: p.dark ? 28 : 36).frame(width: 42, height: 42).background(p.dark ? Color.white : .clear, in: Circle())
                 Spacer()
                 if !last { Button(action: done) { Text("تخطَّ").font(.titleS).foregroundStyle(p.muted).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(Press()) }
             }.frame(minHeight: 48).padding(.horizontal, 22).padding(.top, 8)

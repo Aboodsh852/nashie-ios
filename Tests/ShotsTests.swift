@@ -113,16 +113,41 @@ final class ShotsTests: XCTestCase {
         app.launch()
         let number = app.textFields["number"], password = app.secureTextFields["password"]
         XCTAssertTrue(number.waitForExistence(timeout: 25), "the door did not open")
-        number.tap(); number.typeText("260001")
-        password.tap(); password.typeText(refusedFirst ? "wrong" : "studio")
-        app.buttons["دخول"].tap()
+        signIn(app, refusedFirst ? "wrong" : "studio")
         if refusedFirst {
             XCTAssertTrue(app.staticTexts["الرقم أو كلمة المرور غير صحيحة."].waitForExistence(timeout: 10), "a wrong password is not said")
             XCTAssertEqual(number.value as? String, "260001"); keep("use-0-refused-" + role)
-            password.tap(); password.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "studio")
+            fill(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "studio", into: password)
             app.buttons["دخول"].tap()
         }
         return app
+    }
+    private func signIn(_ app: XCUIApplication, _ password: String) {
+        fill("260001", into: app.textFields["number"])
+        fill(password, into: app.secureTextFields["password"])
+        app.buttons["دخول"].tap()
+    }
+    /// A field is written in once it has the keyboard; a touch that came while the screen was still moving is given again.
+    private func fill(_ text: String, into field: XCUIElement) {
+        for _ in 0..<5 {
+            field.tap()
+            let until = Date().addingTimeInterval(2)
+            while Date() < until {
+                if field.value(forKey: "hasKeyboardFocus") as? Bool == true { field.typeText(text); return }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+        field.typeText(text)
+    }
+    /// What stands under the dock is «hittable» to the test, and the touch then falls on the dock or beside it: the page is
+    /// moved until the button is clear of it, as a hand would do.
+    private func bring(_ app: XCUIApplication, _ what: XCUIElement) {
+        let dock = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-'")).firstMatch
+        for _ in 0..<8 {
+            let foot = dock.exists ? dock.frame.minY - 12 : app.frame.maxY - 40
+            if what.exists && what.isHittable && what.frame.maxY < foot { return }
+            app.swipeUp(velocity: .slow)
+        }
     }
     private func wrote(_ app: XCUIApplication, _ what: String, _ timeout: TimeInterval = 20) -> Bool {
         app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'writes' AND label CONTAINS %@", what)).firstMatch.waitForExistence(timeout: timeout)
@@ -151,7 +176,7 @@ final class ShotsTests: XCTestCase {
         XCTAssertTrue(app.buttons["primary"].waitForExistence(timeout: 20))
         app.buttons["net"].tap()
         let absent = app.buttons["غائب"].firstMatch
-        for _ in 0..<6 where !(absent.exists && absent.isHittable) { app.swipeUp(velocity: .slow) }
+        bring(app, absent)
         absent.tap()
         XCTAssertTrue(said(app, "بلا اتصال"), "nothing says the network is gone"); keep("use-3-offline")
         let strip = app.descendants(matching: .any)["offline"].firstMatch, bar = app.buttons["account"].firstMatch
@@ -169,7 +194,7 @@ final class ShotsTests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'احجزوا'")).firstMatch
         let shown = row.waitForExistence(timeout: 20); keep("use-5-home")
         guard shown else { XCTFail("the row is not there; the buttons are: " + app.buttons.allElementsBoundByIndex.prefix(20).map(\.label).joined(separator: " | ")); return }
-        for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        bring(app, row)
         row.tap()
         let submit = app.buttons["احجز"]
         XCTAssertTrue(submit.waitForExistence(timeout: 8)); submit.tap()
@@ -186,12 +211,12 @@ final class ShotsTests: XCTestCase {
         let app = try enter("teacher")
         XCTAssertTrue(app.buttons["primary"].waitForExistence(timeout: 20))
         let all = app.buttons["حضر الكلّ"].firstMatch
-        for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
+        bring(app, all)
         all.tap()
         let undo = app.buttons["undo"]
         XCTAssertTrue(undo.waitForExistence(timeout: 8), "the server offers a way back, and it is not shown"); keep("use-7-everyone")
         undo.tap()
-        XCTAssertTrue(said(app, "عاد كما كان"), "taking it back is not said")
+        XCTAssertTrue(said(app, "أُعيد الحضور كما كان"), "taking it back is not said")
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(sent(app, "setAttendance"), 2, "one was without a mark: one command to mark him, and one to take it back")
         app.buttons["tab-plan"].tap()
@@ -223,11 +248,10 @@ final class ShotsTests: XCTestCase {
         reachable(app, "account").tap()
         let leave = app.buttons["تسجيل الخروج"]
         XCTAssertTrue(app.buttons["phone-remind"].waitForExistence(timeout: 10), "what belongs to the phone is not on the account's page"); keep("use-11-account")
-        for _ in 0..<6 where !(leave.exists && leave.isHittable) { app.swipeUp(velocity: .slow) }
+        bring(app, leave)
         leave.tap()
-        let number = app.textFields["number"], password = app.secureTextFields["password"]
-        XCTAssertTrue(number.waitForExistence(timeout: 15), "signing out did not come back to the door")
-        number.tap(); number.typeText("260001"); password.tap(); password.typeText("studio"); app.buttons["دخول"].tap()
+        XCTAssertTrue(app.textFields["number"].waitForExistence(timeout: 15), "signing out did not come back to the door")
+        signIn(app, "studio")
         XCTAssertTrue(mushaf.waitForExistence(timeout: 20)); mushaf.tap()
         XCTAssertTrue(app.buttons["index"].waitForExistence(timeout: 15)); app.buttons["index"].tap()
         app.buttons["علاماتي"].tap()

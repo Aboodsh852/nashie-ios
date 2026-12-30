@@ -117,7 +117,11 @@ enum Keychain {
             let (data, response) = try await URLSession.shared.data(for: req)
             online = true
             return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
-        } catch { online = false; throw ApiError(status: 0, code: "offline", message: "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول.") }
+        } catch {
+            // A screen left before its answer came says nothing about the network.
+            if (error as? URLError)?.code != .cancelled { online = false }
+            throw ApiError(status: 0, code: "offline", message: "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول.")
+        }
     }
 
     private func parse(_ status: Int, _ data: Data) throws -> [String: Any] {
@@ -130,7 +134,9 @@ enum Keychain {
     private func expire() {
         Keychain.write("token", nil); Keychain.write("account", nil); Keychain.write("outbox", nil)
         try? FileManager.default.removeItem(at: cacheDir)
-        shell = nil; chosen = [:]; signedIn = false
+        // What could still be taken back belonged to that account, and the next one finds the dock in its place.
+        shell = nil; chosen = [:]; signedIn = false; alone = false
+        hushToast()
         Keeper.forget()
     }
 
@@ -184,7 +190,7 @@ enum Keychain {
         #endif
         let payload: [String: Any] = ["name": name, "args": args, "ids": [String](), "requestId": "ios-" + UUID().uuidString]
         do { return try await send(payload) }
-        catch let error as ApiError where error.status == 0 || error.status >= 500 { enqueue(payload); throw ApiError(status: 0, code: "queued", message: "سيُرسل حين يعود الاتصال.") }
+        catch let error as ApiError where error.status == 0 || error.status >= 500 || error.code == "later" { enqueue(payload); throw ApiError(status: 0, code: "queued", message: "سيُرسل حين يعود الاتصال.") }
     }
 
     private func send(_ payload: [String: Any]) async throws -> Any? {
@@ -195,7 +201,7 @@ enum Keychain {
             let (status, data) = try await call(req)
             let code = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["code"] as? String
             if status < 500 && status != 429 && !(status == 409 && code == "conflict") { return try parse(status, data)["result"] }
-            if attempt < 2 { try? await Task.sleep(nanoseconds: wait); wait *= 3 } else { throw ApiError(status: status, code: nil, message: "تعذّر الحفظ الآن؛ سنعيد المحاولة.") }
+            if attempt < 2 { try? await Task.sleep(nanoseconds: wait); wait *= 3 } else { throw ApiError(status: status, code: "later", message: "تعذّر الحفظ الآن؛ سنعيد المحاولة.") }
         }
         return nil
     }
@@ -204,12 +210,17 @@ enum Keychain {
     private func writeOutbox(_ list: [[String: Any]]) { Keychain.write("outbox", list.isEmpty ? nil : (try? JSONSerialization.data(withJSONObject: list)).flatMap { String(data: $0, encoding: .utf8) }) }
     private func enqueue(_ payload: [String: Any]) { writeOutbox(readOutbox() + [payload]) }
 
+    private var emptying = false
     /// What was done offline goes out in order; a refused change is dropped, as on the site.
     func flushOutbox() async {
-        var list = readOutbox()
-        while let first = list.first {
-            do { _ = try await send(first) } catch let error as ApiError where error.status == 0 || error.status >= 500 { return } catch {}
-            list.removeFirst(); writeOutbox(list)
+        if emptying { return }
+        emptying = true
+        defer { emptying = false }
+        while let first = readOutbox().first {
+            do { _ = try await send(first) } catch let error as ApiError where error.status == 0 || error.status >= 500 || error.code == "later" { return } catch {}
+            // Read again: something else may have been kept while this one was on its way.
+            let gone = first["requestId"] as? String
+            writeOutbox(readOutbox().filter { $0["requestId"] as? String != gone })
         }
     }
 

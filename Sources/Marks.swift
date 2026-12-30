@@ -88,7 +88,7 @@ struct MarkList: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(Press())
             Button { withAnimation(.easeOut(duration: 0.2)) { Marks.shared.lift(mark.page) } } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(p.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .buttonStyle(Press()).accessibilityLabel("ارفع علامة صفحة \(ar(mark.page))")
+                .buttonStyle(Press()).accessibilityLabel(speak("ارفع", "ارفعي") + " علامة صفحة \(ar(mark.page))")
         }.padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 8).background(p.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
@@ -134,16 +134,17 @@ struct FullMushaf: View {
     }
     private func close() { leave(page); dismiss() }
     private var bar: some View {
-        HStack(spacing: 8) {
-            RoundTool(icon: "arrow.down.right.and.arrow.up.left", label: "أغلق ملء الشاشة", lit: false) { close() }.accessibilityIdentifier("full-close")
+        let ribbon: String = flagged ? speak("ارفع العلامة عن الصفحة", "ارفعي العلامة عن الصفحة") : speak("ضع علامةً على الصفحة", "ضعي علامةً على الصفحة")
+        return HStack(spacing: 8) {
+            RoundTool(icon: "arrow.down.right.and.arrow.up.left", label: speak("أغلق ملء الشاشة", "أغلقي ملء الشاشة"), lit: false) { close() }.accessibilityIdentifier("full-close")
             VStack(alignment: .leading, spacing: 0) {
                 Text("سورة " + surahNames[surahAt(page)]).font(.titleS).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.7)
                 Text("صفحة \(ar(page))").font(.small).foregroundStyle(p.muted).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            RoundTool(icon: flagged ? "bookmark.fill" : "bookmark", label: flagged ? "ارفع العلامة عن الصفحة" : "ضع علامةً على الصفحة", lit: flagged) { UIImpactFeedbackGenerator(style: .light).impactOccurred(); Marks.shared.touch(page) }
+            RoundTool(icon: flagged ? "bookmark.fill" : "bookmark", label: ribbon, lit: flagged) { UIImpactFeedbackGenerator(style: .light).impactOccurred(); Marks.shared.touch(page) }
             RoundTool(icon: "chevron.right", label: "الصفحة السابقة", lit: false) { turn(-1) }.disabled(page <= 1)
             RoundTool(icon: "chevron.left", label: "الصفحة التالية", lit: false) { turn(1) }.disabled(page >= 604)
-        }.padding(.horizontal, 14).padding(.vertical, 4)
+        }.padding(.horizontal, 14).padding(.vertical, 4).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
     private func turn(_ by: Int) { withAnimation(still ? nil : .easeInOut(duration: 0.3)) { page = min(604, max(1, page + by)) } }
 }
@@ -183,7 +184,7 @@ struct ListenSheet: View {
                     ChoiceBar(options: [(1, "مرّة"), (3, "٣ مرّات"), (5, "٥ مرّات")], value: rounds) { rounds = $0 }
                     Toggle(isOn: $again) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("كرّر المقطع").font(.titleM).foregroundStyle(p.head)
+                            Text(speak("كرّر المقطع", "كرّري المقطع")).font(.titleM).foregroundStyle(p.head)
                             Text(hasPortion ? speak("وِرد اليوم من أوّله، حتى توقفه", "وِرد اليوم من أوّله، حتى توقفيه") : speak("هذه الصفحة من أوّلها، حتى توقفها", "هذه الصفحة من أوّلها، حتى توقفيها")).font(.small).foregroundStyle(p.muted)
                         }
                     }.tint(Brand.greenStrong).padding(.top, 14)

@@ -15,6 +15,8 @@ struct ScreenView: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     @Environment(\.dismiss) private var dismiss
+    /// Handed to the sheets, which take their size of text from the phone.
+    @Environment(\.dynamicTypeSize) private var letters
     let route: Route
     var isRoot = false
     var selectTab: (String) -> Void = { _ in }
@@ -54,14 +56,14 @@ struct ScreenView: View {
         .onChange(of: session.online) { _, online in if online { reload() } }
         .navigationDestination(item: $pushed) { next in destination(next) }
         .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب")) }
-        .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
-        .sheet(item: $revealed) { RevealSheet(reveal: $0).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
-        .sheet(item: $spanning) { action in SpanSheet(action: action) { kind, surah, from, to in spanning = nil; take(action, kind, surah, from, to) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
+        .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
+        .sheet(item: $revealed) { RevealSheet(reveal: $0).dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
+        .sheet(item: $spanning) { action in SpanSheet(action: action) { kind, surah, from, to in spanning = nil; take(action, kind, surah, from, to) }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
         .alert(confirm?.o("confirm")?.s("title") ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), presenting: confirm) { action in
             Button(action.o("confirm")?.s("yes") ?? "نعم", role: action.o("confirm")?.b("destructive") == true ? .destructive : nil) { execute(action) }
             Button("تراجع", role: .cancel) {}
         } message: { action in if let text = action.o("confirm")?.s("text") { Text(text) } }
-        .fullScreenCover(item: $harvest) { book in HarvestBook(harvest: book).environmentObject(session).environment(\.palette, p) }
+        .fullScreenCover(item: $harvest) { book in HarvestBook(harvest: book).dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p) }
         .task(id: Session.key(route.id, merged)) { fresh = false; data = session.cached(Session.key(route.id, merged)) ?? data; await load(); await follow() }
     }
     @ViewBuilder private var inside: some View {
@@ -199,7 +201,7 @@ struct ScreenView: View {
             let out = await inTurn(list)
             await load()
             sending = false
-            if out.why.isEmpty { session.say("عاد كما كان") } else { session.say(stoppedSaid("", out), seconds: 7) }
+            if out.why.isEmpty { session.say("أُعيد الحضور كما كان") } else { session.say(stoppedSaid("", out), seconds: 7) }
         }
     }
     private func approveEveryone() {
@@ -215,6 +217,8 @@ struct ScreenView: View {
         }
     }
     private func execute(_ action: J) {
+        // Something else is done since: taking back what was before it could undo this one too.
+        if session.undo != nil { session.hushToast() }
         if action.type == "approveAll" { approveEveryone(); return }
         Task {
             do {
@@ -645,12 +649,12 @@ private struct StoreRow: View {
                 IconTile(icon: row.s("icon"), tone: row.s("tone") == "muted" ? "muted" : "green", size: 50)
                 VStack(alignment: .leading, spacing: 1) { Text(row.s("title") ?? "").font(.titleM).foregroundStyle(p.head); if let sub = row.s("sub"), !sub.isEmpty { Text(sub).font(.small).foregroundStyle(p.muted) } }
                 Spacer(minLength: 0)
-                VStack(spacing: 0) { Text(ar(price)).font(.title2b).foregroundStyle(p.accent); Text("ثمرة").font(.small).foregroundStyle(p.muted) }
+                VStack(spacing: 0) { Text(ar(price)).font(.title2b).foregroundStyle(p.accent); Text(countedWord(price, "ثمرة", "ثمرتان", "ثمرات", "ثمرة")).font(.small).foregroundStyle(p.muted) }
             }
-            if let action = row.o("action") { BrandButton(label: "اطلبها", icon: "gift") { perform(action) }.padding(.top, 12) }
+            if let action = row.o("action") { BrandButton(label: speak("اطلبها", "اطلبيها"), icon: "gift") { perform(action) }.padding(.top, 12) }
             else if wallet < price {
                 FillBar(share: Double(wallet) / Double(price), color: p.green, track: p.tint).padding(.top, 14)
-                Text("ينقصك \(ar(price - wallet)) ثمرة").font(.small).foregroundStyle(p.muted).padding(.top, 6)
+                Text("ينقصك " + counted(price - wallet, "ثمرةٌ واحدة", "ثمرتان", "ثمرات", "ثمرة")).font(.small).foregroundStyle(p.muted).padding(.top, 6)
             }
         }
     }
@@ -730,7 +734,7 @@ private struct Meter: View {
     var body: some View {
         let share = min(1, max(0, (b.d("value") ?? 0) / max(1, b.d("max") ?? 1)))
         WhiteCard {
-            HStack { Text(b.s("label") ?? "").font(.titleM).foregroundStyle(p.head); Spacer(); Text(rtl(b.s("text") ?? "\(ar(Int(share * 100)))٪")).font(.plex(14, .bold)).foregroundStyle(p.greenInk) }
+            HStack { Text(b.s("label") ?? "").font(.titleM).foregroundStyle(p.head); Spacer(); Text(rtl(b.s("text") ?? "\(ar(Int((share * 100).rounded())))٪")).font(.plex(14, .bold)).foregroundStyle(p.greenInk) }
             FillBar(share: share, color: b.s("tone") == "green" ? p.green : p.accent, track: p.tint, height: 8).padding(.top, 12)
         }
     }

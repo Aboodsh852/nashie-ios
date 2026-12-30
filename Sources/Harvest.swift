@@ -69,7 +69,7 @@ private func fileHarvest(_ title: String, _ blocks: [J]) -> Harvest? {
     let part = (meter?.d("value") ?? 0) / max(1, meter?.d("max") ?? 100)
     if let juz = stat("الأجزاء"), let page = juzPage(juz, part, girl ? "حفظت من القرآن" : "حفظ من القرآن") { pages.append(page) }
     if let came = stat("الحضور"), came > 0 { pages.append(HarvestPage(id: "came", title: girl ? "حضورها" : "حضوره", big: rtl(ar(came) + "٪"), sub: "من لقاءات الحلقة", icon: "calendar", share: Double(came) / 100)) }
-    if let mean = stat("المتوسط"), mean > 0 { pages.append(HarvestPage(id: "mean", title: girl ? "متوسّط درجاتها" : "متوسّط درجاته", big: ar(mean), sub: "من ١٠٠", icon: "star", share: Double(mean) / 100)) }
+    if let mean = stat("المتوسط"), mean > 0 { pages.append(HarvestPage(id: "mean", title: girl ? "متوسّط درجاتها" : "متوسّط درجاته", big: ar(mean), sub: "من ١٠٠", icon: "notebook", share: Double(mean) / 100)) }
     if let run = stat("السلسلة"), run > 0 { pages.append(HarvestPage(id: "run", title: "بلا انقطاع", big: ar(run), unit: countedWord(run, "لقاءٌ واحد", "لقاءان متتاليان", "لقاءاتٍ متتالية", "لقاءً متتالياً"), icon: "check")) }
     return whole(pages, name, girl, own: false)
 }
@@ -120,14 +120,21 @@ struct HarvestBook: View {
         .overlay(alignment: .bottom) { ToastView().padding(.bottom, 24) }
         .foregroundStyle(.white).environment(\.layoutDirection, .rightToLeft)
         .alert("مشاركة الصورة", isPresented: $asking) {
-            Button("شاركها") { UserDefaults.standard.set(true, forKey: "harvest-shared"); share() }
+            Button(hers ? "شاركيها" : "شاركها") { UserDefaults.standard.set(true, forKey: "harvest-shared"); share() }
             Button("تراجع", role: .cancel) {}
-        } message: { Text(harvest.girl ? "الصورة فيها اسم ابنتك الأوّل وأرقامها. أشاركها؟" : "الصورة فيها اسم ابنك الأوّل وأرقامه. أشاركها؟") }
+        } message: { Text(question) }
+    }
+    /// A girl who opened her own.
+    private var hers: Bool { harvest.own && harvest.girl }
+    /// Before the first picture leaves the phone, what is on it is said.
+    private var question: String {
+        if harvest.own { return hers ? "الصورة فيها اسمكِ الأوّل وأرقامكِ. شاركيها مع أهلكِ." : "الصورة فيها اسمك الأوّل وأرقامك. شاركها مع أهلك." }
+        return harvest.girl ? "الصورة فيها اسم ابنتك الأوّل وأرقامها. أشاركها؟" : "الصورة فيها اسم ابنك الأوّل وأرقامه. أشاركها؟"
     }
     private var head: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) { ForEach(0...harvest.pages.count, id: \.self) { n in Capsule().fill(n <= at ? Brand.green : Color.white.opacity(0.22)).frame(height: 5) } }.accessibilityHidden(true)
-            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).background(Color.white.opacity(0.14), in: Circle()) }.buttonStyle(Press()).accessibilityLabel("أغلق").accessibilityIdentifier("harvest-close")
+            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).background(Color.white.opacity(0.14), in: Circle()) }.buttonStyle(Press()).accessibilityLabel(hers ? "أغلقي" : "أغلق").accessibilityIdentifier("harvest-close")
         }.padding(.horizontal, 20).padding(.top, 8)
     }
     /// The right third goes back, the rest goes on. A finger that only rested on the page does not turn it when it is lifted.
@@ -141,7 +148,7 @@ struct HarvestBook: View {
     private func turning(_ face: HarvestFace) -> some View {
         face.contentShape(Rectangle())
             .overlay { touch }
-            .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint("المس مرّتين للصفحة التالية")
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint("لمستان للصفحة التالية")
             .accessibilityAction { move(1) }.accessibilityAction(named: "الصفحة السابقة") { move(-1) }.accessibilityIdentifier("harvest-page")
     }
     private func move(_ by: Int) {
@@ -154,7 +161,7 @@ struct HarvestBook: View {
         ScrollView {
             VStack(spacing: 14) {
                 HarvestPaper(harvest: harvest, round: 30)
-                BrandButton(label: "شاركها صورةً", icon: "send", style: "light") { if harvest.own || UserDefaults.standard.bool(forKey: "harvest-shared") { share() } else { asking = true } }
+                BrandButton(label: hers ? "شاركيها صورةً" : "شاركها صورةً", icon: "send", style: "light") { if UserDefaults.standard.bool(forKey: "harvest-shared") { share() } else { asking = true } }
                 Button { withAnimation { at = 0 } } label: { Text("من أوّلها").font(.titleM).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 48) }.buttonStyle(Press())
             }.padding(.horizontal, 24).padding(.vertical, 18)
         }.scrollBounceBehavior(.basedOnSize)
@@ -162,7 +169,7 @@ struct HarvestBook: View {
     private func share() {
         let drawing = ImageRenderer(content: HarvestPaper(harvest: harvest, round: 0).frame(width: 380).environment(\.layoutDirection, .rightToLeft).dynamicTypeSize(.large))
         drawing.scale = 3
-        guard let picture = drawing.uiImage, let front = frontController() else { session.say("تعذّر رسم الصورة. أعد المحاولة."); return }
+        guard let picture = drawing.uiImage, let front = frontController() else { session.say(hers ? "تعذّر رسم الصورة. أعيدي المحاولة." : "تعذّر رسم الصورة. أعد المحاولة."); return }
         let sheet = UIActivityViewController(activityItems: [picture], applicationActivities: nil)
         // On an iPad it hangs from a point; here, the middle of the page.
         sheet.popoverPresentationController?.sourceView = front.view
@@ -201,7 +208,7 @@ private struct HarvestFace: View {
     private var ring: some View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.16), lineWidth: 13)
-            Circle().trim(from: 0, to: CGFloat(min(1, max(0, shown)))).stroke(Brand.green, style: StrokeStyle(lineWidth: 13, lineCap: .round)).rotationEffect(.degrees(-90)).scaleEffect(x: -1, y: 1)
+            Circle().trim(from: 0, to: CGFloat(min(1, max(0, shown)))).stroke(Brand.green, style: StrokeStyle(lineWidth: 13, lineCap: .round)).modifier(FromTheTop())
             VStack(spacing: 0) {
                 Text(page.big).font(.custom("IBMPlexSansArabic-Bold", fixedSize: page.big.count > 4 ? 46 : 78)).lineLimit(1).minimumScaleFactor(0.5)
                 if !page.unit.isEmpty { Text(page.unit).font(.custom("IBMPlexSansArabic-Bold", fixedSize: 20)).foregroundStyle(Brand.green200).lineLimit(2).minimumScaleFactor(0.7) }

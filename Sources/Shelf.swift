@@ -133,7 +133,13 @@ func surahSound(_ reciter: Int, _ surah: Int) async throws -> (URL, [Int: Timing
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
         let old = Date(timeIntervalSinceNow: -21 * 86_400)
-        for file in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where file.hasSuffix(".mp3") {
+        let files: [String] = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        // Times whose sound never came, because the phone was full or the app was closed between the two.
+        for file in files where file.hasSuffix(".json") {
+            let twin: String = String(file.dropLast(5)) + ".mp3"
+            if !files.contains(twin) { try? FileManager.default.removeItem(at: root.appendingPathComponent(file)) }
+        }
+        for file in files where file.hasSuffix(".mp3") {
             let name = String(file.dropLast(4)), at = (try? FileManager.default.attributesOfItem(atPath: sound(name).path))?[.modificationDate] as? Date
             if let at, at < old { try? FileManager.default.removeItem(at: sound(name)); try? FileManager.default.removeItem(at: times(name)); known[name] = nil }
         }

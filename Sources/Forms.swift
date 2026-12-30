@@ -152,6 +152,7 @@ private struct FormField: View {
 /// What was chosen from a long list, and the list itself to search.
 private struct PickField: View {
     @Environment(\.palette) private var p
+    @Environment(\.dynamicTypeSize) private var letters
     let label: String; let options: [J]; let chosen: Set<String>; let many: Bool; let pick: (String) -> Void
     @State private var open = false; @State private var query = ""
     private var said: String { options.filter { chosen.contains($0.s("value") ?? "") }.compactMap { $0.s("label") }.joined(separator: "، ") }
@@ -163,7 +164,7 @@ private struct PickField: View {
                 Image(systemName: "chevron.down").foregroundStyle(p.accent)
             }.padding(.horizontal, 16).padding(.vertical, 11).background(p.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.line))
         }.buttonStyle(Press())
-        .sheet(isPresented: $open) { list.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
+        .sheet(isPresented: $open) { list.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
     }
     private var list: some View {
         let wanted = plainArabic(query.trimmingCharacters(in: .whitespaces))

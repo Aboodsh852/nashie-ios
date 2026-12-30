@@ -119,7 +119,7 @@ struct SpanSheet: View {
         let found = Array(surahNames.indices.filter { wanted.isEmpty || plainArabic(surahNames[$0]).contains(wanted) }.reversed())
         return VStack(spacing: 10) {
             InputField(label: "ابحث عن السورة", text: $query)
-            ScrollView { LazyVStack(spacing: 8) { ForEach(found, id: \.self) { n in IndexRow(number: n + 1, name: surahNames[n], note: "\(ar(ayahCounts[n])) آية") { surah = n + 1; from = "1"; to = String(ayahCounts[n]) } } } }
+            ScrollView { LazyVStack(spacing: 8) { ForEach(found, id: \.self) { n in IndexRow(number: n + 1, name: surahNames[n], note: counted(ayahCounts[n], "آية", "آيتان", "آيات", "آيةً")) { surah = n + 1; from = "1"; to = String(ayahCounts[n]) } } } }
         }
     }
     @ViewBuilder private var chosen: some View {

@@ -95,6 +95,8 @@ struct Take: Identifiable, Equatable {
             made.isMeteringEnabled = true
             guard made.record() else { Sound.leave(); failed(); return }
             recorder = made; since = Date(); span = (from, to); peak = 0; on = true
+            // Nobody touches the screen while he recites: left to itself the phone would lock, and cut him short.
+            UIApplication.shared.isIdleTimerDisabled = true
         } catch { Sound.leave(); failed(); return }
         // Ten minutes, and it is forgotten open no longer.
         minder = Task {
@@ -103,6 +105,7 @@ struct Take: Identifiable, Equatable {
                 if Task.isCancelled { return }
                 peak = max(peak, level())
             }
+            Session.shared.say("بلغ التسجيل عشر دقائق فتوقّف، وهو محفوظ.", seconds: 4)
             end()
         }
     }
@@ -121,6 +124,7 @@ struct Take: Identifiable, Equatable {
         peak = max(peak, level())
         let ran = made.currentTime, long = Int((ran > 0 ? ran : Date().timeIntervalSince(since)).rounded())
         made.stop(); recorder = nil; on = false
+        UIApplication.shared.isIdleTimerDisabled = false
         Sound.leave()
         if long >= 1 && peak < 0.1 {
             try? FileManager.default.removeItem(at: draft)
@@ -149,7 +153,7 @@ struct Take: Identifiable, Equatable {
     }
     func drop(_ take: Take) { if playing == take.id { hush() }; try? FileManager.default.removeItem(at: take.file); load() }
     func forget() {
-        if let recorder { minder?.cancel(); minder = nil; recorder.stop(); self.recorder = nil; on = false; Sound.leave() }
+        if let recorder { minder?.cancel(); minder = nil; recorder.stop(); self.recorder = nil; on = false; UIApplication.shared.isIdleTimerDisabled = false; Sound.leave() }
         hush()
         try? FileManager.default.removeItem(at: folder)
         list = []; refused = false
@@ -162,6 +166,7 @@ struct VoiceScreen: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var letters
     /// «from», «to» and the reciter; what is missing is read from the kept screens.
     let action: J
     @State private var portion = Portion(from: 1001, to: 1007)
@@ -185,7 +190,7 @@ struct VoiceScreen: View {
         .onAppear(perform: enter)
         .onDisappear { takes.open = false; takes.end(); takes.hush(); reciter.stop() }
         .onChange(of: phase) { _, now in if now == .background { takes.end(); takes.hush() } }
-        .sheet(isPresented: $picking) { PassageSheet { from, to in picking = false; portion.from = from; portion.to = to }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
+        .sheet(isPresented: $picking) { PassageSheet { from, to in picking = false; portion.from = from; portion.to = to }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
         .alert("حذف هذا التسجيل؟", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), presenting: doomed) { take in
             Button(speak("احذفه", "احذفيه"), role: .destructive) { withAnimation { takes.drop(take) } }
             Button("تراجع", role: .cancel) {}
@@ -203,8 +208,10 @@ struct VoiceScreen: View {
     }
 
     private var passage: some View {
-        WhiteCard {
-            HStack(spacing: 10) {
+        // With the largest letters the button stands under the name, and neither is broken.
+        let line: AnyLayout = letters.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        return WhiteCard {
+            line {
                 Text(spanSaid(portion.from, portion.to)).font(.title2b).foregroundStyle(p.head).frame(maxWidth: .infinity, alignment: .leading)
                 Button { reciter.stop(); takes.hush(); picking = true } label: { Text("مقطعٌ آخر").font(.titleS).foregroundStyle(p.accent).padding(.horizontal, 14).frame(minHeight: 44).background(p.accentSoft, in: Capsule()) }.buttonStyle(Press()).disabled(takes.on).opacity(takes.on ? 0.4 : 1)
             }
@@ -244,15 +251,16 @@ struct VoiceScreen: View {
         } label: {
             Image(systemName: takes.on ? "stop.fill" : "mic.fill").font(.system(size: 30, weight: .semibold)).foregroundStyle(takes.on ? Brand.blue : .white)
                 .frame(width: 80, height: 80).background(takes.on ? Color.white : Brand.greenStrong, in: Circle()).overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 3).padding(-5))
-        }.buttonStyle(Press()).accessibilityLabel(takes.on ? "أوقف التسجيل" : "ابدأ التسجيل").accessibilityIdentifier("record")
+        }.buttonStyle(Press()).accessibilityLabel(takes.on ? speak("أوقف التسجيل", "أوقفي التسجيل") : speak("ابدأ التسجيل", "ابدئي التسجيل")).accessibilityIdentifier("record")
     }
     private func voice(_ label: String, on: Bool, can: Bool, act: @escaping () -> Void) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); act() } label: {
+        let verb: String = on ? speak("أوقف ", "أوقفي ") : speak("اسمع ", "اسمعي ")
+        return Button { UISelectionFeedbackGenerator().selectionChanged(); act() } label: {
             VStack(spacing: 5) {
                 Image(systemName: on ? "stop.fill" : "play.fill").font(.system(size: 17, weight: .semibold))
                 Text(label).font(.titleS).lineLimit(1).minimumScaleFactor(0.7)
             }.foregroundStyle(on ? Brand.blue : .white).frame(maxWidth: .infinity, minHeight: 62).background(on ? Color.white : Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }.buttonStyle(Press()).disabled(!can).opacity(can ? 1 : 0.4).accessibilityLabel(on ? "أوقف " + label : "اسمع " + label)
+        }.buttonStyle(Press()).disabled(!can).opacity(can ? 1 : 0.4).accessibilityLabel(verb + label)
     }
     private func hear() {
         if reciter.playing { reciter.stop(); return }
@@ -270,6 +278,7 @@ struct VoiceScreen: View {
     }
     private func row(_ take: Take) -> some View {
         let on = takes.playing == take.id
+        let verb: String = on ? speak("أوقف ", "أوقفي ") : speak("شغّل ", "شغّلي ")
         return HStack(spacing: 4) {
             Button { reciter.stop(); takes.play(take) } label: {
                 HStack(spacing: 12) {
@@ -277,8 +286,8 @@ struct VoiceScreen: View {
                     VStack(alignment: .leading, spacing: 0) { Text(spanSaid(take.from, take.to)).font(.titleS).foregroundStyle(p.head); Text(daySaid(take.at) + " · " + length(take.seconds)).font(.small).foregroundStyle(p.muted) }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
-            }.buttonStyle(Press()).accessibilityLabel((on ? "أوقف " : "شغّل ") + spanSaid(take.from, take.to) + "، " + daySaid(take.at))
-            Button { doomed = take } label: { Image(systemName: "trash").font(.system(size: 15)).foregroundStyle(p.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(Press()).accessibilityLabel("احذف هذا التسجيل")
+            }.buttonStyle(Press()).accessibilityLabel(verb + spanSaid(take.from, take.to) + "، " + daySaid(take.at))
+            Button { doomed = take } label: { Image(systemName: "trash").font(.system(size: 15)).foregroundStyle(p.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(Press()).accessibilityLabel(speak("احذف هذا التسجيل", "احذفي هذا التسجيل"))
         }.padding(.vertical, 4).disabled(takes.on)
     }
     private func length(_ seconds: Int) -> String {
@@ -313,17 +322,18 @@ struct Passage: View {
     private struct Part: Identifiable { let id: String; let surah: Int; let opens: Bool; let font: String; let words: [Word] }
     @State private var parts: [Part] = []; @State private var missing = false; @State private var tries = 0
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Only what is seen is laid out: a whole surah may be asked for, and the longest has six thousand words.
+        LazyVStack(alignment: .leading, spacing: 10) {
             ForEach(parts) { part in
                 if part.opens { Text("سورة " + surahNames[part.surah - 1]).font(.labelM).foregroundStyle(p.greenInk).frame(maxWidth: .infinity).padding(.vertical, 5).background(p.greenSoft, in: Capsule()) }
                 VerseWords(words: part.words, font: part.font, size: 29, lit: heard.map { Set([$0]) } ?? Set<String>())
             }
-            if parts.isEmpty { waiting }
+            if parts.isEmpty || missing { waiting }
         }.task(id: tries) { await load() }
     }
     @ViewBuilder private var waiting: some View {
         if missing {
-            Text(speak("تعذّر تحميل الآيات؛ تأكّد من الاتصال.", "تعذّر تحميل الآيات؛ تأكّدي من الاتصال.")).font(.body2).foregroundStyle(p.muted)
+            Text(parts.isEmpty ? speak("تعذّر تحميل الآيات؛ تأكّد من الاتصال.", "تعذّر تحميل الآيات؛ تأكّدي من الاتصال.") : speak("لم تصل بقيّة الآيات؛ تأكّد من الاتصال.", "لم تصل بقيّة الآيات؛ تأكّدي من الاتصال.")).font(.body2).foregroundStyle(p.muted)
             BrandButton(label: speak("حمّلها من جديد", "حمّليها من جديد"), style: "soft") { tries += 1 }
         } else { ProgressView().tint(p.accent).frame(maxWidth: .infinity, minHeight: 90) }
     }
@@ -331,15 +341,16 @@ struct Passage: View {
         missing = false
         var out: [Part] = []
         for number in pageOf(from)...max(pageOf(from), pageOf(to)) {
-            guard let page = try? await MushafStore.shared.load(number) else { if !Task.isCancelled { missing = out.isEmpty; parts = out }; return }
+            guard let page = try? await MushafStore.shared.load(number) else { if !Task.isCancelled { missing = true; parts = out }; return }
             let words = page.words(from: from, to: to)
             for surah in max(1, from / 1000)...max(1, to / 1000) {
                 let own = words.filter { $0.key.map { codeOf($0) / 1000 } == surah }
                 guard let first = own.first?.key else { continue }
                 out.append(Part(id: "\(number)-\(surah)", surah: surah, opens: codeOf(first) % 1000 == 1 || (surah != out.last?.surah && !out.isEmpty), font: page.fontName, words: own))
             }
+            // Read as it comes, a page at a time.
+            parts = out
         }
-        parts = out
     }
 }
 

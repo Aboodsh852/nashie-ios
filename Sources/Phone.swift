@@ -30,6 +30,8 @@ extension Session {
         Glance.forget(); Remind.shared.forget(); News.forget()
         Marks.shared.clear(); Takes.shared.forget(); Shelf.forget()
         for key in ["found", "harvest-shared"] { UserDefaults.standard.removeObject(forKey: key) }
+        // The system may have kept the answers themselves.
+        URLCache.shared.removeAllCachedResponses()
     }
 }
 
@@ -105,13 +107,19 @@ private func parentCard(_ card: inout GlanceCard, _ blocks: [J]) {
     if kids.count < 2 { card.portion = blocks.compactMap { $0.o("action")?.o("action") }.first { $0.type == "recite" }?.o("target")?.s("label") ?? "" }
 }
 private func staffCard(_ card: inout GlanceCard, _ blocks: [J]) {
+    // On a day with no sitting the counts are already the next one's: nobody is late for it.
+    let note = blocks.first { $0.type == "note" }?.s("title") ?? ""
+    if note.hasPrefix("اللقاء القادم") { card.say = note; return }
     if let next = blocks.first(where: { $0.type == "steps" }) {
         card.eyebrow = next.s("eyebrow") ?? ""; card.title = next.s("title") ?? ""; card.say = next.s("say") ?? ""
-    } else { card.say = blocks.first { $0.type == "note" }?.s("title") ?? blocks.first { $0.type == "empty" }?.s("title") ?? "" }
+    } else {
+        let empty = blocks.first { $0.type == "empty" }?.s("title") ?? ""
+        card.say = note.isEmpty ? empty : note
+    }
     let items = blocks.filter { $0.type == "stats" }.flatMap { $0.a("items") }
     if let came = items.first(where: { ["حضر", "حضر اليوم"].contains($0.s("label") ?? "") }), let all = numberIn(came.s("of")) {
         card.all = all; card.done = numberIn(came.s("value")) ?? 0
-    }
+    } else if card.title.isEmpty && card.say.isEmpty { card.say = "لا لقاء اليوم" }
 }
 
 /* ——— «من هاتفك» ——— */

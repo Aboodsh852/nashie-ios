@@ -73,8 +73,8 @@ struct GlanceFace: View {
         head(stale || card.title.isEmpty ? "الحلقة" : card.eyebrow)
         if stale { big("افتح التطبيق لترى اليوم") }
         else {
-            if !card.title.isEmpty { big(card.title) }
-            line(card.say)
+            // With no one next in turn, what there is to say takes his place: «اللقاء القادم الأحد».
+            if !card.title.isEmpty { big(card.title); line(card.say) } else if !card.say.isEmpty { big(card.say) }
             Spacer(minLength: 4)
             if card.all > 0 {
                 line(card.done == 0 ? "لم يحضر أحدٌ بعد" : "حضر \(ar(card.done)) من \(ar(card.all))")

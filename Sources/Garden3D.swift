@@ -10,7 +10,7 @@ func speciesName(_ juz: Int) -> String { speciesNames[(30 - juz) % speciesNames.
 /// Where a juz stands: held, growing now, or still to be planted.
 func juzStanding(_ juz: Int, held: Int, part: Double, girl: Bool) -> String {
     if juz > 30 - held { return girl ? "حفظتِه، وهذه ثمرته" : "حفظتَه، وهذه ثمرته" }
-    if juz == 30 - held { return "ينمو الآن، \(ar(Int(part * 100)))٪ منه محفوظ" }
+    if juz == 30 - held { return "ينمو الآن، \(ar(Int((part * 100).rounded())))٪ منه محفوظ" }
     return girl ? "بذرةٌ تنتظر حفظكِ" : "بذرةٌ تنتظر حفظك"
 }
 
@@ -137,7 +137,7 @@ struct GardenHost: View {
         if let rank = garden.s("rank"), !rank.isEmpty {
             let share = min(1, max(0, garden.d("share") ?? 0))
             HStack(spacing: 14) {
-                Ring(share: share, label: rtl("\(ar(Int(share * 100)))٪"), size: 70)
+                Ring(share: share, label: rtl("\(ar(Int((share * 100).rounded())))٪"), size: 70)
                 VStack(alignment: .leading, spacing: 1) { Text(rank).font(.headline2).foregroundStyle(p.head); Text(garden.s("toNext") ?? garden.s("rankLine") ?? "").font(.titleS).foregroundStyle(p.greenInk).lineLimit(2) }
                 Spacer(minLength: 0)
             }

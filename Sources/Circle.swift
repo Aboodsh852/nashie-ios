@@ -25,7 +25,8 @@ func seatsOf(_ rows: [J]) -> [Seat]? {
 func withCircle(_ id: String, _ blocks: [J]) -> [J] {
     guard id == "today" || id == "home", let list = blocks.first(where: { $0.type == "rows" && seatsOf($0.a("rows")) != nil }), let seats = seatsOf(list.a("rows")), let at = blocks.firstIndex(where: { $0.type == "stats" }), seats.contains(where: { $0.place != .waiting }) else { return blocks }
     let came = seats.filter { $0.place != .absent && $0.place != .waiting }.count, heard = seats.filter { $0.place == .heard }.count
-    let line = "حضر \(ar(came)) من \(ar(seats.count))" + (heard > 0 ? "، وسُمّع \(ar(heard))" : "")
+    let present: String = came == 0 ? "لم يحضر أحدٌ بعد" : "حضر \(ar(came)) من \(ar(seats.count))"
+    let line: String = heard > 0 ? present + "، وسُمّع \(ar(heard))" : present
     var out = blocks
     out[at] = J(["type": "circle", "rows": list.raw["rows"] ?? [Any](), "line": line])
     // Whose turn it is comes first, then the circle.

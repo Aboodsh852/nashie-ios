@@ -19,7 +19,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        // It neither rings nor hangs over the page while he recites or is recorded.
+        DispatchQueue.main.async {
+            let quiet = MainActor.assumeIsolated { Session.shared.alone }
+            completionHandler(quiet ? [.list] : [.banner, .list, .sound])
+        }
     }
     /// A notice touched opens the first tab.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
@@ -143,6 +147,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if value { guard await Leave.ask() else { return false } }
         Remind.shared.news = value
         kept.set(value, forKey: "news-on"); kept.set(Session.shared.who.rawValue, forKey: "news-who")
+        // What was counted before it was turned off is old: it would be told as new.
+        kept.removeObject(forKey: "news-seen")
         if value { schedule() } else { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: task) }
         return true
     }
@@ -155,17 +161,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// The numbers on the tabs, and what waits in the parts that hold only new things: the staff's tabs carry no number of their own.
     static func figures(_ answer: J) -> [String: Int] {
         var out: [String: Int] = [:]
+        // The account's own answer does not count what waits: its zero would make old things new again.
+        if answer.o("screen")?.s("id") == "account" { return out }
         for tab in answer.o("shell")?.a("tabs") ?? [] { if let badge = tab.i("badge") { out[tab.s("id") ?? ""] = badge } }
         guard let screen = answer.o("screen") else { return out }
         let blocks = screen.a("blocks"), id = screen.s("id") ?? ""
-        if id == "today" || id == "alerts" { out["waiting-" + id] = 0 }
+        // Two halaqat are counted apart: what waits in one is not news of the other.
+        let halaqa = blocks.first { $0.type == "filter" }?.s("value") ?? ""
+        let name = "waiting-" + id + halaqa
+        if id == "today" || id == "alerts" { out[name] = 0 }
         for (at, block) in blocks.enumerated() where block.type == "section" && blocks.indices.contains(at + 1) {
             guard ["بانتظارك", "الجديد"].contains(block.s("title") ?? "") else { continue }
-            out["waiting-" + id] = blocks[at + 1].a("rows").reduce(0) { $0 + max(1, $1.i("badge") ?? 1) }
+            out[name] = blocks[at + 1].a("rows").reduce(0) { $0 + max(1, $1.i("badge") ?? 1) }
         }
         // When every one of them is new, the server gives them no part of their own, only the button that says they were seen.
         let unseen = blocks.contains { $0.a("items").contains { $0.o("action")?.s("name") == "markSeen" } }
-        if id == "alerts" && unseen && out["waiting-alerts"] == 0 { out["waiting-alerts"] = blocks.reduce(0) { $0 + $1.a("rows").count } }
+        if id == "alerts" && unseen && out[name] == 0 { out[name] = blocks.reduce(0) { $0 + $1.a("rows").count } }
         return out
     }
     private static func remember(_ now: [String: Int]) { kept.set((kept.dictionary(forKey: "news-seen") as? [String: Int] ?? [:]).merging(now) { $1 }, forKey: "news-seen") }
@@ -175,7 +186,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         guard on, Session.shared.signedIn else { return }
         let id = kept.string(forKey: "news-who") == Who.parent.rawValue ? "alerts" : "today"
         guard let answer = try? await Session.shared.screen(id, params: [:]), Session.shared.signedIn else { return }
-        let now = figures(answer)
+        var now = figures(answer)
+        // A teacher of two halaqat is told of both.
+        let halaqat = answer.o("screen")?.a("blocks").first { $0.type == "filter" && $0.s("key") == "halaqa" }
+        let names: [String] = (halaqat?.a("options") ?? []).compactMap { $0.s("value") }
+        let others: [String] = names.filter { $0 != halaqat?.s("value") }
+        for other in others.prefix(3) {
+            guard let more = try? await Session.shared.screen(id, params: ["halaqa": other]) else { continue }
+            now.merge(figures(more)) { $1 }
+        }
+        // It may have been turned off, or the account left, while the answers were on their way.
+        guard on, Session.shared.signedIn else { return }
+        if !others.isEmpty { Glance.take(answer) } // The widget stays on the first of them.
         guard let seen = kept.dictionary(forKey: "news-seen") as? [String: Int] else { remember(now); return }
         // A part not looked at before is not news: it is only remembered.
         if now.contains(where: { $0.value > seen[$0.key] ?? $0.value }) {

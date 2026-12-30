@@ -109,6 +109,11 @@ struct FillBar: View {
     private func fill(_ value: Double) { if still { shown = value } else { withAnimation(.easeOut(duration: 0.8)) { shown = value } } }
 }
 
+/// A ring that begins at the top and runs against the clock, as an Arabic page turns. In a right-to-left screen the turn
+/// itself is mirrored, and the ring would begin at the bottom: its geometry is worked out from left to right.
+struct FromTheTop: ViewModifier {
+    func body(content: Content) -> some View { content.rotationEffect(.degrees(-90)).scaleEffect(x: -1, y: 1).environment(\.layoutDirection, .leftToRight) }
+}
 /// A ring that fills to its share, a number within it.
 struct Ring: View {
     @Environment(\.palette) private var p
@@ -118,7 +123,7 @@ struct Ring: View {
     var body: some View {
         ZStack {
             Circle().stroke(p.tint, lineWidth: 7)
-            Circle().trim(from: 0, to: CGFloat(shown)).stroke(p.green, style: StrokeStyle(lineWidth: 7, lineCap: .round)).rotationEffect(.degrees(-90)).scaleEffect(x: -1, y: 1)
+            Circle().trim(from: 0, to: CGFloat(shown)).stroke(p.green, style: StrokeStyle(lineWidth: 7, lineCap: .round)).modifier(FromTheTop())
             Text(label).font(.title2b).foregroundStyle(p.head)
         }
         .padding(4).frame(width: size, height: size)
@@ -254,6 +259,8 @@ struct ToastView: View {
                 }
                 .padding(.horizontal, 18).background(p.dark ? Brand.blueStrong : Brand.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(p.dark ? Brand.blue300.opacity(0.5) : .clear))
+                // It only speaks, unless there is something in it to touch: what stands under it stays within reach.
+                .allowsHitTesting(session.undo != nil)
                 .padding(.horizontal, 20).transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }.animation(.spring(response: 0.35, dampingFraction: 0.82), value: session.toast)

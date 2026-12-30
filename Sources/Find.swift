@@ -134,7 +134,7 @@ struct FindView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 InputField(label: "كلمةٌ من آية، أو سورةٌ ورقم", text: $text).accessibilityIdentifier("find-field")
-                    .overlay(alignment: .trailing) { if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(p.muted).frame(width: 48, height: 48) }.accessibilityLabel("امسح") } }
+                    .overlay(alignment: .trailing) { if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(p.muted).frame(width: 48, height: 48) }.accessibilityLabel(speak("امسح", "امسحي")) } }
                 if clean.isEmpty { before } else { places(Seeker.place(text)); results }
             }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 30).frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
@@ -190,7 +190,8 @@ struct FindView: View {
     @ViewBuilder private var results: some View {
         if let found {
             let verses = once(found)
-            if verses.isEmpty { if Seeker.place(text).isEmpty { nothing } }
+            // One letter alone has not been looked for yet: it is not said that it was not found.
+            if verses.isEmpty { if clean.count > 1 && Seeker.place(text).isEmpty { nothing } }
             else {
                 Text(found[0].near ? "أقرب ما وجدنا" : said(verses.count) + (found.count >= 300 ? " أو أكثر" : "")).font(.titleS).foregroundStyle(p.greenInk).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
                 ForEach(verses.prefix(most)) { one in FoundCard(code: one.code, hits: found.filter { $0.code == one.code }) { go(pageOf(one.code), one.code) } }
@@ -231,7 +232,16 @@ private struct FoundCard: View {
                 else { ProgressView().tint(p.accent).frame(maxWidth: .infinity, minHeight: 46) }
             }
         }.buttonStyle(Press())
-        .task { if let page = try? await MushafStore.shared.load(pageOf(code)) { font = page.fontName; words = page.words(from: code, to: code) } else if !Task.isCancelled { missing = true } }
+        .task { await fetch() }
+    }
+    /// The page's letters; where they do not come, they are asked for again, quietly, for as long as the card is on the screen.
+    private func fetch() async {
+        while words.isEmpty && !Task.isCancelled {
+            if let page = try? await MushafStore.shared.load(pageOf(code)) { font = page.fontName; words = page.words(from: code, to: code); return }
+            if Task.isCancelled { return }
+            missing = true
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+        }
     }
 }
 
@@ -240,7 +250,7 @@ struct FindScreen: View {
     @State private var opened: Route?
     var body: some View {
         FindView { page, verse in opened = Route(id: "page", kind: "page", native: NativeBox(J(["page": page, "spot": verse ?? 0]))) }
-            .background(BrandPage()).navigationTitle("ابحث في القرآن").navigationBarTitleDisplayMode(.inline)
+            .background(BrandPage()).navigationTitle(speak("ابحث في القرآن", "ابحثي في القرآن")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $opened) { next in PageScreen(page: next.native?.value.i("page") ?? 1, spot: next.native?.value.i("spot").flatMap { $0 > 0 ? $0 : nil }).modifier(AboveDock()) }
     }
 }

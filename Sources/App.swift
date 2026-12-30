@@ -42,12 +42,14 @@ struct Root: View {
         .environment(\.palette, palette)
         .preferredColorScheme(look == "dark" ? .dark : look == "light" ? .light : nil)
         .environment(\.layoutDirection, .rightToLeft)
-        .environment(\.locale, Locale(identifier: "ar"))
+        // «ar» alone writes the hour in Latin digits; this one has Arabic digits, and the months as they are named here.
+        .environment(\.locale, Locale(identifier: "ar_JO@numbers=arab"))
         .dynamicTypeSize(larger ? stepUp(type) : type)
         .tint(palette.accent)
-        .task { session.watchNetwork() }
+        // What was done with no network, before the app was closed, goes out as soon as it is opened.
+        .task { session.watchNetwork(); Remind.shared.plan(); await session.flushOutbox() }
         .onChange(of: session.online) { _, online in if online { Task { await session.flushOutbox() } } }
-        .onChange(of: phase) { _, now in if now == .background { News.schedule() } else if now == .active { Remind.shared.plan() } }
+        .onChange(of: phase) { _, now in if now == .background { News.schedule() } else if now == .active { Remind.shared.plan(); Task { await session.flushOutbox() } } }
     }
 }
 /// The next of the phone's own sizes of text, about an eighth larger; the largest stays as it is.
@@ -75,6 +77,8 @@ extension Root {
 struct SignIn: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
+    /// A sheet takes its size of text from the phone, as it does its direction: «الخطّ الأكبر» is handed to it.
+    @Environment(\.dynamicTypeSize) private var letters
     @State private var number = ""; @State private var password = ""; @State private var busy = false; @State private var error: String?; @State private var risen = false; @State private var joining: J?
     var body: some View {
         // As the site opens: the name in the logo's two colours, its line drawn in ink, its promise between two leaves; then the form.
@@ -91,7 +95,7 @@ struct SignIn: View {
             }.scrollBounceBehavior(.basedOnSize)
         }
         .background(BrandPage())
-        .sheet(item: $joining) { action in FormSheet(action: action) { values in await apply(action, values) }.environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
+        .sheet(item: $joining) { action in FormSheet(action: action) { values in await apply(action, values) }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
         .onAppear { withAnimation(.spring(response: 0.7, dampingFraction: 0.78)) { risen = true } }
     }
     private var form: some View {
