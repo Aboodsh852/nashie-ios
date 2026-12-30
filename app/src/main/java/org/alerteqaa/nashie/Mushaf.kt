@@ -609,7 +609,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
         }
         Text(titles[step], Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = p.ink, style = MaterialTheme.typography.titleSmall)
         HorizontalPager(pager, Modifier.weight(1f), key = { it }) { index ->
-            PageView(firstPage + index, mark) { word, _ -> word.key?.takeIf { it.count { c -> c == ':' } == 2 }?.let { val code = codeOf(it); if (step == 2 && code in from..to && code !in revealed) revealed.add(code) } }
+            PageView(firstPage + index, mark, { word, _ -> word.key?.takeIf { it.count { c -> c == ':' } == 2 }?.let { val code = codeOf(it); if (step == 2 && code in from..to && code !in revealed) revealed.add(code) } })
         }
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (step) {
@@ -680,7 +680,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
             val from = span.i("from")!!; val to = span.i("to")!!
             val mark: (String) -> WordMark? = { key -> WordMark(toneOfKind[marks[key]?.s("kind")], false, false, codeOf(key) in from..to) }
             HorizontalPager(pager, Modifier.weight(1f), key = { it }) { index ->
-                PageView(first + index, mark) { word, page -> val key = word.key; if (key != null && key.count { it == ':' } == 2 && codeOf(key) in from..to) toggle(key, word.text ?: "", page.number) }
+                PageView(first + index, mark, { word, page -> val key = word.key; if (key != null && key.count { it == ':' } == 2 && codeOf(key) in from..to) toggle(key, word.text ?: "", page.number) })
             }
         }
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
