@@ -78,10 +78,32 @@ func woffToTtf(_ woff: Data) -> Data {
         defer { coming[number] = nil }
         return try await task.value
     }
-    private func fetchPage(_ number: Int) async throws -> Page {
+    private func written(_ number: Int) async throws -> [String: Any] {
         let file = dir.appendingPathComponent(pad(number) + ".json")
         try await fetch("/data/nashie/mushaf/\(pad(number)).json", to: file)
-        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
+        return try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
+    }
+    /// The page's words; where its own letters cannot be fetched they are given in the face kept in the app.
+    func readable(_ number: Int) async throws -> (words: [Word], font: String) {
+        var out: [Word] = []
+        if let page = try? await load(number) {
+            for line in page.lines { if case .words(let list, _) = line { out += list } }
+            return (out, page.fontName)
+        }
+        let root = try await written(number)
+        for line in root["lines"] as? [[String: Any]] ?? [] {
+            for t in line["t"] as? [[Any]] ?? [] {
+                guard t.count > 1, let key = t[1] as? String else { continue }
+                let text: String = t.count > 2 ? t[2] as? String ?? "" : ""
+                // The sign that closes a verse has no text of its own: here its number is written.
+                out.append(Word(glyph: text.isEmpty ? ar(codeOf(key) % 1000) : text, key: key, text: text.isEmpty ? nil : text))
+            }
+        }
+        return (out, MushafStore.plainFace)
+    }
+    static let plainFace = "KFGQPCHAFSUthmanicScript-Regula"
+    private func fetchPage(_ number: Int) async throws -> Page {
+        let root = try await written(number)
         let lines: [Line] = (root["lines"] as? [[String: Any]] ?? []).map { line in
             if let s = line["s"] as? Int { return .surah(s) }
             if line["b"] != nil { return .basmala }
@@ -591,10 +613,10 @@ struct WirdScreen: View {
         guard let key else { return }
         for n in first...last where n != page { if MushafStore.shared.cached(n)?.words.contains(where: { $0.key == key }) == true { withAnimation { page = n } } }
     }
-    private func advance(_ value: Int, _ span: [String: Any]) { step = value; Task { try? await session.command("setPracticeStep", [action.s("studentId") ?? "", span, value]) } }
+    private func advance(_ value: Int, _ span: [String: Any]) { step = value; ReadDays.shared.add(); Task { try? await session.command("setPracticeStep", [action.s("studentId") ?? "", span, value]) } }
     private func finish(_ span: [String: Any], _ girl: Bool) {
         let draft: [String: Any] = ["studentId": action.s("studentId") ?? "", "kind": "guided", "span": span, "listens": listens, "level": 3, "marks": [Any](), "seconds": Int(Date().timeIntervalSince(began))]
-        Task { do { try await session.command("savePractice", [draft]); session.say(girl ? "أنتِ مستعدّة للحلقة" : "أنت مستعدّ للحلقة"); session.cheers += 1 } catch { session.say(error.localizedDescription) }; dismiss() }
+        Task { do { try await session.command("savePractice", [draft]); session.say(girl ? "أنتِ مستعدّة للحلقة" : "أنت مستعدّ للحلقة"); ReadDays.shared.add(); UINotificationFeedbackGenerator().notificationOccurred(.success) } catch { session.say(error.localizedDescription) }; dismiss() }
     }
 }
 

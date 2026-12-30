@@ -164,8 +164,10 @@ enum Keychain {
         #endif
         guard let data = try? Data(contentsOf: cacheURL(key)), let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }; return J(raw) }
 
-    func screen(_ id: String, params: [String: String], rev: Int? = nil) async throws -> J? {
+    /// `aside`: asked for beside the screen in front, for one of its parts; it is not taken for something its owner has seen.
+    func screen(_ id: String, params: [String: String], rev: Int? = nil, aside: Bool = false) async throws -> J? {
         #if DEBUG
+        if Tour.on && Tour.state == "fail" { throw ApiError(status: 0, code: "offline", message: "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول.") }
         if Tour.on { return rev == nil ? Tour.answer(Self.key(id, params)) : nil }
         #endif
         var parts = URLComponents(string: base + "/api/app/screen")!
@@ -181,7 +183,7 @@ enum Keychain {
         let result = J(body)
         // The account's own answer names fewer tabs and does not say who is a girl: it never takes the place of a shell that does.
         if let shell = result.o("shell"), id != "account" || self.shell == nil { self.shell = shell; try? data.write(to: cacheURL("shell")) }
-        Keeper.saw(id, result)
+        if !aside { Keeper.saw(id, result) }
         return result
     }
 

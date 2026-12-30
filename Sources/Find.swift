@@ -76,6 +76,33 @@ enum Seeker {
         let list: [Found] = out.isEmpty ? near : out.filter { $0.exact } + out.filter { !$0.exact }
         return Array(list.prefix(most))
     }
+    /// Where each verse stands in the file.
+    private static let rows: [Int: Int] = Dictionary(uniqueKeysWithValues: codes.enumerated().map { at, code in (code, at) })
+    private static func holds(_ word: [Substring], _ asked: String?) -> Bool { guard let asked else { return false }; return word.contains { $0 == asked } }
+    /// Every word that stands anywhere in the Quran where one was taken out, between the very same neighbours: two before it,
+    /// one on each side, or two after it. None of them may be offered as a wrong answer.
+    static func fitting(before: [String], after: [String]) -> Set<String> {
+        let b1: String? = before.last, b2: String? = before.count > 1 ? before[before.count - 2] : nil
+        let a1: String? = after.first, a2: String? = after.count > 1 ? after[1] : nil
+        var out = Set<String>()
+        func keep(_ word: [Substring]) { for form in word { out.insert(String(form)) } }
+        for words in book {
+            for at in words.indices {
+                if holds(words[at], b1) {
+                    if at > 0 && at + 1 < words.count && holds(words[at - 1], b2) { keep(words[at + 1]) }
+                    if at + 2 < words.count && holds(words[at + 2], a1) { keep(words[at + 1]) }
+                }
+                if at > 0 && at + 1 < words.count && holds(words[at], a1) && holds(words[at + 1], a2) { keep(words[at - 1]) }
+            }
+        }
+        return out
+    }
+    /// Whether the very same words are a verse in another place too: then what follows them is not one answer.
+    static func repeated(_ code: Int) -> Bool {
+        guard let at = rows[code], book.indices.contains(at) else { return true }
+        let mine = book[at]
+        return book.indices.contains { $0 != at && book[$0].count == mine.count && book[$0] == mine }
+    }
     struct Place: Identifiable { let id: String, page: Int; var verse: Int? = nil }
     /// A place written instead of a word: «الكهف», «البقرة ٢٥٥», «٢:٢٥٥», «صفحة ٣٠٠», «جزء ٥».
     static func place(_ text: String) -> [Place] {

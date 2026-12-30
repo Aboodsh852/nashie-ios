@@ -14,6 +14,10 @@ enum Tour {
     static let welcome = ProcessInfo.processInfo.environment["NASHIE_WELCOME"] != nil
     /// The screens the app makes by itself, instead of the server's.
     static let more = ProcessInfo.processInfo.environment["NASHIE_MORE"] != nil
+    /// The states of the homes that the saved answers do not hold (TourStates.swift).
+    static let states = ProcessInfo.processInfo.environment["NASHIE_STATES"] != nil
+    /// The state pictured now.
+    nonisolated(unsafe) static var state = states ? TourStates.plain(TourStates.list(role).first ?? "") : ""
     /// A page of the mushaf put beside the saved screens for the pictures.
     static func page(_ path: String) -> URL? {
         guard let folder, let name = path.split(separator: "/").last else { return nil }
@@ -25,18 +29,30 @@ enum Tour {
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
     static let index: [String: String] = (read("\(role)/index.json") as? [String: String]) ?? [:]
-    static func answer(_ key: String) -> J? { index[key].flatMap { read("\(role)/\($0)") }.map(J.init) }
+    static func answer(_ key: String) -> J? {
+        guard let raw = index[key].flatMap({ read("\(role)/\($0)") }) else { return nil }
+        if state.isEmpty { return J(raw) }
+        // Before the first answer: the home has nothing yet, and nothing is kept.
+        return state == "blank" || state == "fail" ? nil : J(TourStates.edit(state, key, raw))
+    }
     /// The tabs first, in the dock's order, then every other screen.
     static var keys: [String] {
         if more { return extras.map { "+" + $0 } }
+        if states { return TourStates.list(role).map { "~" + $0 } }
         let tabs = answer("home")?.o("shell")?.a("tabs").compactMap { $0.s("id") } ?? []
-        return tabs + index.keys.filter { $0 != "home" && !tabs.contains($0) }.sorted()
+        // «home|…» is the first tab again, under another name.
+        return tabs + index.keys.filter { $0 != "home" && !$0.hasPrefix("home|") && !tabs.contains($0) }.sorted()
     }
+    /// With large letters fewer of the challenge's questions are enough.
+    private static let large = ProcessInfo.processInfo.environment["NASHIE_LARGE"] != nil
     private static var extras: [String] {
         switch role {
-        case "student": return ["listen", "listen-sheet", "index", "marks", "full", "find", "found", "voice", "remind", "harvest", "harvest-end", "widget"]
-        case "student-girl": return ["listen", "found", "voice", "remind", "harvest", "harvest-end", "widget"]
+        case "student":
+            let usual: [String] = ["listen", "listen-sheet", "index", "marks", "full", "find", "found", "voice", "remind", "harvest", "harvest-end", "widget"]
+            return usual + (large ? ["game-fill", "game-next", "game-end2"] : ["game-order", "game-hint", "game-fill", "game-shown", "game-next", "game-end0", "game-end1", "game-end2", "game-end3"])
+        case "student-girl": return ["listen", "found", "voice", "remind", "harvest", "harvest-end", "widget", "game-order", "game-next", "game-end2"]
         case "parent": return ["remind", "harvest", "harvest-end", "widget"]
+        case "teacher": return ["remind", "widget", "draw", "draw-one", "draw-none", "draw-crowd", "timer-new", "timer", "timer-over"]
         default: return ["remind", "widget"]
         }
     }
@@ -75,7 +91,9 @@ final class StudioServer: URLProtocol {
             for item in items where item.name != "id" { params[item.name] = item.value ?? "" }
             guard let saved = Tour.answer(Session.key(items.first { $0.name == "id" }?.value ?? "", params)) else { answer(404, ["error": "no saved screen"]); return }
             let marks = Self.lock.withLock { Self.came }
-            answer(200, Self.attended(Self.heard(saved.raw), marks) as? [String: Any] ?? [:])
+            // The student in use has a portion of today, from the page kept beside the tests.
+            let whole: [String: Any] = Tour.role == "student" && items.contains(where: { $0.name == "id" && $0.value == "today" }) ? TourStates.edit("use", "today", saved.raw) : saved.raw
+            answer(200, Self.attended(Self.heard(whole), marks) as? [String: Any] ?? [:])
         default:
             if request.httpMethod != "GET" { let said = "\(sent["name"] as? String ?? url.path)#\(((sent["args"] as? [Any])?.first as? [String: Any]).flatMap { $0["marks"] as? [Any] }?.count ?? 0)"; Self.lock.withLock { Self.writes.append(said); if sent["name"] as? String == "setAttendance", let args = sent["args"] as? [Any], args.count > 2, let who = args[0] as? String { Self.came[who] = args[2] as? String ?? "" } }; answer(200, ["ok": true]); return }
             if let file = Tour.page(url.path), let data = try? Data(contentsOf: file) { send(200, data) } else { answer(404, [:]) }
@@ -144,22 +162,56 @@ struct TourView: View {
         let keys = Tour.keys
         let tabs = session.shell?.a("tabs") ?? []
         let key = keys.indices.contains(at) ? keys[at] : ""
-        let isTab = tabs.contains { $0.s("id") == key }
+        // «today|halaqa=…» is the first tab too, with another halaqa chosen.
+        let id = key.split(separator: "|").first.map(String.init) ?? ""
+        let isTab = tabs.contains { $0.s("id") == id }
         Group {
             if key.hasPrefix("+") { TourExtra(name: String(key.dropFirst())).id(at) }
-            else { DockFrame(tabs: tabs, active: isTab ? key : (tabs.first?.s("id") ?? ""), hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: route(key), isRoot: isTab) }.id(at) } }
+            else if key.hasPrefix("~") { TourStand(state: String(key.dropFirst()), tabs: tabs).id(at) }
+            else { DockFrame(tabs: tabs, active: isTab ? id : (tabs.first?.s("id") ?? ""), hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: route(key), isRoot: isTab) }.id(at) } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomLeading) {
-            Button { at += 1 } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel(Text(verbatim: "\(at + 1)/\(keys.count)")).accessibilityValue(key.replacingOccurrences(of: "+", with: ""))
+            Button { forward() } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel(Text(verbatim: "\(at + 1)/\(keys.count)")).accessibilityValue(key.trimmingCharacters(in: CharacterSet(charactersIn: "+~")))
         }
-        .onAppear { if session.shell == nil { session.shell = Tour.answer("home")?.o("shell") } }
+        .onAppear {
+            if session.shell == nil { session.shell = Tour.answer("home")?.o("shell") }
+            // Two days on which he read, in the week of the saved answers.
+            if Tour.role.hasPrefix("student") { ReadDays.shared.add(20_261_224); ReadDays.shared.add(20_261_226) }
+        }
+    }
+    private func forward() {
+        let keys = Tour.keys
+        if Tour.states && keys.indices.contains(at + 1) {
+            Tour.state = TourStates.plain(String(keys[at + 1].dropFirst()))
+            if let shell = Tour.answer("home")?.o("shell") { session.shell = shell }
+        }
+        at += 1
     }
     private func route(_ key: String) -> Route {
         let parts = key.split(separator: "|").map(String.init)
         var params: [String: String] = [:]
         for part in parts.dropFirst() { let pair = part.split(separator: "=", maxSplits: 1).map(String.init); if pair.count == 2 { params[pair[0]] = pair[1] } }
         return Route(id: parts.first ?? "", params: params)
+    }
+}
+
+/// A state of a home, on a phone that stands so: large letters, a small phone, a wide screen drawn small.
+private struct TourStand: View {
+    @Environment(\.dynamicTypeSize) private var letters
+    let state: String; let tabs: [J]
+    private var how: String { state.split(separator: "@").dropFirst().first.map(String.init) ?? "" }
+    private var home: String { tabs.first?.s("id") ?? "" }
+    var body: some View {
+        let size: DynamicTypeSize = how == "big" ? .xxLarge : how == "huge" ? .accessibility3 : letters
+        Group {
+            if how == "small" { page.frame(width: 360, height: 640).border(Color.gray.opacity(0.4)) }
+            else if how == "wide" { GeometryReader { geo in page.frame(width: 900, height: 1200).scaleEffect(geo.size.width / 900, anchor: .topLeading) }.environment(\.layoutDirection, .leftToRight) }
+            else { page }
+        }.dynamicTypeSize(size)
+    }
+    private var page: some View {
+        DockFrame(tabs: tabs, active: home, hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: Route(id: home), isRoot: true) } }.environment(\.layoutDirection, .rightToLeft)
     }
 }
 
@@ -190,9 +242,24 @@ private struct TourExtra: View {
         case "harvest": if let harvest { HarvestBook(harvest: harvest) } else { Text("no harvest") }
         case "harvest-end": if let harvest { HarvestBook(harvest: harvest, at: harvest.pages.count) } else { Text("no harvest") }
         case "widget": faces
-        default: EmptyView()
+        case "draw": DrawScreen(sitters: sitters(9), subs: [:], halaqa: "tour") { _ in }
+        case "draw-one": DrawScreen(sitters: Array(sitters(9).prefix(3)), subs: [:], halaqa: "tour") { _ in }
+        case "draw-none": DrawScreen(sitters: Array(sitters(9).prefix(2)), subs: [:], halaqa: "tour") { _ in }
+        case "draw-crowd": DrawScreen(sitters: sitters(16), subs: [:], halaqa: "tour") { _ in }
+        case "timer-new": TimerScreen(of: "سالم").onAppear { TurnClock.shared.clear() }
+        case "timer": TimerScreen(of: "سالم").onAppear { TurnClock.shared.rehearse(160) }
+        case "timer-over": TimerScreen(of: "سالم").onAppear { TurnClock.shared.rehearse(0, over: true) }
+        default: if name.hasPrefix("game-") { Challenge(start: Challenge.Start(passages: [passage]), rehearsal: String(name.dropFirst(5))) }
         }
     }
+    /// The page of «الفتح» where the public build has brought it; otherwise one that is always there.
+    private var passage: Passed {
+        if girl { return Passed(kind: "حفظ", title: "الكهف ٥٤–٦١", from: 18_054, to: 18_061) }
+        if Tour.page("/511.json") != nil { return Passed(kind: "حفظ", title: "الفتح ١–٥", from: 48_001, to: 48_005) }
+        return Passed(kind: "حفظ", title: "الأحقاف ١–٥", from: 46_001, to: 46_005)
+    }
+    /// «بشر» and «سالم» have been heard; «كريم» and others have not.
+    private func sitters(_ n: Int) -> [Sitter] { sittersOf(TourStates.crowd(n).map { J($0) }) }
     private var faces: some View {
         let card = Tour.answer("home").flatMap { glanceCard($0, day: dayStamp()) }
         return VStack(spacing: 16) {

@@ -217,7 +217,12 @@ struct Dock: View {
             .shadow(color: Brand.navy.opacity(p.dark ? 0 : 0.12), radius: 12, y: 5)
             .frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity)
             // What runs on beneath the dock fades out before it.
-            .background { LinearGradient(stops: [.init(color: p.paper.opacity(0), location: 0), .init(color: p.paper.opacity(0.9), location: 0.25), .init(color: p.paper, location: 0.55)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
+            .background { fade.ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
+    }
+    /// Into the colour of what is behind it: a home's white sheet, or the pale paper of the others.
+    private var fade: LinearGradient {
+        let ground: Color = Stage.shared.sheet ? p.sheet : p.paper
+        return LinearGradient(stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.9), location: 0.25), .init(color: ground, location: 0.55)], startPoint: .top, endPoint: .bottom)
     }
     private func item(_ tab: J) -> some View {
         let id = tab.s("id") ?? ""
@@ -226,7 +231,7 @@ struct Dock: View {
         return Button { UISelectionFeedbackGenerator().selectionChanged(); pick(id) } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol(tab.s("icon"))).font(.system(size: 20, weight: .medium)).foregroundStyle(on ? Brand.green : p.muted).scaleEffect(on ? 1.08 : 1).frame(height: 25)
-                    .overlay(alignment: .topTrailing) { if badge > 0 { Text(ar(badge)).font(.labelS).foregroundStyle(on ? Brand.blue : .white).padding(.horizontal, 5).background(on ? .white : Brand.greenStrong, in: Capsule()).offset(x: 13, y: -6) } }
+                    .overlay(alignment: .topTrailing) { if badge > 0 { Text(ar(badge)).font(.labelS).foregroundStyle(on ? Brand.blue : Brand.navy).padding(.horizontal, 5).background(on ? .white : Brand.green, in: Capsule()).offset(x: 13, y: -6) } }
                 Text(tab.s("label") ?? "").font(.labelS).foregroundStyle(on ? .white : p.muted).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 58)

@@ -355,7 +355,7 @@ struct Passage: View {
 }
 
 /// Any passage he wishes: a surah, and from which verse to which.
-private struct PassageSheet: View {
+struct PassageSheet: View {
     @Environment(\.palette) private var p
     let done: (Int, Int) -> Void
     @State private var surah = 0; @State private var query = ""; @State private var from = ""; @State private var to = ""

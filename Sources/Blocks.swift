@@ -41,11 +41,14 @@ struct ScreenView: View {
         return all
     }
     private var screen: J? { data?.o("screen") }
+    /// The first tab of each account is drawn as a sky and a sheet (Home.swift), and carries its own bar.
+    private var home: HomeKind? { isRoot ? homeKind(route.id, session.shell) : nil }
+    private var reach: Reach { Reach(perform: perform, setParam: setParam, reload: { await load() }, account: { account = true }) }
 
     var body: some View {
         // The bar stands above the screen, not over it: what scrolls ends under it and never runs through its words.
         VStack(spacing: 0) {
-            if isRoot && screen?.s("native") != "mushaf" { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } }
+            if isRoot && home == nil && screen?.s("native") != "mushaf" { RootBar(title: screen?.s("title") ?? "", hero: screen?.a("blocks").first { $0.type == "hero" }) { account = true } }
             inside.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .modifier(AboveDock())
@@ -68,7 +71,8 @@ struct ScreenView: View {
     }
     @ViewBuilder private var inside: some View {
         Group {
-            if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx, perform: perform) { account = true } }
+            if let home { HomeView(kind: home, answer: data, failure: failure, reach: reach) }
+            else if let screen, screen.s("native") == "mushaf", let ctx = screen.o("mushaf") { MushafTab(ctx: ctx, perform: perform) { account = true } }
             else if let screen {
                 let blocks = dressed(screen)
                 // A conversation fills the screen; the «read» command that comes with unread messages is sent by opening it.
@@ -119,8 +123,7 @@ struct ScreenView: View {
         case "account": return withPhone(blocks)
         case "garden", "file": return withHarvest(screen, blocks)
         case "plan": return withApproval(route.id, blocks)
-        // The circle is drawn first: it stands in the place of the counts, and the button over the list it is read from.
-        default: return withEveryone(route.id, withCircle(route.id, blocks))
+        default: return blocks
         }
     }
     /// The account also holds what belongs to this phone alone.
@@ -216,6 +219,12 @@ struct ScreenView: View {
             if out.why.isEmpty { session.say(said) } else { session.say(stoppedSaid(said, out), seconds: 7) }
         }
     }
+    /// Over a home nothing bursts: the bead that fills there is joy enough.
+    private func told(_ done: String, _ action: J) {
+        session.say(done)
+        guard Self.cheered.contains(action.s("name") ?? "") else { return }
+        if home == nil { session.cheers += 1 } else { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    }
     private func execute(_ action: J) {
         // Something else is done since: taking back what was before it could undo this one too.
         if session.undo != nil { session.hushToast() }
@@ -224,7 +233,7 @@ struct ScreenView: View {
             do {
                 if action.type == "api" { try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: action.raw["body"] as? [String: Any] ?? [:]) }
                 else { try await session.command(action.s("name") ?? "", action.raw["args"] as? [Any] ?? []) }
-                if let done = action.s("done") { session.say(done); if Self.cheered.contains(action.s("name") ?? "") { session.cheers += 1 } }
+                if let done = action.s("done") { told(done, action) }
                 await load()
             } catch { session.say(error.localizedDescription); await load() }
         }
@@ -241,7 +250,7 @@ struct ScreenView: View {
                 let args = substitute(action.raw["args"] ?? [Any](), values) as? [Any] ?? []
                 try await session.command(action.s("name") ?? "", args)
             }
-            if let done = action.s("done") { session.say(done); if Self.cheered.contains(action.s("name") ?? "") { session.cheers += 1 } }
+            if let done = action.s("done") { told(done, action) }
             reload()
             return nil
         } catch {
@@ -335,10 +344,9 @@ struct BlockView: View {
         case "buttons": Buttons(b: block, perform: perform)
         case "garden": GardenView(b: block).frame(height: 260).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         case "phone": PhoneCard(perform: perform)
-        case "circle": if let seats = seatsOf(block.a("rows")) { HalaqaCircle(seats: seats, line: block.s("line"), perform: perform) }
         case "text": TextLines(lines: block.strings("lines"))
         case "chest": ChestCard(b: block, perform: perform)
-        case "mates": Mates(b: block)
+        case "mates": MatesScene(b: block)
         case "trend": Trend(b: block)
         case "stages": Stages(b: block)
         case "empty": EmptyBlock(b: block, perform: perform)
@@ -824,34 +832,6 @@ private struct ChestCard: View {
             try? await Task.sleep(nanoseconds: 1_400_000_000)
             if Task.isCancelled { return }
         }
-    }
-}
-
-/// The student's own circle: the same ring as the teacher's, their place at its front.
-private struct Mates: View {
-    @Environment(\.dynamicTypeSize) private var type
-    let b: J
-    private var round: [Seat]? {
-        let all = b.a("items")
-        guard (3...12).contains(all.count), type <= .xLarge else { return nil }
-        let me = all.filter { $0.b("me") }, others = all.filter { !$0.b("me") }, half = others.count / 2
-        let ring = Array(others.prefix(half)) + me + Array(others.dropFirst(half))
-        return ring.enumerated().map { at, m in Seat(id: "\(at)", name: m.s("name") ?? "", letter: String((m.s("name") ?? "").prefix(1)), girl: m.b("girl"), place: .present, me: m.b("me"), star: m.s("star") != nil) }
-    }
-    private var line: String? { b.a("items").first { $0.b("me") }?.s("star").map { "نجمك هذا الأسبوع: \($0)" } }
-    var body: some View { if let round { HalaqaCircle(seats: round, line: line, perform: { _ in }) } else { faces } }
-    private var faces: some View { WhiteCard(padding: 14) { ScrollView(.horizontal, showsIndicators: false) { HStack(alignment: .top, spacing: 16) { ForEach(b.a("items")) { MateFace(m: $0) } } } } }
-}
-private struct MateFace: View {
-    @Environment(\.palette) private var p
-    let m: J
-    var body: some View {
-        VStack(spacing: 1) {
-            Avatar(letter: String((m.s("name") ?? "").prefix(1)), girl: m.b("girl"), size: 50).padding(3)
-                .overlay(alignment: .topTrailing) { if m.s("star") != nil { StarShape().fill(Brand.green).frame(width: 15, height: 15).padding(2).background(p.card, in: Circle()) } }
-            Text(m.s("name") ?? "").font(.titleS).foregroundStyle(m.b("me") ? p.accent : p.head)
-            if let star = m.s("star") { Text(star).font(.small).foregroundStyle(p.greenInk).lineLimit(1) }
-        }.frame(minWidth: 72)
     }
 }
 

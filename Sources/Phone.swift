@@ -29,6 +29,7 @@ extension Session {
     static func forget() {
         Glance.forget(); Remind.shared.forget(); News.forget()
         Marks.shared.clear(); Takes.shared.forget(); Shelf.forget()
+        ReadDays.shared.clear(); DrawBook.shared.clear(); TurnClock.shared.clear()
         for key in ["found", "harvest-shared"] { UserDefaults.standard.removeObject(forKey: key) }
         // The system may have kept the answers themselves.
         URLCache.shared.removeAllCachedResponses()

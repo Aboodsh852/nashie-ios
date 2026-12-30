@@ -11,11 +11,15 @@ private func due(_ row: J, _ action: J) -> Due { Due(id: row.s("id") ?? "", name
 /// Where the list of the attendance is among the blocks.
 private func attendance(_ blocks: [J]) -> Int? { blocks.firstIndex { block in block.type == "rows" && block.a("rows").contains { $0.o("avatar") != nil && presentPart($0) != nil } } }
 
-/// Whoever has no mark yet. One who asked leave for today is not made present: the server names him among what waits.
+/// Whoever has leave for today: the server names him among what waits.
+func awayToday(_ blocks: [J]) -> Set<String> {
+    let leaves = blocks.flatMap { $0.a("rows") }.filter { ($0.s("id") ?? "").hasPrefix("leave-") && ($0.s("trailing") ?? "").contains("اليوم") }
+    return Set(leaves.compactMap { $0.o("action")?.s("screen")?.components(separatedBy: "/").last })
+}
+/// Whoever has no mark yet. One who asked leave for today is not made present.
 func unmarked(_ blocks: [J]) -> [Due] {
     guard let at = attendance(blocks) else { return [] }
-    let leaves = blocks.flatMap { $0.a("rows") }.filter { ($0.s("id") ?? "").hasPrefix("leave-") && ($0.s("trailing") ?? "").contains("اليوم") }
-    let away: Set<String> = Set(leaves.compactMap { $0.o("action")?.s("screen")?.components(separatedBy: "/").last })
+    let away: Set<String> = awayToday(blocks)
     return blocks[at].a("rows").compactMap { (row: J) -> Due? in
         guard let action = presentPart(row)?.o("action"), row.s("trailing") == nil, !away.contains(row.s("id") ?? "") else { return nil }
         if row.a("segments").contains(where: { $0.b("selected") }) { return nil }
@@ -46,12 +50,6 @@ private func headed(_ blocks: [J], _ at: Int, _ title: String, _ button: [String
         out[at - 1] = J(head)
     } else if let button { out.insert(J(["type": "section", "title": title, "action": button]), at: at) }
     return out
-}
-/// «حضر الكلّ» over the attendance, in the place of the server's own button, which leaves nothing to take back.
-func withEveryone(_ id: String, _ blocks: [J]) -> [J] {
-    guard id == "today" || id == "home", let at = attendance(blocks) else { return blocks }
-    let button: [String: Any] = ["label": "حضر الكلّ", "action": ["type": "everyone"] as [String: Any]]
-    return headed(blocks, at, "الحضور", unmarked(blocks).isEmpty ? nil : button)
 }
 /// «اعتمد الكلّ (٥)» over the plans, when two or more are waiting.
 func withApproval(_ id: String, _ blocks: [J]) -> [J] {

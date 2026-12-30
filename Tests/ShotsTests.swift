@@ -45,7 +45,7 @@ final class ShotsTests: XCTestCase {
             }
             let listen = app.buttons.matching(NSPredicate(format: "label IN {'استمع', 'استمعي'}")).firstMatch, dock = app.buttons["tab-mushaf"]
             if listen.exists && dock.exists { XCTAssertLessThan(listen.frame.maxY, dock.frame.minY + 1, "\(role) \(number): the mushaf's tools are behind the dock") }
-            XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists, "\(role) \(number): a failure screen")
+            XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists || app.buttons["حاول مرّةً أخرى"].exists, "\(role) \(number): a failure screen")
             keep(String(format: "%@-%02d", role, number))
             if number < min(count, limit) { next.tap() }
         }
@@ -57,6 +57,39 @@ final class ShotsTests: XCTestCase {
     func testTeacher() throws { try walk("teacher") }
     func testSupervisor() throws { try walk("supervisor") }
     func testAdmin() throws { try walk("admin") }
+
+    /// The states of the homes that the saved answers do not hold: each is pictured under its own name.
+    private func stand(_ role: String) throws {
+        let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role, "NASHIE_STATES": "1"]
+        app.launch()
+        let next = app.buttons["next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "\(role): the first state did not open")
+        let count = Int(next.label.split(separator: "/").last ?? "") ?? 0
+        XCTAssertGreaterThan(count, 0, "\(role): no states")
+        for number in 1...max(1, count) {
+            let name = (next.value as? String ?? "\(number)").replacingOccurrences(of: "@", with: "-")
+            Thread.sleep(forTimeInterval: number == 1 ? 2.2 : 1.4)
+            // Every home has its one button, but where nothing is open yet: not accepted, no halaqa, no answer.
+            let bare = ["waiting", "blank", "stages"].contains(name) || (role == "teacher" && name == "nobody")
+            XCTAssertEqual(app.buttons["primary"].exists, !bare, "\(role) \(name): the one button")
+            keep("\(role)-state-\(name)")
+            if name == "portion" || name == "homework" || name == "nine" { pull(app, 300); keep("\(role)-state-\(name)-scrolled"); pull(app, 480); keep("\(role)-state-\(name)-foot") }
+            if number < count { next.tap() }
+        }
+    }
+    /// The page is drawn up by so many points, slowly, and stays there.
+    private func pull(_ app: XCUIApplication, _ by: CGFloat) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.8))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -by)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+    func testStatesStudent() throws { try stand("student") }
+    func testStatesStudentGirl() throws { try stand("student-girl") }
+    func testStatesParent() throws { try stand("parent") }
+    func testStatesTeacher() throws { try stand("teacher") }
+    func testStatesAdmin() throws { try stand("admin") }
 
     func testSignIn() {
         let app = XCUIApplication()
@@ -83,7 +116,7 @@ final class ShotsTests: XCTestCase {
         let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
         let app = XCUIApplication()
         app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role, "NASHIE_MORE": "1"]
-        if large { app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
+        if large { app.launchEnvironment["NASHIE_LARGE"] = "1"; app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
         app.launch()
         let next = app.buttons["next"]
         XCTAssertTrue(next.waitForExistence(timeout: 20), "\(role): the first screen did not open")
@@ -92,7 +125,12 @@ final class ShotsTests: XCTestCase {
         for number in 1...max(1, count) {
             let name = next.value as? String ?? "\(number)"
             if name == "found" { XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'صفحة ٣٠٠' OR label CONTAINS 'صفحة ٥٠٢'")).firstMatch.waitForExistence(timeout: 30), "\(role): the verse was not found") }
-            Thread.sleep(forTimeInterval: number == 1 || name.hasPrefix("harvest") ? 2.8 : 1.8)
+            if name.hasPrefix("game-") && !name.contains("end") { XCTAssertTrue(app.descendants(matching: .any)["verse"].waitForExistence(timeout: 20), "\(role) \(name): no question was made") }
+            if name.contains("end") && name.hasPrefix("game-") { XCTAssertTrue(app.buttons["challenge-done"].waitForExistence(timeout: 20), "\(role) \(name): the end did not come") }
+            // The ring of the draw passes over nine places before it rests.
+            var pause: TimeInterval = 1.8
+            if name.hasPrefix("draw") { pause = 4 } else if name.hasPrefix("game-") { pause = 1.2 } else if number == 1 || name.hasPrefix("harvest") { pause = 2.8 }
+            Thread.sleep(forTimeInterval: pause)
             XCTAssertFalse(app.staticTexts["no harvest"].exists, "\(role): no harvest was read from the saved screens")
             keep("\(role)-new-\(large ? "large-" : "")\(name)")
             if number < count { next.tap() }
@@ -107,6 +145,8 @@ final class ShotsTests: XCTestCase {
     /* ——— In use, not only in pictures ——— */
     /// The app from its door, with its own network code; the answers and what is sent stay inside it.
     private func enter(_ role: String, refusedFirst: Bool = false) throws -> XCUIApplication {
+        // What the screens do is the same by day and by night: once is enough, and the machine is slow.
+        try XCTSkipIf(XCUIDevice.shared.appearance == .dark, "used in the light alone")
         let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil))
         let app = XCUIApplication()
         app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role, "NASHIE_USE": "1"]
@@ -179,6 +219,9 @@ final class ShotsTests: XCTestCase {
         bring(app, absent)
         absent.tap()
         XCTAssertTrue(said(app, "بلا اتصال"), "nothing says the network is gone"); keep("use-3-offline")
+        // The greeting is at the head of the page: it is brought back before it is measured.
+        for _ in 0..<3 where !app.buttons["account"].firstMatch.isHittable { app.swipeDown() }
+        Thread.sleep(forTimeInterval: 1)
         let strip = app.descendants(matching: .any)["offline"].firstMatch, bar = app.buttons["account"].firstMatch
         if strip.exists && bar.exists { XCTAssertLessThanOrEqual(strip.frame.maxY, bar.frame.minY + 1, "the strip covers the greeting") } else { XCTFail("no strip or no bar to measure") }
         XCTAssertFalse(wrote(app, "setAttendance", 2))
@@ -229,6 +272,48 @@ final class ShotsTests: XCTestCase {
         XCTAssertTrue(wrote(app, "approvePlans"))
         Thread.sleep(forTimeInterval: 2)
         XCTAssertEqual(sent(app, "approvePlans"), 4)
+    }
+    /// The first question answered touch by touch, in vain and rightly, until the second comes; then the way out.
+    func testStudentPlaysTheChallenge() throws {
+        let app = try enter("student")
+        XCTAssertTrue(app.buttons["primary"].waitForExistence(timeout: 20)); keep("use-12-portion")
+        let tile = app.buttons["challenge"].firstMatch
+        bring(app, tile)
+        tile.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["verse"].waitForExistence(timeout: 25), "no question was made"); keep("use-13-question")
+        let second = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'السؤال ٢ من ٥'")).firstMatch
+        let offers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'offer-'"))
+        // The test does not know the order: it touches what is offered, one after another, and the right one goes to its place.
+        var touched = 0
+        while !second.exists && touched < 40 {
+            let one = offers.element(boundBy: touched % max(1, offers.count))
+            if one.exists && one.isHittable { one.tap() }
+            touched += 1
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        XCTAssertTrue(second.waitForExistence(timeout: 8), "the first question was not finished"); keep("use-14-second")
+        app.buttons["challenge-close"].tap()
+        XCTAssertTrue(app.buttons["challenge"].firstMatch.waitForExistence(timeout: 8), "leaving did not come back to the home")
+        XCTAssertFalse(wrote(app, "savePractice", 1), "the challenge sent something")
+    }
+    /// One is drawn and his recitation begins; the timer goes on when its page is closed.
+    func testTeacherDrawsAndTimes() throws {
+        let app = try enter("teacher")
+        XCTAssertTrue(app.buttons["primary"].waitForExistence(timeout: 20))
+        let timer = app.buttons["timer"].firstMatch
+        bring(app, timer)
+        timer.tap()
+        XCTAssertTrue(app.buttons["minutes-3"].waitForExistence(timeout: 8), "the timer did not open")
+        app.buttons["minutes-3"].tap()
+        app.buttons["primary"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["أوقفه قليلاً"].waitForExistence(timeout: 6), "the timer did not begin"); keep("use-15-timer")
+        app.buttons["tool-close"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'timer' AND label CONTAINS 'بقي'")).firstMatch.waitForExistence(timeout: 8), "the tile does not say what is left")
+        app.buttons["draw"].firstMatch.tap()
+        let begin = app.buttons["ابدأ معه"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 12), "nobody was drawn"); Thread.sleep(forTimeInterval: 1); keep("use-16-draw")
+        begin.tap()
+        XCTAssertTrue(app.buttons["سُمّع بلا علامة"].waitForExistence(timeout: 20), "his recitation did not begin")
     }
     /// A page is marked, another is found from the index, and signing out forgets the mark.
     func testStudentMarksAndFindsAndLeaves() throws {

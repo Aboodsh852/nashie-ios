@@ -60,21 +60,28 @@ private struct ArtPiece { let box: CGRect; let curves: [ArtCurve] }
 /// One drawing. It keeps its proportions inside the frame it is given.
 struct Art: View {
     let name: String
-    init(_ name: String) { self.name = name }
-    var body: some View { if let piece = Arts.of(name) { ArtCanvas(piece: piece) } }
+    /// Only this part of it, and without some of its curves: a scene whose own ground is not wanted where it stands.
+    var part: CGRect?
+    var without: Set<Int>
+    init(_ name: String, part: CGRect? = nil, without: Set<Int> = []) { self.name = name; self.part = part; self.without = without }
+    var body: some View { if let piece = Arts.of(name) { ArtCanvas(piece: piece, box: part ?? piece.box, without: without) } }
 }
+/// How large a drawing is in its own units, and where its (0,0) is in it.
+@MainActor func artBox(_ name: String) -> CGRect { Arts.of(name)?.box ?? .zero }
 private struct ArtCanvas: View {
     let piece: ArtPiece
+    let box: CGRect
+    let without: Set<Int>
     var body: some View {
         Canvas { context, size in
             var page = context
-            let scale: CGFloat = min(size.width / piece.box.width, size.height / piece.box.height)
+            let scale: CGFloat = min(size.width / box.width, size.height / box.height)
             page.scaleBy(x: scale, y: scale)
-            page.translateBy(x: -piece.box.minX, y: -piece.box.minY)
-            for curve in piece.curves { draw(curve, page) }
+            page.translateBy(x: -box.minX, y: -box.minY)
+            for at in piece.curves.indices where !without.contains(at) { draw(piece.curves[at], page) }
         }
         .environment(\.layoutDirection, .leftToRight)
-        .aspectRatio(piece.box.width / piece.box.height, contentMode: .fit)
+        .aspectRatio(box.width / box.height, contentMode: .fit)
         .allowsHitTesting(false).accessibilityHidden(true)
     }
     private func draw(_ curve: ArtCurve, _ page: GraphicsContext) {
