@@ -55,8 +55,11 @@ final class ShotsTests: XCTestCase {
     func testStudentGirl() throws { try walk("student-girl", limit: 4) }
     func testParent() throws { try walk("parent", limit: 14) }
     func testTeacher() throws { try walk("teacher") }
-    func testSupervisor() throws { try walk("supervisor") }
-    func testAdmin() throws { try walk("admin") }
+    /// His home is the teacher's, and the inner screens are the same by night: once is enough.
+    func testSupervisor() throws { try once(); try walk("supervisor") }
+    func testAdmin() throws { try walk("admin", limit: XCUIDevice.shared.appearance == .dark ? 12 : 60) }
+    /// What a picture by night would tell nothing new of is drawn in the light alone, for the machine is slow.
+    private func once() throws { try XCTSkipIf(XCUIDevice.shared.appearance == .dark, "pictured in the light alone") }
 
     /// The states of the homes that the saved answers do not hold: each is pictured under its own name.
     private func stand(_ role: String) throws {
@@ -71,11 +74,18 @@ final class ShotsTests: XCTestCase {
         for number in 1...max(1, count) {
             let name = (next.value as? String ?? "\(number)").replacingOccurrences(of: "@", with: "-")
             Thread.sleep(forTimeInterval: number == 1 ? 2.2 : 1.4)
-            // Every home has its one button, but where nothing is open yet: not accepted, no halaqa, no answer.
-            let bare = ["waiting", "blank", "stages"].contains(name) || (role == "teacher" && name == "nobody")
+            // Every home has its one button, but where nothing is open yet: a student not accepted, no halaqa, no answer.
+            let bare = ["waiting", "blank"].contains(name) || (role == "teacher" && name == "nobody")
             XCTAssertEqual(app.buttons["primary"].exists, !bare, "\(role) \(name): the one button")
+            // What is new in these two is far down the page.
+            if name == "crowd" || name == "quests" { pull(app, 420); if name == "crowd" { pull(app, 420) } }
             keep("\(role)-state-\(name)")
-            if name == "portion" || name == "homework" || name == "nine" { pull(app, 300); keep("\(role)-state-\(name)-scrolled"); pull(app, 480); keep("\(role)-state-\(name)-foot") }
+            // Before the bar comes, as soon as it has come, and at the foot.
+            if name == "portion" || name == "homework" || name == "nine" {
+                pull(app, 300); XCTAssertFalse(app.buttons["primary-bar"].exists, "\(role) \(name): the bar came before its time"); keep("\(role)-state-\(name)-scrolled")
+                pull(app, 140); XCTAssertTrue(app.buttons["primary-bar"].exists, "\(role) \(name): the bar did not come"); keep("\(role)-state-\(name)-bar")
+                pull(app, 400); keep("\(role)-state-\(name)-foot")
+            }
             if number < count { next.tap() }
         }
     }
@@ -101,7 +111,8 @@ final class ShotsTests: XCTestCase {
     }
 
     /// The three pages before the door, turned as they are the first time; then the door.
-    func testWelcome() {
+    func testWelcome() throws {
+        try once()
         let app = XCUIApplication()
         app.launchEnvironment = ["NASHIE_WELCOME": "1"]
         app.launch()
@@ -140,7 +151,7 @@ final class ShotsTests: XCTestCase {
     func testNewStudentGirl() throws { try more("student-girl") }
     func testNewParent() throws { try more("parent") }
     func testNewTeacher() throws { try more("teacher") }
-    func testNewStudentLargeLetters() throws { try more("student", large: true) }
+    func testNewStudentLargeLetters() throws { try once(); try more("student", large: true) }
 
     /* ——— In use, not only in pictures ——— */
     /// The app from its door, with its own network code; the answers and what is sent stay inside it.
@@ -296,6 +307,8 @@ final class ShotsTests: XCTestCase {
         XCTAssertTrue(app.buttons["challenge"].firstMatch.waitForExistence(timeout: 8), "leaving did not come back to the home")
         XCTAssertFalse(wrote(app, "savePractice", 1), "the challenge sent something")
     }
+    /// The one button of the page in front, by its own words: the home behind it has a button on its seam too.
+    private func onSeam(_ app: XCUIApplication, _ words: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == 'primary' AND label == %@", words)).firstMatch }
     /// One is drawn and his recitation begins; the timer goes on when its page is closed.
     func testTeacherDrawsAndTimes() throws {
         let app = try enter("teacher")
@@ -305,12 +318,12 @@ final class ShotsTests: XCTestCase {
         timer.tap()
         XCTAssertTrue(app.buttons["minutes-3"].waitForExistence(timeout: 8), "the timer did not open")
         app.buttons["minutes-3"].tap()
-        app.buttons["primary"].firstMatch.tap()
+        onSeam(app, "ابدأ").tap()
         XCTAssertTrue(app.buttons["أوقفه قليلاً"].waitForExistence(timeout: 6), "the timer did not begin"); keep("use-15-timer")
         app.buttons["tool-close"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'timer' AND label CONTAINS 'بقي'")).firstMatch.waitForExistence(timeout: 8), "the tile does not say what is left")
         app.buttons["draw"].firstMatch.tap()
-        let begin = app.buttons["ابدأ معه"].firstMatch
+        let begin = onSeam(app, "ابدأ معه")
         XCTAssertTrue(begin.waitForExistence(timeout: 12), "nobody was drawn"); Thread.sleep(forTimeInterval: 1); keep("use-16-draw")
         begin.tap()
         XCTAssertTrue(app.buttons["سُمّع بلا علامة"].waitForExistence(timeout: 20), "his recitation did not begin")

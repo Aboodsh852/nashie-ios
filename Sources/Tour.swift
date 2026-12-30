@@ -49,8 +49,8 @@ enum Tour {
         switch role {
         case "student":
             let usual: [String] = ["listen", "listen-sheet", "index", "marks", "full", "find", "found", "voice", "remind", "harvest", "harvest-end", "widget"]
-            return usual + (large ? ["game-fill", "game-next", "game-end2"] : ["game-order", "game-hint", "game-fill", "game-shown", "game-next", "game-end0", "game-end1", "game-end2", "game-end3"])
-        case "student-girl": return ["listen", "found", "voice", "remind", "harvest", "harvest-end", "widget", "game-order", "game-next", "game-end2"]
+            return usual + (large ? ["game-fill", "game-next", "game-end2"] : ["game-order", "game-hint", "game-fill", "game-shown", "game-next", "game-end0", "game-end2"])
+        case "student-girl": return ["listen", "found", "voice", "harvest-end", "game-order", "game-next", "game-end2"]
         case "parent": return ["remind", "harvest", "harvest-end", "widget"]
         case "teacher": return ["remind", "widget", "draw", "draw-one", "draw-none", "draw-crowd", "timer-new", "timer", "timer-over"]
         default: return ["remind", "widget"]
@@ -176,12 +176,17 @@ struct TourView: View {
         }
         .onAppear {
             if session.shell == nil { session.shell = Tour.answer("home")?.o("shell") }
-            // Two days on which he read, in the week of the saved answers.
-            if Tour.role.hasPrefix("student") { ReadDays.shared.add(20_261_224); ReadDays.shared.add(20_261_226) }
+            week()
         }
+    }
+    /// Two days on which he read, in the week of the saved answers, and nothing of what an earlier picture left.
+    private func week() {
+        guard Tour.role.hasPrefix("student") else { return }
+        ReadDays.shared.clear(); ReadDays.shared.add(20_261_224); ReadDays.shared.add(20_261_226)
     }
     private func forward() {
         let keys = Tour.keys
+        week()
         if Tour.states && keys.indices.contains(at + 1) {
             Tour.state = TourStates.plain(String(keys[at + 1].dropFirst()))
             if let shell = Tour.answer("home")?.o("shell") { session.shell = shell }
@@ -203,7 +208,7 @@ private struct TourStand: View {
     private var how: String { state.split(separator: "@").dropFirst().first.map(String.init) ?? "" }
     private var home: String { tabs.first?.s("id") ?? "" }
     var body: some View {
-        let size: DynamicTypeSize = how == "big" ? .xxLarge : how == "huge" ? .accessibility3 : letters
+        let size: DynamicTypeSize = how == "big" ? .xxxLarge : how == "huge" ? .accessibility3 : letters
         Group {
             if how == "small" { page.frame(width: 360, height: 640).border(Color.gray.opacity(0.4)) }
             else if how == "wide" { GeometryReader { geo in page.frame(width: 900, height: 1200).scaleEffect(geo.size.width / 900, anchor: .topLeading) }.environment(\.layoutDirection, .leftToRight) }
@@ -242,10 +247,10 @@ private struct TourExtra: View {
         case "harvest": if let harvest { HarvestBook(harvest: harvest) } else { Text("no harvest") }
         case "harvest-end": if let harvest { HarvestBook(harvest: harvest, at: harvest.pages.count) } else { Text("no harvest") }
         case "widget": faces
-        case "draw": DrawScreen(sitters: sitters(9), subs: [:], halaqa: "tour") { _ in }
-        case "draw-one": DrawScreen(sitters: Array(sitters(9).prefix(3)), subs: [:], halaqa: "tour") { _ in }
-        case "draw-none": DrawScreen(sitters: Array(sitters(9).prefix(2)), subs: [:], halaqa: "tour") { _ in }
-        case "draw-crowd": DrawScreen(sitters: sitters(16), subs: [:], halaqa: "tour") { _ in }
+        case "draw": DrawScreen(sitters: sitters(9), subs: subs, halaqa: "tour") { _ in }
+        case "draw-one": DrawScreen(sitters: Array(sitters(9).prefix(3)), subs: subs, halaqa: "tour") { _ in }
+        case "draw-none": DrawScreen(sitters: Array(sitters(9).prefix(2)), subs: subs, halaqa: "tour") { _ in }
+        case "draw-crowd": DrawScreen(sitters: sitters(16), subs: subs, halaqa: "tour") { _ in }
         case "timer-new": TimerScreen(of: "سالم").onAppear { TurnClock.shared.clear() }
         case "timer": TimerScreen(of: "سالم").onAppear { TurnClock.shared.rehearse(160) }
         case "timer-over": TimerScreen(of: "سالم").onAppear { TurnClock.shared.rehearse(0, over: true) }
@@ -257,6 +262,11 @@ private struct TourExtra: View {
         if girl { return Passed(kind: "حفظ", title: "الكهف ٥٤–٦١", from: 18_054, to: 18_061) }
         if Tour.page("/511.json") != nil { return Passed(kind: "حفظ", title: "الفتح ١–٥", from: 48_001, to: 48_005) }
         return Passed(kind: "حفظ", title: "الأحقاف ١–٥", from: 46_001, to: 46_005)
+    }
+    private var subs: [String: String] {
+        var out: [String: String] = [:]
+        for raw in TourStates.crowd(20) { if let id = raw["id"] as? String { out[id] = raw["sub"] as? String ?? "" } }
+        return out
     }
     /// «بشر» and «سالم» have been heard; «كريم» and others have not.
     private func sitters(_ n: Int) -> [Sitter] { sittersOf(TourStates.crowd(n).map { J($0) }) }

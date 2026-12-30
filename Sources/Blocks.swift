@@ -34,6 +34,8 @@ struct ScreenView: View {
     @State private var harvest: Harvest?
     /// Several commands are on their way, one after another.
     @State private var sending = false
+    /// Counts what is sent, when it goes and when it is done: an answer asked for in between knows nothing of it.
+    @State private var sent = 0
 
     private var merged: [String: String] {
         var all = route.params.merging(params) { $1 }
@@ -56,7 +58,8 @@ struct ScreenView: View {
         .navigationTitle(screen?.s("title") ?? route.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(isRoot ? .hidden : .automatic, for: .navigationBar)
-        .onChange(of: session.online) { _, online in if online { reload() } }
+        // What was done with no network goes first: an answer that does not know of it would take it off the screen again.
+        .onChange(of: session.online) { _, online in if online { Task { await session.settled(); await load() } } }
         .navigationDestination(item: $pushed) { next in destination(next) }
         .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب")) }
         .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
@@ -111,7 +114,8 @@ struct ScreenView: View {
             guard let every = screen?.i("refresh") else { return }
             try? await Task.sleep(nanoseconds: UInt64(every) * 1_000_000_000)
             if Task.isCancelled { return }
-            if let answer = try? await session.screen(route.id, params: merged, rev: fresh ? data?.i("rev") : nil) { data = answer; fresh = true }
+            let asked = sent
+            if let answer = try? await session.screen(route.id, params: merged, rev: fresh ? data?.i("rev") : nil), asked == sent { data = answer; fresh = true }
         }
     }
     /// The market's balance, for its rewards to say how much is missing.
@@ -186,10 +190,10 @@ struct ScreenView: View {
     private func markEveryone() {
         let list = unmarked(screen?.a("blocks") ?? [])
         if sending || list.isEmpty { return }
-        sending = true
+        sending = true; sent += 1
         Task {
             let out = await inTurn(list) { one in if let now = data { data = shownPresent(now, one.id) } }
-            await load()
+            await load(); sent += 1
             sending = false
             if !out.why.isEmpty { session.say(stoppedSaid(out.done.isEmpty ? "" : cameSaid(out.done), out), seconds: 7); return }
             // The way back is the server's own; where it does not give one for all of them, none is offered.
@@ -199,10 +203,10 @@ struct ScreenView: View {
     }
     private func takeBack(_ list: [Due]) {
         if sending { return }
-        sending = true
+        sending = true; sent += 1
         Task {
             let out = await inTurn(list)
-            await load()
+            await load(); sent += 1
             sending = false
             if out.why.isEmpty { session.say("أُعيد الحضور كما كان") } else { session.say(stoppedSaid("", out), seconds: 7) }
         }
@@ -229,13 +233,22 @@ struct ScreenView: View {
         // Something else is done since: taking back what was before it could undo this one too.
         if session.undo != nil { session.hushToast() }
         if action.type == "approveAll" { approveEveryone(); return }
+        sent += 1
+        // Attendance shows at the touch, in the list and on the rug; the answer replaces it, and a refusal takes it back.
+        let before: J? = data, marks: Bool = action.s("name") == "setAttendance"
+        if marks, let now = data { data = shownMarked(now, action.raw["args"] as? [Any] ?? []) }
         Task {
+            defer { sent += 1 }
             do {
                 if action.type == "api" { try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: action.raw["body"] as? [String: Any] ?? [:]) }
                 else { try await session.command(action.s("name") ?? "", action.raw["args"] as? [Any] ?? []) }
                 if let done = action.s("done") { told(done, action) }
                 await load()
-            } catch { session.say(error.localizedDescription); await load() }
+            } catch {
+                // What waits for the network stays where he put it.
+                if marks && (error as? ApiError)?.code != "queued" { data = before }
+                session.say(error.localizedDescription); await load()
+            }
         }
     }
     /// What went wrong, or nil once it is done (or kept to be sent when the connection is back).

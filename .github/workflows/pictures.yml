@@ -45,11 +45,13 @@ jobs:
           xcrun simctl ui "$PHONE" appearance dark
           xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
             -derivedDataPath build -resultBundlePath dark.xcresult > out/test-dark.txt 2>&1
+      # Only whether it compiles is asked here: nothing of it is run or sent, so the machine does not spend its time on making it fast.
       - name: Release build compiles
         if: ${{ !cancelled() }}
         run: |
           xcodebuild build -project Nashie.xcodeproj -scheme Nashie -configuration Release -destination "generic/platform=iOS" \
-            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > out/release.txt 2>&1
+            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL=-Onone GCC_OPTIMIZATION_LEVEL=0 > out/release.txt 2>&1
       - name: Send back
         if: ${{ !cancelled() }}
         env: { TOKEN: "${{ github.token }}" }

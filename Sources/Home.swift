@@ -159,7 +159,7 @@ private struct BlankHome: View {
         let first: String = name.split(separator: " ").first.map(String.init) ?? ""
         switch kind { case .student: return name; case .admin: return "ناشئ وناشئة"; case .parent: return first; case .teacher: return calledBy(first, name) ?? first }
     }
-    private var go: Go? { failure == nil ? nil : Go(label: "حاول مرّةً أخرى", icon: "arrow.clockwise", short: "حاول", run: { Task { await reach.reload() } }) }
+    private var go: Go? { failure == nil ? nil : Go(label: speak("حاول مرّةً أخرى", "حاولي مرّةً أخرى"), icon: "arrow.clockwise", short: speak("حاول", "حاولي"), run: { Task { await reach.reload() } }) }
     var body: some View {
         SkyPage(id: "blank", title: called, go: go, enters: false, refresh: reach.reload) { room in
             VStack(alignment: .leading, spacing: 0) {
@@ -183,7 +183,9 @@ struct StudentDay {
     let rest: [J]
     init(_ blocks: [J]) {
         var parts = Parts(blocks)
-        hero = parts.take("hero"); verdict = parts.take("verdict"); steps = parts.take("steps"); empty = parts.take("empty")
+        hero = parts.take("hero"); verdict = parts.take("verdict"); steps = parts.take("steps")
+        // Beside a portion or a report the sky has no place for it, and it stays with what is drawn at the foot.
+        empty = verdict == nil && steps == nil ? parts.take("empty") : nil
         quests = parts.chapter("مهامّ اليوم"); lessons = parts.chapter("دروس الحلقة"); activities = parts.chapter("أنشطة الأسبوع")
         mates = parts.take("mates") { !$0.a("items").isEmpty }
         halaqa = mates == nil ? nil : parts.take("section", { $0.s("title") == "حلقتي" })
@@ -225,7 +227,7 @@ struct StudentHome: View {
             StudentSky(day: day, room: room, girl: girl, name: day.hero?.s("name") ?? session.shell?.s("name") ?? "", account: reach.account)
         } sheet: { room in page(room) }
         .fullScreenCover(item: $game) { start in
-            Challenge(start: start).dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
+            Challenge(start: start).modifier(Covering()).dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
         }
         .onChange(of: rev, initial: true) { _, _ in
             // He said that he read it, or he was heard: the day is filled.
@@ -258,7 +260,8 @@ struct StudentHome: View {
         guard let steps = day.steps, steps.o("primary") == nil, steps.s("ready") == nil, day.verdict == nil, let second = steps.o("secondary"), !second.b("done") else { return nil }
         return second
     }
-    private func play() { game = Challenge.Start(passages: day.passages) }
+    /// A second quick touch does not begin another game over the first.
+    private func play() { if game == nil { game = Challenge.Start(passages: day.passages) } }
     private func record() {
         var action: [String: Any] = ["type": "voice"]
         if let first = day.passages.first { action["from"] = first.from; action["to"] = first.to }
@@ -290,10 +293,21 @@ struct StudentHome: View {
     @ViewBuilder private var heard: some View {
         let lines: [J] = day.verdict?.a("lines") ?? []
         VStack(alignment: .leading, spacing: 0) {
-            SheetHead(title: speak("ما سمّعتَه", "ما سمّعتِه")).padding(.top, -22)
+            if !lines.isEmpty || day.steps != nil { SheetHead(title: speak("ما سمّعتَه", "ما سمّعتِه")).padding(.top, -22) }
             ForEach(Array(lines.enumerated()), id: \.offset) { at, line in HeardLine(line: line, last: at == lines.count - 1 && day.steps == nil) }
-            if let steps = day.steps { Button { reach.perform(steps.o("primary")?.o("action")) } label: { PlainRow(icon: "book", green: false, title: steps.s("title") ?? "", sub: steps.s("eyebrow") ?? "", chevron: steps.o("primary") != nil, last: true) }.buttonStyle(Press()).disabled(steps.o("primary") == nil) }
+            if day.steps != nil { ForEach(Array(day.portions.enumerated()), id: \.offset) { at, one in coming(at, one.kind, one.title) } }
         }.padding(.bottom, 18)
+    }
+    /// What comes after the report: the first step of its first portion is a touch away; once all of them are done, the challenge.
+    @ViewBuilder private func coming(_ at: Int, _ kind: String, _ title: String) -> some View {
+        let way: J? = at == 0 ? day.steps?.o("primary")?.o("action") : nil
+        let ready: Bool = at == 0 && day.steps?.s("ready") != nil && !day.passages.isEmpty
+        let when: String = at == 0 ? day.steps?.s("eyebrow") ?? "" : ""
+        let sub: String = [when, kind].filter { !$0.isEmpty }.joined(separator: " · ")
+        let row = PlainRow(icon: "book", green: false, title: title, sub: sub, chevron: way != nil || ready, last: at == day.portions.count - 1)
+        if let way { Button { reach.perform(way) } label: { row }.buttonStyle(Press()) }
+        else if ready { Button(action: play) { row }.buttonStyle(Press()) }
+        else { row.accessibilityElement(children: .combine) }
     }
     private var tools: some View {
         TilePair {
@@ -305,14 +319,15 @@ struct StudentHome: View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHead(title: "هذا الأسبوع", sub: today.line)
             WeekBeads(days: weekOf(day, today, ReadDays.shared.list)).padding(.top, 14)
-            Agenda(lines: agendaOf(day, today, girl: girl), all: day.lessons?.head.o("action"), perform: reach.perform).padding(.top, 14)
+            Agenda(lines: agendaOf(day, today, girl: girl), all: day.lessons?.head.o("action") ?? day.activities?.head.o("action"), perform: reach.perform).padding(.top, 14)
         }
     }
     private func halaqa(_ mates: J) -> some View {
         let parts: [String] = (day.halaqa?.s("sub") ?? "").components(separatedBy: " · ")
         let line: String = parts.count > 2 ? [parts[0], parts[parts.count - 1]].joined(separator: " · ") : parts.joined(separator: " · ")
+        let way: J? = day.halaqa?.o("action")
         return VStack(alignment: .leading, spacing: 0) {
-            SheetHead(title: day.halaqa?.s("title") ?? "حلقتي", sub: line)
+            SheetHead(title: day.halaqa?.s("title") ?? "حلقتي", sub: line, pill: way?.s("label"), act: { reach.perform(way?.o("action")) })
             MatesScene(b: mates)
             if let meter = day.meter { ThinMeter(b: meter).padding(.top, 18) }
         }
@@ -349,7 +364,7 @@ private struct SkyWords: View {
     private var down: Bool {
         if f >= 1.2 { return true }
         if day.verdict != nil || day.steps == nil { return false }
-        if day.portions.count > 3 || StepThread.width(steps, f, 27) > column { return true }
+        if day.portions.count > 3 || StepThread.width(steps, f, 27) + StepThread.lean(steps, f) > column { return true }
         for (at, one) in day.portions.enumerated() {
             let wide: CGFloat = at == 0 ? lineWidth(one.title, 30 * f, .bold) : lineWidth(one.kind, 14 * f, .regular) + 8 + lineWidth(one.title, 15 * f, .semibold)
             if wide > column { return true }
@@ -514,6 +529,11 @@ struct StepThread: View {
     static func width(_ steps: [J], _ f: CGFloat, _ reach: CGFloat) -> CGFloat {
         steps.isEmpty ? 0 : CGFloat(steps.count) * bead + CGFloat(steps.count - 1) * line(steps, f, reach)
     }
+    /// How far the first bead draws in from the margin, so that the word under it does not pass it.
+    static func lean(_ steps: [J], _ f: CGFloat) -> CGFloat {
+        let wide: CGFloat = lineWidth(steps.first?.s("label") ?? "", 14 * f, .bold)
+        return max(0, (wide - bead) / 2)
+    }
     var body: some View {
         let f: CGFloat = unit / 100, long: CGFloat = Self.line(steps, f, reach)
         HStack(spacing: 0) {
@@ -522,24 +542,25 @@ struct StepThread: View {
                 if at < steps.count - 1 { thread(step.s("state") == "done", long) }
             }
         }
-        .padding(.bottom, 7 + 22 * f)
+        .padding(.bottom, 7 + 22 * f).padding(.leading, Self.lean(steps, f))
         .accessibilityElement(children: .ignore).accessibilityLabel(said).accessibilitySortPriority(3)
     }
     private func thread(_ done: Bool, _ long: CGFloat) -> some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(Color.white.opacity(0.34)).frame(width: here ? long : 0, height: 2.5).animation(.linear(duration: 0.32).delay(0.3), value: here)
-            Capsule().fill(Brand.green).frame(width: here && done ? long : 0, height: 2.5).animation(.easeOut(duration: 0.32).delay(0.3), value: here && done)
+            Capsule().fill(Color.white.opacity(0.34)).frame(width: here ? long : 0, height: 2.5).animation(still ? nil : .linear(duration: 0.32).delay(0.3), value: here)
+            Capsule().fill(Brand.green).frame(width: here && done ? long : 0, height: 2.5).animation(still ? nil : .easeOut(duration: 0.32).delay(0.3), value: here && done)
         }.frame(width: long, alignment: .leading)
     }
     private func face(_ step: J) -> some View {
         let state: String = step.s("state") ?? "next", now: Bool = state == "now", done: Bool = state == "done"
         return ZStack {
-            if now { Circle().fill(Color.white.opacity(0.2)).frame(width: 46, height: 46) }
             Circle().fill(done ? Brand.green : now ? .white : Color.white.opacity(0.13))
             Circle().strokeBorder(Color.white.opacity(done || now ? 0 : 0.42), lineWidth: 1.5)
             Image(systemName: done ? "checkmark" : symbol(step.s("icon"))).font(.system(size: 15, weight: done ? .bold : .medium)).foregroundStyle(done ? Brand.navy : now ? Brand.blue : .white)
         }
         .frame(width: Self.bead, height: Self.bead)
+        // Behind the bead and not beside it in the stack: there it would make the bead itself as large as its halo.
+        .background { if now { Circle().fill(Color.white.opacity(0.2)).padding(-5) } }
         .overlay(alignment: .top) { Text(step.s("label") ?? "").font(.plex(14, now ? .bold : .medium)).foregroundStyle(.white).fixedSize().padding(.top, Self.bead + 7) }
         .animation(still ? nil : .easeOut(duration: 0.24), value: state)
     }
@@ -679,12 +700,11 @@ private struct WeekRow: View {
         let now: Bool = one.id == 0
         return VStack(spacing: 6) {
             ZStack {
-                if now { Circle().fill(p.accentSoft).frame(width: 46, height: 46) }
                 Circle().fill(one.filled ? Brand.green : p.sheet)
                 Circle().strokeBorder(now ? p.accent : one.filled ? Brand.green : p.thread, lineWidth: 2)
                 if one.filled { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Brand.navy) }
                 else if let icon = one.icon { Image(systemName: icon == "halaqa" ? "person.2" : symbol(icon)).font(.system(size: 14, weight: .medium)).foregroundStyle(p.accent) }
-            }.frame(width: 38, height: 38)
+            }.frame(width: 38, height: 38).background { if now { Circle().fill(p.accentSoft).padding(-4) } }
             Text(short ? one.short : one.name).font(.plex(12.5, now ? .bold : .medium)).foregroundStyle(now ? p.head : p.muted).lineLimit(1).minimumScaleFactor(0.8).frame(height: 18 * unit / 100)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .ignore).accessibilityLabel(one.said)
     }
@@ -735,7 +755,7 @@ struct Agenda: View {
         let shown: [AgendaLine] = open || lines.count <= 4 ? lines : Array(lines.prefix(4))
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(shown.enumerated()), id: \.offset) { at, line in one(line, again: at > 0 && shown[at - 1].day == line.day) }
-            if shown.count < lines.count { SoftButton(label: "اعرض الباقي (" + ar(lines.count - shown.count) + ")") { withAnimation(.easeOut(duration: 0.2)) { open = true } }.padding(.top, 8) }
+            if shown.count < lines.count { SoftButton(label: speak("اعرض الباقي (", "اعرضي الباقي (") + ar(lines.count - shown.count) + ")") { withAnimation(.easeOut(duration: 0.2)) { open = true } }.padding(.top, 8) }
             if let all { QuietLine(label: all.s("label") ?? "", act: { perform(all.o("action")) }).frame(maxWidth: .infinity) }
         }
     }
@@ -810,7 +830,7 @@ private struct QuestList: View {
     var body: some View {
         let rows: [J] = chapter.rows
         VStack(alignment: .leading, spacing: 0) {
-            SheetHead(title: chapter.head.s("title") ?? "", sub: chapter.head.s("sub"))
+            SheetHead(chapter.head, perform: perform)
             ForEach(Array(rows.enumerated()), id: \.offset) { at, row in quest(row, at == rows.count - 1) }
         }
     }
@@ -1029,13 +1049,16 @@ struct ParentHome: View {
     }
 
     /* The button. */
-    private enum Lead { case absence, homework, pledge, message, line, empty, nothing }
+    private enum Lead { case absence, homework, pledge, message, line, empty, news, nothing }
     private var lead: Lead {
         if day.absence?.o("action") != nil { return .absence }
         if day.homework?.o("action") != nil { return .homework }
         if !day.buttons.isEmpty { return .pledge }
         if let line = day.line { return (line.i("badge") ?? 0) > 0 ? .message : .line }
-        return day.empty?.o("action") != nil ? .empty : .nothing
+        if day.empty?.o("action") != nil { return .empty }
+        // While an application goes from hand to hand, what is new of it comes among the notices.
+        let told: Bool = session.shell?.a("tabs").contains { $0.s("id") == "alerts" } ?? false
+        return day.stages != nil && told ? .news : .nothing
     }
     private var go: Go? {
         switch lead {
@@ -1045,6 +1068,7 @@ struct ParentHome: View {
         case .message: return Go(label: "اقرأ رسالة " + teacher, icon: symbol("message"), short: "اقرأ رسالة", run: { reach.perform(day.line?.o("action")) })
         case .line: return Go(label: "تواصل مع " + teacher, icon: symbol("message"), short: "تواصل", run: { reach.perform(day.line?.o("action")) })
         case .empty: return made(day.empty?.o("action"), icon: "plus", label: nil)
+        case .news: return Go(label: "اقرأ الإشعارات", icon: symbol("bell"), short: "الإشعارات", run: { reach.tab("alerts") })
         case .nothing: return nil
         }
     }
@@ -1066,7 +1090,7 @@ struct ParentHome: View {
                 appointments
                 if !linesOf([day.lessons, day.activities], today).isEmpty {
                     SheetHead(title: day.activities?.head.s("title") ?? day.lessons?.head.s("title") ?? "")
-                    Agenda(lines: linesOf([day.lessons, day.activities], today), all: day.lessons?.head.o("action"), perform: reach.perform).padding(.top, 4)
+                    Agenda(lines: linesOf([day.lessons, day.activities], today), all: day.lessons?.head.o("action") ?? day.activities?.head.o("action"), perform: reach.perform).padding(.top, 4)
                 }
                 Leftover(blocks: day.rest, reach: reach)
                 foot
@@ -1079,7 +1103,7 @@ struct ParentHome: View {
         let place: String = words.count > 1 ? " " + words[1] : ""
         let verb: Text = Text(words.first ?? "").font(.plex(15, .medium)).foregroundStyle(p.muted)
         let what: Text = Text(place).font(.plex(15, .bold)).foregroundStyle(p.head)
-        return (verb + what).multilineTextAlignment(.center).padding(.horizontal, 24).frame(minHeight: 26)
+        return (verb + what).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 24).frame(minHeight: 26)
     }
     /// The notes that the button does not carry.
     private var notes: [J] {
@@ -1092,7 +1116,7 @@ struct ParentHome: View {
     @ViewBuilder private var asks: some View {
         let rows: [J] = day.asks?.rows ?? []
         if !rows.isEmpty || !notes.isEmpty {
-            SheetHead(title: day.asks?.head.s("title") ?? "تحتاجكم")
+            if let head = day.asks?.head { SheetHead(head, perform: reach.perform) } else { SheetHead(title: "تحتاجكم") }
             ForEach(Array(notes.enumerated()), id: \.offset) { at, note in NoteRow(note: note, her: her, last: at == notes.count - 1 && rows.isEmpty, perform: reach.perform) }
             ForEach(Array(rows.enumerated()), id: \.offset) { at, row in SheetRow(row: row, last: at == rows.count - 1, perform: reach.perform) }
         }
@@ -1102,6 +1126,10 @@ struct ParentHome: View {
         if !list.isEmpty {
             SheetHead(title: "آخر اللقاءات")
             MeetingBeads(days: list, perform: reach.perform).padding(.top, 14)
+        } else if let heard = day.verdict?.a("lines"), !heard.isEmpty {
+            // Without the notebook what was heard today is written out here, for it is found nowhere else on this page.
+            SheetHead(title: day.verdict?.s("eyebrow") ?? "تقرير اليوم")
+            ForEach(Array(heard.enumerated()), id: \.offset) { at, line in HeardLine(line: line, last: at == heard.count - 1) }
         }
     }
     private struct Appointment { let row: J; let title: String? }
@@ -1118,7 +1146,7 @@ struct ParentHome: View {
     @ViewBuilder private var appointments: some View {
         let list: [Appointment] = dates
         if !list.isEmpty {
-            SheetHead(title: day.meets?.head.s("title") ?? "مواعيدكم")
+            if let head = day.meets?.head { SheetHead(head, perform: reach.perform) } else { SheetHead(title: "مواعيدكم") }
             VStack(spacing: 0) { ForEach(list.indices, id: \.self) { at in SheetRow(row: list[at].row, title: list[at].title, last: at == list.count - 1, perform: reach.perform) } }.padding(.top, 4)
         }
     }
@@ -1127,7 +1155,7 @@ struct ParentHome: View {
     private var road: some View {
         let items: [J] = day.stages?.a("items") ?? []
         return VStack(alignment: .leading, spacing: 0) {
-            SheetHead(title: day.request?.s("title") ?? "", sub: day.request?.s("sub"))
+            SheetHead(title: "مراحل الطلب", sub: day.request?.s("sub"))
             VStack(alignment: .leading, spacing: 0) { ForEach(Array(items.enumerated()), id: \.offset) { at, item in RoadStep(number: at + 1, item: item, last: at == items.count - 1) } }.padding(.top, 8)
         }
     }
@@ -1155,11 +1183,10 @@ private struct RoadStep: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
                 ZStack {
-                    if now { Circle().fill(p.accentSoft).frame(width: 34, height: 34) }
                     Circle().fill(done ? Brand.green : p.sheet)
                     Circle().strokeBorder(done ? Brand.green : now ? p.accent : p.thread, lineWidth: 2)
                     if done { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Brand.navy) } else { Text(ar(number)).font(.custom("IBMPlexSansArabic-SemiBold", fixedSize: 12)).foregroundStyle(now ? p.accent : p.muted) }
-                }.frame(width: 26, height: 26)
+                }.frame(width: 26, height: 26).background { if now { Circle().fill(p.accentSoft).padding(-4) } }
                 if !last { Rectangle().fill(done ? Brand.green : p.thread).frame(width: 2.5).frame(minHeight: 18) }
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -1207,10 +1234,7 @@ private struct MeetingRow: View {
     private func face(_ one: MeetingDay) -> some View {
         let now: Bool = one.id == "today"
         return VStack(spacing: 6) {
-            ZStack {
-                if now { Circle().fill(p.accentSoft).frame(width: 54, height: 54) }
-                disc(one.how, now)
-            }.frame(width: 46, height: 46)
+            ZStack { disc(one.how, now) }.frame(width: 46, height: 46).background { if now { Circle().fill(p.accentSoft).padding(-4) } }
             Text(one.name).font(.plex(12.5, now ? .bold : .medium)).foregroundStyle(now ? p.head : p.muted).lineLimit(1).minimumScaleFactor(0.75).frame(height: 18 * unit / 100)
         }.frame(maxWidth: .infinity).contentShape(Rectangle())
     }
@@ -1239,7 +1263,7 @@ private struct ParentSky: View {
     var body: some View {
         let told: Sentence = parentSentence(day), kids: [J] = day.kids?.a("items") ?? []
         VStack(alignment: .leading, spacing: 0) {
-            SkyTop(greeting: greeting, top: room.top, spoken: kids.count > 1 ? nil : greeting + " " + day.name, account: reach.account) {
+            SkyTop(greeting: greeting, top: room.top, spoken: kids.count > 1 ? nil : greeting + " " + (day.name.isEmpty ? day.empty?.s("title") ?? "" : day.name), account: reach.account) {
                 if kids.count > 1 { NameSwitch(choices: kids.map { NameSwitch.Choice(id: $0.id, name: $0.s("name") ?? "", status: $0.s("status") ?? "") }, chosen: day.kid?.id ?? "") { id in reach.perform(kids.first { $0.id == id }?.o("action")) } }
                 else if !day.name.isEmpty { NameLine(name: day.name, room: room.box - 135) }
                 else if let empty = day.empty { Said(empty.s("title") ?? "", 30, 42, .bold).foregroundStyle(.white) }
@@ -1256,7 +1280,7 @@ private struct ParentSky: View {
     }
     private func sentence(_ told: Sentence) -> some View {
         let words: Text = Text(told.before) + Text(told.strong).font(.plex(17, .bold)) + Text(told.after)
-        return words.font(.plex(17, .medium)).lineSpacing(2.5).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+        return words.font(.plex(17, .medium)).lineSpacing(2.5).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
     private var middle: CGFloat { room.box / 2 }
     /// The two of them on our rug; where nothing says whether it is a boy or a girl, the mushaf alone, and no guess.
@@ -1372,7 +1396,7 @@ struct TeacherHome: View {
             Group {
                 if one == .draw { DrawScreen(sitters: day.sitters, subs: subs, halaqa: day.filter?.s("value") ?? "one") { next in after = next; tool = nil } }
                 else { TimerScreen(of: turn) }
-            }.dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
+            }.modifier(Covering()).dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft)
         }
         .modifier(Announces(sentence: middle.title + "، " + middle.sub))
     }
@@ -1394,14 +1418,16 @@ struct TeacherHome: View {
 
     /* The middle of the rug, the button and the line under it. */
     private var middle: Middle {
-        let heard: Int = day.sitters.filter { $0.standing == .heard }.count, of: String = heard == 0 ? "لا أحد من " + ar(day.sitters.count) : ar(heard) + " من " + ar(day.sitters.count)
+        let heard: Int = day.sitters.filter { $0.standing == .heard }.count, came: Int = day.sitters.filter(\.here).count
         if day.rows.isEmpty && state != .nobody { return Middle(title: "لا طلاب بعد") }
         switch state {
         case .nobody: return Middle(title: day.empty?.s("title") ?? "", sub: day.empty?.s("text") ?? "")
         case .turn: return Middle(title: day.steps?.s("title") ?? "", sub: sayFits ? day.steps?.s("say") ?? "" : "")
         case .before: return Middle(title: "اللقاء اليوم", sub: "لم يُسجَّل الحضور بعد")
-        case .allHeard: return Middle(title: "سُمّع للجميع", sub: of)
-        case .noTurn: return Middle(title: "لا أحد في الدور", sub: "سُمّع " + of)
+        case .allHeard: return Middle(title: "سُمّع للجميع", sub: ar(heard) + " من " + ar(came))
+        case .noTurn:
+            let none: String = day.open ? "لم يُسمَّع لأحدٍ بعد" : ""
+            return Middle(title: "لا أحد في الدور", sub: heard == 0 ? none : "سُمّع " + ar(heard) + " من " + ar(day.sitters.count))
         case .closed: return Middle(title: "خُتم اللقاء", sub: day.note?.s("text") ?? "")
         case .off:
             let words: [String] = (day.note?.s("title") ?? "").split(separator: " ").map(String.init)
@@ -1435,7 +1461,7 @@ struct TeacherHome: View {
         return VStack(spacing: 0) {
             quiet.frame(maxWidth: .infinity).padding(.top, silent ? 24 : 34).accessibilitySortPriority(1.5)
             SheetColumns(room: room) {
-                if !day.rows.isEmpty { PresenceList(block: day.list ?? J([:]), away: day.away, title: day.open ? "الحضور" : "الطلاب", line: listLine, everyone: offered, perform: reach.perform) }
+                if !day.rows.isEmpty { PresenceList(block: day.list ?? J([:]), away: day.away, title: day.open ? "الحضور" : mostlyGirls(day.sitters) ? "طالبات الحلقة" : "طلاب الحلقة", line: listLine, everyone: offered, perform: reach.perform) }
                 if day.note != nil && day.open { Leftover(blocks: [day.note].compactMap { $0 }, reach: reach) }
             } second: {
                 if day.open { tools }
@@ -1461,7 +1487,7 @@ struct TeacherHome: View {
         }.padding(.top, 24)
     }
     @ViewBuilder private var waiting: some View {
-        if let waiting = day.waiting, !waiting.rows.isEmpty { WaitingList(title: waiting.head.s("title") ?? "", sub: waiting.head.s("sub"), rows: waiting.rows, perform: reach.perform) }
+        if let waiting = day.waiting, !waiting.rows.isEmpty { WaitingList(head: waiting.head, rows: waiting.rows, perform: reach.perform) }
     }
     private var foot: some View {
         VStack(spacing: 6) {
@@ -1472,12 +1498,12 @@ struct TeacherHome: View {
 }
 /// Three first, and the rest at a touch.
 private struct WaitingList: View {
-    let title: String; let sub: String?; let rows: [J]; let perform: (J?) -> Void
+    let head: J; let rows: [J]; let perform: (J?) -> Void
     @State private var all = false
     var body: some View {
         let shown: [J] = all || rows.count <= 3 ? rows : Array(rows.prefix(3))
         VStack(alignment: .leading, spacing: 0) {
-            SheetHead(title: title, sub: sub)
+            SheetHead(head, perform: perform)
             VStack(spacing: 0) { ForEach(shown) { row in SheetRow(row: row, last: row.id == shown.last?.id, perform: perform) } }.padding(.top, 4)
             if shown.count < rows.count { SoftButton(label: "اعرض الباقي (" + ar(rows.count - shown.count) + ")") { withAnimation(.easeOut(duration: 0.2)) { all = true } }.padding(.top, 14) }
         }
@@ -1644,7 +1670,7 @@ struct AdminHome: View {
         SkyPage(id: "admin", title: title, go: go, refresh: reach.reload) { room in AdminSky(day: day, room: room, account: reach.account) } sheet: { room in
             SheetColumns(room: room) { follow } second: {
                 if let halaqat = day.halaqat, !halaqat.rows.isEmpty {
-                    SheetHead(title: halaqat.head.s("title") ?? "", sub: halaqat.head.s("sub"))
+                    SheetHead(halaqat.head, perform: reach.perform)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)], spacing: 22) { ForEach(halaqat.rows) { row in HalaqaMat(row: row, perform: reach.perform) } }.padding(.top, 16)
                 }
                 if !day.otherCounts.isEmpty { Leftover(blocks: [J(["type": "stats", "items": day.otherCounts.map(\.raw)])], reach: reach) }
@@ -1654,8 +1680,8 @@ struct AdminHome: View {
     }
     @ViewBuilder private var follow: some View {
         let rows: [J] = day.follow?.rows ?? [], shown: [J] = all || rows.count <= 3 ? rows : Array(rows.prefix(3))
-        if !rows.isEmpty {
-            SheetHead(title: day.follow?.head.s("title") ?? "", sub: day.follow?.head.s("sub"))
+        if let head = day.follow?.head, !rows.isEmpty {
+            SheetHead(head, perform: reach.perform)
             VStack(spacing: 0) { ForEach(shown) { row in FollowRow(row: row, last: row.id == shown.last?.id, perform: reach.perform) } }.padding(.top, 4)
             if shown.count < rows.count { SoftButton(label: "اعرض الباقي (" + ar(rows.count - shown.count) + ")") { withAnimation(.easeOut(duration: 0.2)) { all = true } }.padding(.top, 14) }
         }
@@ -1689,7 +1715,11 @@ private struct HalaqaMat: View {
     }
     private var said: String {
         var words: [String] = [row.s("title") ?? "", row.s("sub") ?? ""]
-        if let seats { words.append((seats.taken == 0 ? "لا طلاب" : counted(seats.taken, "طالبٌ واحد", "طالبان", "طلاب", "طالباً")) + " من " + ar(seats.of) + " مقاعد") }
+        if let seats {
+            let who: String = seats.taken == 0 ? "لا طلاب" : counted(seats.taken, "طالبٌ واحد", "طالبان", "طلاب", "طالباً")
+            let places: String = ar(seats.of) + " " + countedWord(seats.of, "مقعد", "مقعدين", "مقاعد", "مقعداً")
+            words.append(who + " من " + places)
+        }
         return words.filter { !$0.isEmpty }.joined(separator: "، ")
     }
     /// «٣ من ١٠»: the places taken, not who came today.
@@ -1753,7 +1783,7 @@ private struct AdminSky: View {
     }
     private var sides: some View {
         HStack {
-            if sitting { side(day.heard, "سُمّع لهم") }
+            if sitting { side(day.heard, "سُمّع لهم") } else if day.asking > 0 { side(day.asking, countedWord(day.asking, "طلب", "طلبان", "طلبات", "طلباً")) }
             Spacer(minLength: 0)
             side(day.groups, countedWord(day.groups, "حلقة", "حلقتان", "حلقات", "حلقةً"))
         }.dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -1764,9 +1794,10 @@ private struct AdminSky: View {
 }
 private struct AttendanceRing: View {
     @Environment(\.entered) private var here
+    @Environment(\.accessibilityReduceMotion) private var still
     let came: Int; let of: Int; let sitting: Bool
     /// Past forty a bead for each would be dust: twelve of them fill by their share.
-    private var beads: Int { of > 40 ? 12 : max(1, of) }
+    private var beads: Int { of > 40 ? 12 : max(0, of) }
     private var lit: Int { of > 40 ? (came == 0 ? 0 : max(1, Int((Double(came) / Double(of) * 12).rounded()))) : came }
     private var size: CGFloat { beads > 24 ? 0.36 * 2 * CGFloat.pi * 92 / CGFloat(beads) : 8.5 }
     var body: some View {
@@ -1782,15 +1813,21 @@ private struct AttendanceRing: View {
         .frame(width: 201, height: 201).environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .ignore).accessibilityLabel(said).accessibilitySortPriority(3)
     }
-    private var under: String { sitting ? "من " + ar(of) + " حضروا اليوم" : countedWord(of, "طالبٌ", "طالبان", "طلاب", "طالباً") + " في البرنامج" }
-    private var said: String { sitting ? "حضر اليوم " + (came == 0 ? "لا أحد" : ar(came)) + " من " + ar(of) : ar(of) + " " + under }
+    private var under: String {
+        if of == 0 { return "لا طلاب بعد" }
+        return sitting ? "من " + ar(of) + " حضروا اليوم" : countedWord(of, "طالبٌ", "طالبان", "طلاب", "طالباً") + " في البرنامج"
+    }
+    private var said: String {
+        if of == 0 { return under }
+        return sitting ? "حضر اليوم " + (came == 0 ? "لا أحد" : ar(came)) + " من " + ar(of) : ar(of) + " " + under
+    }
     /// The first at the top, and on towards the left.
     private func bead(_ n: Int) -> some View {
         let turn: Double = (-90 - Double(n) * 360 / Double(beads)) * Double.pi / 180
         let on: Bool = n < lit && here, r: CGFloat = n < lit ? size : size - 1.5
         let each: Double = min(0.04, 0.9 / Double(max(1, lit)))
         return Circle().fill(on ? Brand.green : Color.white.opacity(0.24)).frame(width: r * 2, height: r * 2)
-            .offset(x: 92 * CGFloat(cos(turn)), y: 92 * CGFloat(sin(turn))).animation(.easeOut(duration: 0.2).delay(0.2 + Double(n) * each), value: on)
+            .offset(x: 92 * CGFloat(cos(turn)), y: 92 * CGFloat(sin(turn))).animation(still ? nil : .easeOut(duration: 0.2).delay(0.2 + Double(n) * each), value: on)
     }
 }
 /// The number counts up with the beads.

@@ -46,7 +46,9 @@ struct Said: View {
     init(_ text: String, _ size: CGFloat, _ line: CGFloat, _ weight: Font.Weight = .regular) { self.text = text; self.size = size; self.line = line; self.weight = weight }
     var body: some View {
         let spare: CGFloat = (line - size * 1.5) * unit / 100
-        Text(text).font(.plex(size, weight)).lineSpacing(max(0, spare)).padding(.vertical, spare / 2)
+        // Inside a frame that has a least height the system squeezes words into that very height, and cuts their last line:
+        // they take the height they need, whatever they are offered.
+        Text(text).font(.plex(size, weight)).lineSpacing(max(0, spare)).fixedSize(horizontal: false, vertical: true).padding(.vertical, spare / 2)
     }
 }
 
@@ -71,7 +73,9 @@ struct FromFoot: ViewModifier {
     let left: CGFloat; let foot: CGFloat
     func body(content: Content) -> some View {
         content.padding(.leading, left).padding(.bottom, foot)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            // Never wider than the sky itself. Without the least width the rings, which run past its edges, made this frame as
+            // wide as they are; whatever stood beside them was then counted from their edge, and not from the sky's.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .bottomLeading)
             .environment(\.layoutDirection, .leftToRight)
     }
 }
@@ -149,7 +153,8 @@ private final class LightClock: UIViewController { override var preferredStatusB
         #endif
         if on { skies.insert(id) } else { skies.remove(id) }
         if skies.isEmpty { window?.isHidden = true; window = nil; return }
-        if window != nil { return }
+        // One whose scene the system has let go is of no use to the scene that came after it.
+        if let own = window, let scene = own.windowScene, scene.activationState != .unattached { return }
         let scenes: [UIWindowScene] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
         let front = ClearWindow(windowScene: scene), clock = LightClock()
@@ -165,8 +170,21 @@ private final class LightClock: UIViewController { override var preferredStatusB
         window = front
     }
 }
-/// Whether the screen in front stands on the sheet of a home: then the dock fades into that, and not into the pale paper.
-@MainActor @Observable final class Stage { static let shared = Stage(); var sheet = false }
+/// What the parts of the app outside a screen must know of it.
+@MainActor @Observable final class Stage {
+    static let shared = Stage()
+    /// The homes in front, each by a name of its own: where one takes the place of another, the new one comes before the old
+    /// one is gone, and a single word for both would end by saying that there is none.
+    private var homes = Set<UUID>()
+    /// The dock then fades into the sheet, and not into the pale paper.
+    var sheet: Bool { !homes.isEmpty }
+    func stand(_ id: UUID, _ on: Bool) { if on { homes.insert(id) } else { homes.remove(id) } }
+    /// Pages opened over the whole screen: what stands behind them is not read meanwhile.
+    var covers = 0
+}
+struct Covering: ViewModifier {
+    func body(content: Content) -> some View { content.onAppear { Stage.shared.covers += 1 }.onDisappear { Stage.shared.covers = max(0, Stage.shared.covers - 1) } }
+}
 
 /* ——— The one button ——— */
 struct Go {
@@ -188,12 +206,20 @@ struct GoButton: View {
     @Environment(\.palette) private var p
     @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 100
     let go: Go
+    @State private var last = Date.distantPast
+    /// Two quick touches are one: what it does changes under the finger, and the second would undo the first.
+    private func touch() {
+        let now = Date()
+        guard now.timeIntervalSince(last) > 0.5 else { return }
+        last = now
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(); go.run()
+    }
     var body: some View {
         let large = unit >= 120
-        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); go.run() } label: {
+        Button(action: touch) {
             HStack(spacing: 10) {
                 Image(systemName: go.icon).font(.system(size: large ? 22 : 19, weight: .semibold)).accessibilityHidden(true)
-                Text(go.label).font(.plex(18, .bold)).multilineTextAlignment(.center)
+                Text(go.label).font(.plex(18, .bold)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(Brand.navy).padding(.horizontal, 30).padding(.vertical, 6).frame(minWidth: 264, minHeight: large ? 68 : 60)
             .background { face(large ? 34 : 30) }
@@ -210,6 +236,7 @@ struct GoButton: View {
 /// The quiet line under the button: something else to do, or, with nothing to touch, something to know.
 struct QuietLine: View {
     @Environment(\.palette) private var p
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 100
     let label: String
     var ticked = false
     var act: (() -> Void)? = nil
@@ -219,8 +246,10 @@ struct QuietLine: View {
     private func words(_ ink: Color) -> some View {
         HStack(spacing: 7) {
             if ticked { TickDisc(size: 20) }
-            Text(label).font(.plex(15, .semibold)).foregroundStyle(ink).multilineTextAlignment(.center)
-        }.padding(.horizontal, 24).frame(minHeight: 44).contentShape(Rectangle())
+            Text(label).font(.plex(15, .semibold)).foregroundStyle(ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        // With large letters the button above is higher, and the line keeps clear of it.
+        .padding(.horizontal, 24).frame(minHeight: 44).padding(.top, unit >= 120 ? 8 : 0).contentShape(Rectangle())
     }
 }
 /// Navy on the logo's green, as every tick of these screens.
@@ -324,16 +353,15 @@ struct NameSwitch: View {
 @Observable final class Slide {
     var s: CGFloat = 0
     var crest: CGFloat = 0
+    /// Half the height of the button on the seam; nothing where there is none.
+    var half: CGFloat = 0
     static let bar: CGFloat = 57
-    /// Where the button on the seam meets the bar.
-    private func meets(_ top: CGFloat) -> CGFloat { crest - 30 - top - Slide.bar }
-    func shown(_ top: CGFloat, _ still: Bool) -> CGFloat {
-        guard crest > 0 else { return 0 }
-        return still ? (s >= meets(top) ? 1 : 0) : between((s - meets(top) + 36) / 36, 0, 1)
-    }
-    func turned(_ top: CGFloat, _ still: Bool) -> CGFloat {
-        guard crest > 0 else { return 0 }
-        return still ? (s >= meets(top) ? 1 : 0) : between((s - meets(top)) / 24, 0, 1)
+    /// The bar comes at once and whole, and not before the sheet's shoulder, the low end of its hill, reaches it: by then the
+    /// button on the seam has risen to the very row in which the bar has its own. Where the strip of the clock is narrow the
+    /// button would run into it first, and the bar comes then.
+    func up(_ top: CGFloat, _ fall: CGFloat) -> Bool {
+        let shoulder: CGFloat = crest + fall - top - Slide.bar, clock: CGFloat = crest - half - top + (top >= 44 ? 15 : 0)
+        return crest > 0 && s >= min(shoulder, clock)
     }
 }
 
@@ -392,34 +420,50 @@ private struct SkyMoves: ViewModifier {
 }
 private struct SeamButton: View {
     @Environment(\.entered) private var here
-    let go: Go; let slide: Slide; let top: CGFloat; let still: Bool
+    let go: Go; let slide: Slide; let top: CGFloat; let fall: CGFloat; let still: Bool
     var body: some View {
-        let turned = slide.turned(top, still)
+        let up: Bool = slide.up(top, fall)
         GoButton(go: go).accessibilityIdentifier("primary").scaleEffect(here ? 1 : 0.94).accessibilitySortPriority(2)
-            .opacity(Double(1 - turned)).allowsHitTesting(turned < 0.5).accessibilityHidden(turned >= 0.5)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { slide.half = $0 / 2 }
+            .opacity(up ? 0 : 1).animation(still ? nil : .easeOut(duration: 0.12), value: up)
+            .allowsHitTesting(!up).accessibilityHidden(up)
     }
 }
+/// Before its time it is not there at all: neither seen, nor touched, nor read.
 private struct SlimBar: View {
     @Environment(\.palette) private var p
-    let id: String; let slide: Slide; let top: CGFloat; let still: Bool; let title: String; let go: Go?
+    let id: String; let slide: Slide; let top: CGFloat; let fall: CGFloat; let still: Bool; let title: String; let go: Go?
+    @State private var last = Date.distantPast
     var body: some View {
-        let shown = slide.shown(top, still), turned = slide.turned(top, still), up = shown >= 0.5
+        let up: Bool = slide.up(top, fall), light: Bool = !up && top > 0
+        ZStack(alignment: .top) {
+            Color.clear.frame(height: 0)
+            if up { bar.transition(.opacity) }
+        }
+        .animation(still ? nil : .easeOut(duration: 0.12), value: up)
+        .onAppear { StatusLight.set(id, light) }
+        .onDisappear { StatusLight.set(id, false) }
+        .onChange(of: light) { _, now in StatusLight.set(id, now) }
+    }
+    private var bar: some View {
         HStack(spacing: 12) {
             Text(title).font(.plex(18, .bold)).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if let go { button(go).opacity(Double(turned)).allowsHitTesting(turned >= 0.5).accessibilityHidden(turned < 0.5) }
+            if let go { button(go) }
         }
         .padding(.leading, 24).padding(.trailing, 14).frame(height: 44).padding(.top, 5).padding(.bottom, 8)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .background(p.sheet, ignoresSafeAreaEdges: .top)
         .overlay(alignment: .bottom) { Rectangle().fill(p.thread).frame(height: 1) }
-        .opacity(Double(shown)).allowsHitTesting(up).accessibilityHidden(!up)
-        .onAppear { StatusLight.set(id, !up && top > 0) }
-        .onDisappear { StatusLight.set(id, false) }
-        .onChange(of: !up && top > 0) { _, light in StatusLight.set(id, light) }
+    }
+    private func touch(_ go: Go) {
+        let now = Date()
+        guard now.timeIntervalSince(last) > 0.5 else { return }
+        last = now
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(); go.run()
     }
     private func button(_ go: Go) -> some View {
-        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); go.run() } label: {
+        Button { touch(go) } label: {
             HStack(spacing: 7) { Image(systemName: go.icon).font(.system(size: 16, weight: .semibold)).accessibilityHidden(true); Text(go.short).font(.plex(15, .bold)).lineLimit(1) }
                 .foregroundStyle(Brand.navy).padding(.horizontal, 18).frame(height: 44).background(Brand.green, in: Capsule()).contentShape(Capsule())
         }.buttonStyle(Press()).fixedSize().accessibilityLabel(go.label).accessibilityIdentifier("primary-bar")
@@ -446,6 +490,8 @@ struct SkyPage<Sky: View, Sheet: View>: View {
     @ViewBuilder let sheet: (SkyRoom) -> Sheet
     @State private var slide = Slide()
     @State private var here = false
+    /// Its own name among the skies, for one may come before the last is gone.
+    @State private var own = UUID()
     var body: some View {
         GeometryReader { geo in
             let inset = geo.safeAreaInsets
@@ -454,13 +500,14 @@ struct SkyPage<Sky: View, Sheet: View>: View {
                 let room = SkyRoom(top: inset.top, width: geo.size.width, height: geo.size.height + inset.top + inset.bottom, jump: { place in withAnimation(still ? nil : .easeInOut(duration: 0.4)) { reader.scrollTo(place, anchor: UnitPoint(x: 0.5, y: 0.14)) } })
                 ZStack(alignment: .top) {
                     scroll(room, origin)
-                    SlimBar(id: id, slide: slide, top: room.top, still: still, title: title, go: go)
+                    SlimBar(id: own.uuidString, slide: slide, top: room.top, fall: room.fall, still: still, title: title, go: go)
                 }
             }
         }
         .environment(\.entered, here || still || !enters)
-        .onAppear { if rooted { Stage.shared.sheet = true }; enter() }
-        .onDisappear { if rooted { Stage.shared.sheet = false } }
+        .accessibilityHidden(rooted && Stage.shared.covers > 0)
+        .onAppear { if rooted { Stage.shared.stand(own, true); Stage.shared.covers = 0 }; enter() }
+        .onDisappear { if rooted { Stage.shared.stand(own, false) } }
     }
     private func enter() {
         guard enters, !here else { return }
@@ -487,12 +534,13 @@ struct SkyPage<Sky: View, Sheet: View>: View {
         .background { p.skyTop.ignoresSafeArea() }
     }
     private func page(_ room: SkyRoom) -> some View {
-        sheet(room).frame(maxWidth: .infinity).padding(.bottom, 40)
+        // The night of the wheel is not the page's: a field in it opens the keyboard of the look that is on.
+        sheet(room).environment(\.colorScheme, p.dark ? .dark : .light).frame(maxWidth: .infinity).padding(.bottom, 40)
             .background(alignment: .top) { SheetGround(fall: room.fall) }
             .overlay(alignment: .top) { seam(room).alignmentGuide(.top) { $0[VerticalAlignment.center] } }
     }
     @ViewBuilder private func seam(_ room: SkyRoom) -> some View {
-        if let go { SeamButton(go: go, slide: slide, top: room.top, still: still) }
+        if let go { SeamButton(go: go, slide: slide, top: room.top, fall: room.fall, still: still) }
         else if !enters { Capsule().fill(p.dark ? Brand.blueDeep : Brand.green200).frame(width: 264, height: 60).accessibilityHidden(true) }
     }
     private func moved(to raw: CGFloat) {
@@ -525,6 +573,12 @@ struct SheetHead: View {
     var sub: String? = nil
     var pill: String? = nil
     var act: () -> Void = {}
+    init(title: String, sub: String? = nil, pill: String? = nil, act: @escaping () -> Void = {}) { self.title = title; self.sub = sub; self.pill = pill; self.act = act }
+    /// A heading as the server writes it, with whatever way it offers beside it.
+    init(_ head: J, perform: @escaping (J?) -> Void) {
+        let way: J? = head.o("action")
+        self.init(title: head.s("title") ?? "", sub: head.s("sub"), pill: way?.s("label"), act: { perform(way?.o("action")) })
+    }
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {

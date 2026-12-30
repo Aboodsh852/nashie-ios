@@ -82,6 +82,37 @@ func shownPresent(_ answer: J, _ id: String) -> J {
     return J(raw)
 }
 
+/// The answer as it will read once the server has one mark, whichever it is. The choice that is on then offers to take itself
+/// away, as the server's own would.
+func shownMarked(_ answer: J, _ args: [Any]) -> J {
+    guard args.count > 2, let who = args[0] as? String else { return answer }
+    let mark: String? = args[2] as? String
+    var raw = answer.raw
+    guard var screen = raw["screen"] as? [String: Any], var blocks = screen["blocks"] as? [[String: Any]] else { return answer }
+    for b in blocks.indices {
+        guard var rows = blocks[b]["rows"] as? [[String: Any]] else { continue }
+        for r in rows.indices {
+            guard let parts = rows[r]["segments"] as? [[String: Any]] else { continue }
+            rows[r]["segments"] = parts.map { (part: [String: Any]) -> [String: Any] in markedPart(part, who, mark) }
+        }
+        blocks[b]["rows"] = rows
+    }
+    screen["blocks"] = blocks
+    raw["screen"] = screen
+    return J(raw)
+}
+private func markedPart(_ part: [String: Any], _ who: String, _ mark: String?) -> [String: Any] {
+    let kinds: [String: String] = ["حاضر": "present", "متأخّر": "late", "غائب": "absent"]
+    guard let kind = kinds[part["label"] as? String ?? ""], var action = part["action"] as? [String: Any], action["name"] as? String == "setAttendance" else { return part }
+    guard var args = action["args"] as? [Any], args.count > 2, args[0] as? String == who else { return part }
+    var out = part
+    let on: Bool = kind == mark
+    if on { args[2] = NSNull() } else { args[2] = kind }
+    action["args"] = args
+    out["action"] = action; out["selected"] = on
+    return out
+}
+
 struct Outcome { var done: [Due] = []; var left: [Due] = []; var why = "" }
 /// One after another; a failure stops there. What the phone kept to send later is done, as far as he is concerned.
 @MainActor func inTurn(_ list: [Due], each: (Due) -> Void = { _ in }) async -> Outcome {

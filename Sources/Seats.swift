@@ -64,20 +64,24 @@ func mostlyGirls(_ all: [Sitter]) -> Bool { all.filter(\.girl).count * 2 > all.c
 
 /* ——— Where they sit ——— */
 struct Settled: Identifiable {
-    /// Where the name stands: over the head, at the feet, or on the side of the rug's middle.
+    /// Where the name stands: over the head, at the feet, or on the side of the rug's middle, with a small point towards him.
     enum Tag { case above, under, inward }
     let sitter: Sitter
     /// The figure's letter in the drawings: «mate-a» or «mate-girl-a».
     let figure: String
     let x: CGFloat; let y: CGFloat; let size: CGFloat; let tall: CGFloat
     let front: Bool; let tag: Tag
+    /// How near the middle of the rug his name may come: past that it would lie on his neighbour, or on the teacher.
+    var clear: CGFloat = 0
     var id: String { sitter.id }
 }
-/// The angles of one side, from the teacher down.
+/// The angles of one side, from the teacher down. Two and four are parted a little unevenly, so that no name and no head lies
+/// on the one behind it.
 func sideAngles(_ n: Int) -> [Double] {
     if n <= 0 { return [] }
     if n == 1 { return [96] }
-    if n == 2 { return [58, 130] }
+    if n == 2 { return [54, 132] }
+    if n == 4 { return [34, 67, 111, 143] }
     var out: [Double] = []
     for i in 0..<n { out.append(34 + Double(i) * 109 / Double(n - 1)) }
     return out
@@ -90,11 +94,19 @@ private func pose(_ angle: Double) -> Pose {
     return best
 }
 let frontPlace = CGPoint(x: 0, y: 149)
-/// One to the right, one to the left, in the order of the list; whoever is in front is taken out of it.
+/// One to the right, one to the left, in the order of the list. Each keeps his own side whoever comes to the front, so that
+/// the halaqa does not change places at every turn: one alone crosses over, and only where a side would be left the shorter.
+func sidesOf(_ all: [Sitter], front: String?) -> [[Sitter]] {
+    var right: [(at: Int, one: Sitter)] = [], left: [(at: Int, one: Sitter)] = []
+    for (at, one) in all.enumerated() where one.id != front { if at % 2 == 0 { right.append((at, one)) } else { left.append((at, one)) } }
+    let wanted: Int = (right.count + left.count + 1) / 2
+    while right.count > wanted, let last = right.popLast() { left.append(last) }
+    while right.count < wanted, let last = left.popLast() { right.append(last) }
+    right.sort { $0.at < $1.at }; left.sort { $0.at < $1.at }
+    return [right.map { $0.one }, left.map { $0.one }]
+}
 func settle(_ all: [Sitter], front: String?) -> [Settled] {
-    let others: [Sitter] = all.filter { $0.id != front }
-    var sides: [[Sitter]] = [[], []]
-    for (at, one) in others.enumerated() { sides[at % 2].append(one) }
+    let sides: [[Sitter]] = sidesOf(all, front: front)
     let crowd: Int = max(sides[0].count, sides[1].count)
     let size: CGFloat = crowd < 2 ? 1 : crowd <= 3 ? 0.88 : crowd == 4 ? 0.76 : 0.66
     var out: [Settled] = []
@@ -105,9 +117,14 @@ func settle(_ all: [Sitter], front: String?) -> [Settled] {
             let reach: CGFloat = 236 * CGFloat(sin(turn))
             let x: CGFloat = side == 0 ? 6.5 + reach : 6.5 - reach
             let y: CGFloat = -1 - 148 * CGFloat(cos(turn))
-            var tag: Settled.Tag = .under
-            if list.count > 3 { if at == 0 { tag = .above } else if at < list.count - 2 { tag = .inward } }
-            out.append(Settled(sitter: one, figure: side == 0 ? sits.right : sits.left, x: x, y: y, size: size, tall: sits.tall, front: false, tag: tag))
+            var tag: Settled.Tag = .under, clear: CGFloat = 0
+            if list.count > 3 {
+                // The two by the teacher over their heads, the two at the foot under their feet; a fifth between them beside him.
+                if at < 2 { tag = .above; clear = at == 0 ? 92 : 190 }
+                else if at < list.count - 2 { tag = .inward }
+                else if at == list.count - 2 { clear = 188 }
+            } else if list.count == 3 && at == 0 { clear = 104 }
+            out.append(Settled(sitter: one, figure: side == 0 ? sits.right : sits.left, x: x, y: y, size: size, tall: sits.tall, front: false, tag: tag, clear: clear))
         }
     }
     if let front, let one = all.first(where: { $0.id == front }) {
@@ -142,6 +159,7 @@ struct Middle: Equatable { let title: String; var sub: String = "" }
 
 struct HalaqaScene: View {
     @Environment(\.accessibilityReduceMotion) private var still
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 100
     let sitters: [Sitter]
     let front: String?
     let girls: Bool
@@ -165,6 +183,8 @@ struct HalaqaScene: View {
     /// Units of the drawing in one point.
     private var k: CGFloat { box.width / width }
     private func spot(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: (x - box.minX) / k, y: (y - box.minY) / k) }
+    /// The names grow with the phone's letters, but only a little: there are figures between them.
+    private var letters: CGFloat { 12.5 * between(unit / 100, 1, 1.12) }
     private var crowded: Bool { sitters.filter { $0.id != front }.count > mostSeated }
     private var heard: Set<String> { Set(sitters.filter { $0.standing == .heard }.map(\.id)) }
 
@@ -172,7 +192,7 @@ struct HalaqaScene: View {
         ZStack {
             piece(girls ? "halaqa-rug-girls" : "halaqa-rug", 0, 0)
             // Nobody yet says whether they are boys or girls: the mushaf waits in the teacher's place.
-            piece(sitters.isEmpty ? "mushaf-stand" : girls ? "halaqa-teacher-woman" : "halaqa-teacher", 0, sitters.isEmpty ? -100 : -141, sitters.isEmpty ? 1.5 : 1)
+            piece(sitters.isEmpty ? "mushaf-stand" : girls ? "halaqa-teacher-woman" : "halaqa-teacher", 0, sitters.isEmpty ? -118 : -141, sitters.isEmpty ? 1.5 : 1)
             words
             if crowded { rim } else { places }
             if let speaking { ForEach(0..<4, id: \.self) { n in drop(n, speaking) } }
@@ -205,29 +225,57 @@ struct HalaqaScene: View {
             if named || !one.front { tag(one).zIndex(1000) }
         }
     }
-    /// The name stands by its place, held at the side it must not pass.
-    private func tag(_ one: Settled) -> some View {
-        var x: CGFloat = one.x, y: CGFloat = one.front ? one.y + 6 : one.y
-        var hold: Alignment = .top
+    /// Where a name lies, in the drawing's units: its middle from side to side, its upper edge, and its width.
+    private struct Plate { let x: CGFloat; let top: CGFloat; let wide: CGFloat }
+    /// A name is written in points and the rug is drawn in units: how wide it is among the figures changes with the rug.
+    private func plate(_ one: Settled) -> Plate {
+        let wide: CGFloat = NameTag.width(one.sitter.name, letters) * k, side: CGFloat = one.x < 0 ? -1 : 1, here: Bool = one.sitter.here
+        var away: CGFloat = abs(one.x), top: CGFloat = one.front ? one.y + 6 : one.y
         switch one.tag {
-        case .above: y = one.y - one.tall * one.size - 42
-        case .inward: y = one.y - 40; x = one.x > 0 ? one.x - 66 * one.size : one.x + 66 * one.size; hold = one.x > 0 ? .topTrailing : .topLeading
+        case .above:
+            // With nobody on it yet, the name stands right over the cushion, and not where his head would be.
+            top = here ? one.y - one.tall * one.size - 42 : one.y - 18 - 24 * one.size - 20 * k
+        case .inward:
+            away -= (here ? 58 : 70) * one.size + 5 * k + wide / 2
+            top = here ? one.y - 60 : one.y - 16 - 10 * k
+            return Plate(x: side * away, top: top, wide: wide)
         case .under: break
         }
+        if one.clear > 0 { away = max(away, one.clear + wide / 2) }
+        // Nor past the screen's edge, which is a little further out than the rug's.
+        away = max(0, min(away, 342 - wide / 2))
+        return Plate(x: one.front ? one.x : side * away, top: top, wide: wide)
+    }
+    private func tag(_ one: Settled) -> some View {
+        let at: Plate = plate(one), owner: HorizontalEdge = one.x > 0 ? .trailing : .leading
         let act: (() -> Void)? = one.sitter.action == nil || perform == nil ? nil : { perform?(one.sitter.action) }
-        return Color.clear.frame(width: 0, height: 0).overlay(alignment: hold) { NameTag(name: one.sitter.name, here: one.sitter.here, me: one.sitter.me && named, girls: girls).fixedSize().onTapGesture { act?() } }
-            .position(spot(x, y)).accessibilityHidden(true)
+        return Color.clear.frame(width: 0, height: 0)
+            .overlay(alignment: .top) { NameTag(name: one.sitter.name, size: letters, here: one.sitter.here, me: one.sitter.me && named, girls: girls, point: one.tag == .inward ? owner : nil).fixedSize().onTapGesture { act?() } }
+            .position(spot(at.x, at.top)).accessibilityHidden(true)
     }
 
+    /// How wide the words in the middle may stand between these heights: up to the names beside them, and no further.
+    private func room(_ low: CGFloat, _ high: CGFloat) -> CGFloat {
+        var free: CGFloat = width * 0.54
+        if crowded { return free }
+        for one in settle(sitters, front: front) where !one.front {
+            let at: Plate = plate(one)
+            if at.top + 20 * k <= low || at.top >= high { continue }
+            free = min(free, 2 * ((abs(at.x) - at.wide / 2) / k - 7))
+        }
+        return max(60, free)
+    }
     @ViewBuilder private var words: some View {
         if let middle {
             let ink: Color = girls ? Brand.navy : .white, soft: Color = girls ? Brand.navy : Brand.blue100
+            // The first line of the letters themselves, under the space above them.
+            let top: CGFloat = 120 * width / 336, from: CGFloat = box.minY + (top + 9) * k
             VStack(spacing: 0) {
-                Text(middle.title).font(.plex(26, .bold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5).frame(height: 30)
-                if !middle.sub.isEmpty { Text(middle.sub).font(.plex(13.5, .medium)).foregroundStyle(soft).lineLimit(1).minimumScaleFactor(0.7).frame(height: 17) }
+                Text(middle.title).font(.plex(26, .bold)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.5).frame(width: room(from, from + 19 * k), height: 30)
+                if !middle.sub.isEmpty { Text(middle.sub).font(.plex(13.5, .medium)).foregroundStyle(soft).lineLimit(1).minimumScaleFactor(0.7).frame(width: room(from + 21 * k, from + 38 * k), height: 17) }
             }
             .environment(\.layoutDirection, .rightToLeft)
-            .frame(width: width * 0.54).frame(maxHeight: .infinity, alignment: .top).padding(.top, 120 * width / 336)
+            .frame(maxHeight: .infinity, alignment: .top).padding(.top, top)
             .accessibilityElement(children: .combine).accessibilitySortPriority(1)
         }
     }
@@ -251,7 +299,7 @@ struct HalaqaScene: View {
     }
     private var counts: String {
         let came: Int = sitters.filter(\.here).count, done: Int = heard.count
-        return "حضر " + ar(came) + " من " + ar(sitters.count) + (done > 0 ? "، وسُمّع " + ar(done) : "")
+        return (girls ? "حضرت " : "حضر ") + (came == 0 ? "صفر" : ar(came)) + " من " + ar(sitters.count) + (done > 0 ? "، وسُمّع " + ar(done) : "")
     }
 
     /* When one has been heard, four drops of green go from his place to the teacher, and then his tick grows. */
@@ -294,7 +342,8 @@ private struct SeatView: View {
             if place.front || lit { DottedRing(rx: 80 * (place.front ? 1 : place.size) / k, ry: 24 * (place.front ? 1 : place.size) / k, line: 3 / k).offset(y: -2 / k).transition(.opacity) }
             if place.sitter.here { figure.transition(sits) }
             else { Cushion(girls: girls, faint: place.sitter.standing != .waiting, size: 0.9 * s).offset(y: -16 / k).transition(.opacity) }
-            Tick(on: place.sitter.standing == .heard).offset(x: (place.front ? 36 : 34) * s, y: -place.tall * s + 16 / k)
+            // On the outer side: there his back is, and neither his face nor his book is covered.
+            Tick(on: place.sitter.standing == .heard).offset(x: (place.front ? 36 : place.x < 0 ? -34 : 34) * s, y: -place.tall * s + 16 / k)
         }
         .frame(width: max(44, 120 * s), height: max(60, 300 * s))
         .contentShape(Rectangle().size(width: max(44, 120 * s), height: max(60, 300 * s) * 0.6))
@@ -337,19 +386,39 @@ private struct Tick: View {
     }
 }
 private struct NameTag: View {
-    let name: String; let here: Bool; let me: Bool; let girls: Bool
+    let name: String; let size: CGFloat; let here: Bool; let me: Bool; let girls: Bool
+    /// The side of its owner, where it stands beside him: it has a small point towards him then, so that it is nobody else's.
+    let point: HorizontalEdge?
     /// A long name keeps its first word here; the whole of it is in the list, and is what is heard.
-    private var short: String {
+    static func short(_ name: String) -> String {
         if lineWidth(name, 12.5, .semibold) <= 70 { return name }
         guard let first = name.split(separator: " ").first, first.count < name.count else { return name }
         return String(first) + "…"
     }
+    static func width(_ name: String, _ size: CGFloat) -> CGFloat { lineWidth(short(name), size, .semibold) + 18 }
     var body: some View {
         let ink: Color = here || me || girls ? Brand.navy : .white
         let ground: Color = me ? Brand.green : here ? .white : Color.white.opacity(girls ? 0.45 : 0.2)
-        Text(short).font(.plex(12.5, .semibold)).lineLimit(1).foregroundStyle(ink).frame(height: 20).padding(.horizontal, 9)
-            .background(ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        Text(Self.short(name)).font(.custom("IBMPlexSansArabic-SemiBold", fixedSize: size)).lineLimit(1).foregroundStyle(ink).frame(height: 20).padding(.horizontal, 9)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ground)
+                    if let point { Pointer(side: point).fill(ground) }
+                }
+            }
             .shadow(color: Brand.night.opacity(here || me ? 0.25 : 0), radius: 1.5, y: 1)
+    }
+}
+private struct Pointer: Shape {
+    let side: HorizontalEdge
+    func path(in rect: CGRect) -> Path {
+        let edge: CGFloat = side == .trailing ? rect.maxX : rect.minX, out: CGFloat = side == .trailing ? 5 : -5
+        var path = Path()
+        path.move(to: CGPoint(x: edge, y: rect.midY - 5))
+        path.addLine(to: CGPoint(x: edge + out, y: rect.midY))
+        path.addLine(to: CGPoint(x: edge, y: rect.midY + 5))
+        path.closeSubpath()
+        return path
     }
 }
 private struct RimBead: View {
@@ -358,13 +427,13 @@ private struct RimBead: View {
         let edge: Color = sitter.here ? (girls ? Brand.blue : Brand.blueStrong) : Brand.blue300
         let fill: Color = sitter.standing == .heard ? Brand.green : sitter.here ? .white : Brand.blue
         ZStack {
-            if lit { Circle().fill(Color.white.opacity(0.4)).frame(width: size + 12, height: size + 12) }
             Circle().fill(fill)
             Circle().strokeBorder(edge, style: StrokeStyle(lineWidth: 1.6, dash: sitter.here ? [] : [4, 3]))
             if sitter.standing == .heard { TickLine().stroke(Brand.navy, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)).frame(width: size * 0.36, height: size * 0.26) }
             else { Text(sitter.letter).font(.custom("IBMPlexSansArabic-Bold", fixedSize: size / 2)).foregroundStyle(sitter.here ? Brand.blue : .white) }
         }
-        .frame(width: size, height: size).opacity(sitter.standing == .absent || sitter.standing == .excused ? 0.75 : 1)
+        .frame(width: size, height: size).background { if lit { Circle().fill(Color.white.opacity(0.4)).padding(-6) } }
+        .opacity(sitter.standing == .absent || sitter.standing == .excused ? 0.75 : 1)
         .accessibilityElement().accessibilityLabel(sitter.said)
     }
 }

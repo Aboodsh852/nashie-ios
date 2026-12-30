@@ -209,6 +209,7 @@ struct DockFrame<Content: View>: View {
 /// The floating dock: the tab one is on stands filled, its icon in the logo's green.
 struct Dock: View {
     @Environment(\.palette) private var p
+    @Environment(\.dynamicTypeSize) private var letters
     let tabs: [J]; let active: String; let pick: (String) -> Void
     var body: some View {
         HStack(spacing: 0) { ForEach(tabs) { tab in item(tab) } }
@@ -218,6 +219,8 @@ struct Dock: View {
             .frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity)
             // What runs on beneath the dock fades out before it.
             .background { fade.ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
+            // A page opened over the whole screen: nothing behind it is read.
+            .accessibilityHidden(Stage.shared.covers > 0)
     }
     /// Into the colour of what is behind it: a home's white sheet, or the pale paper of the others.
     private var fade: LinearGradient {
@@ -228,17 +231,22 @@ struct Dock: View {
         let id = tab.s("id") ?? ""
         let on = id == active
         let badge = tab.i("badge") ?? 0
+        // With large letters three or five words do not stand beside one another: the one in front keeps its own, the others
+        // are known by their pictures, and are read by their names as before.
+        let worded: Bool = on || letters < .xxxLarge
+        let name: String = tab.s("label") ?? ""
         return Button { UISelectionFeedbackGenerator().selectionChanged(); pick(id) } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol(tab.s("icon"))).font(.system(size: 20, weight: .medium)).foregroundStyle(on ? Brand.green : p.muted).scaleEffect(on ? 1.08 : 1).frame(height: 25)
                     .overlay(alignment: .topTrailing) { if badge > 0 { Text(ar(badge)).font(.labelS).foregroundStyle(on ? Brand.blue : Brand.navy).padding(.horizontal, 5).background(on ? .white : Brand.green, in: Capsule()).offset(x: 13, y: -6) } }
-                Text(tab.s("label") ?? "").font(.labelS).foregroundStyle(on ? .white : p.muted).lineLimit(1).minimumScaleFactor(0.7)
+                if worded { Text(name).font(.labelS).foregroundStyle(on ? .white : p.muted).lineLimit(1).minimumScaleFactor(0.7) }
             }
             .frame(maxWidth: .infinity, minHeight: 58)
             .background(on ? Brand.blue : .clear, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(Press()).animation(.spring(response: 0.3, dampingFraction: 0.75), value: on)
+        .accessibilityLabel(badge > 0 ? name + "، " + ar(badge) : name)
         .accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("tab-" + id)
     }
 }

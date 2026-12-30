@@ -228,6 +228,12 @@ enum Keychain {
         }
     }
 
+    /// Once nothing of what was kept is on its way any more: a screen asked for before that does not know of it.
+    func settled() async {
+        await flushOutbox()
+        while emptying && !Task.isCancelled { try? await Task.sleep(nanoseconds: 120_000_000) }
+    }
+
     @discardableResult func rest(_ method: String, _ path: String, body: [String: Any]) async throws -> [String: Any] {
         #if DEBUG
         if Tour.on { return [:] }

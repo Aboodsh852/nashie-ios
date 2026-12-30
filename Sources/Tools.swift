@@ -66,8 +66,9 @@ struct DrawScreen: View {
     private var pool: [Sitter] { drawPool(sitters, subs) }
     private var who: Sitter? { chosen.flatMap { id in sitters.first { $0.id == id } } }
     private var nobody: String {
-        if sitters.contains(where: { $0.standing == .heard }) { return "سُمّع لكلّ من حضر" }
-        return sitters.contains(where: \.here) ? "لا مقرّر لمن حضر" : "لم يُسجَّل حضور أحدٍ بعد"
+        let came: String = girls ? "حضرت" : "حضر"
+        if sitters.contains(where: { $0.standing == .heard }) { return "سُمّع لكلّ من " + came }
+        return sitters.contains(where: \.here) ? "لا مقرّر لمن " + came : "لم يُسجَّل حضور أحدٍ بعد"
     }
     private var go: Go {
         if pool.isEmpty && who == nil { return Go(label: "عُد إلى الحلقة", icon: "arrow.uturn.backward", short: "عُد", run: { dismiss() }) }
@@ -84,7 +85,7 @@ struct DrawScreen: View {
         .task(id: round) { await draw() }
     }
     /// «يُختار ممّن حضر ولم يُسمَّع له بعد: كريم، ووائل، وأنس.»
-    private var listed: String { (girls ? "تُختار ممّن حضرت ولم يُسمَّع لها بعد:\n" : "يُختار ممّن حضر ولم يُسمَّع له بعد:\n") + pool.map(\.name).joined(separator: "، و") + "." }
+    private var listed: String { (girls ? "تُختار ممّن حضرن ولم يُسمَّع لهنّ بعد:\n" : "يُختار ممّن حضر ولم يُسمَّع له بعد:\n") + pool.map(\.name).joined(separator: "، و") + "." }
     private func sky(_ room: SkyRoom) -> some View {
         let tall: CGFloat = room.height * 0.66, spare: CGFloat = tall - room.top - 177
         let wide: CGFloat = min(372, room.box - 18, max(240, spare * 652 / 564))
@@ -145,7 +146,7 @@ private struct ToolTop: View {
     let title: String; let top: CGFloat; let close: () -> Void
     var body: some View {
         HStack {
-            SkyButton(icon: "xmark", label: "أغلق", id: "tool-close", act: close)
+            SkyButton(icon: "xmark", label: "إغلاق", id: "tool-close", act: close)
             Spacer(minLength: 0)
             Said(title, 19, 44, .bold).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
@@ -165,7 +166,25 @@ private struct ToolTop: View {
     private(set) var over = false
     private(set) var name: String?
     @ObservationIgnored private var bell: Task<Void, Never>?
-    private init() { let kept = UserDefaults.standard.integer(forKey: "turn-minutes"); minutes = [3, 5, 7].contains(kept) ? kept : 5 }
+    private static let hour = "turn-ends", owner = "turn-name"
+    private init() {
+        let kept: Int = UserDefaults.standard.integer(forKey: "turn-minutes")
+        minutes = [3, 5, 7].contains(kept) ? kept : 5
+        #if DEBUG
+        if Tour.on || Tour.use { return }
+        #endif
+        // The system may close an app that waits behind a locked phone: the turn is found again by its hour.
+        let end: Double = UserDefaults.standard.double(forKey: Self.hour)
+        guard end > 0 else { return }
+        name = UserDefaults.standard.string(forKey: Self.owner)
+        let left: TimeInterval = Date(timeIntervalSince1970: end).timeIntervalSinceNow
+        if left > 0 { run(until: Date(timeIntervalSince1970: end)) } else { over = left > -1800; keep(nil) }
+    }
+    private func keep(_ end: Date?) {
+        let shelf = UserDefaults.standard
+        guard let end else { shelf.removeObject(forKey: Self.hour); shelf.removeObject(forKey: Self.owner); return }
+        shelf.set(end.timeIntervalSince1970, forKey: Self.hour); shelf.set(name, forKey: Self.owner)
+    }
     var running: Bool { ends != nil }
     var paused: Bool { rest != nil }
     var whole: TimeInterval { Double(minutes) * 60 }
@@ -182,7 +201,7 @@ private struct ToolTop: View {
         return ar(seconds / 60) + ":" + (part < 10 ? "٠" : "") + ar(part)
     }
     func begin(of name: String?) { self.name = name; run(for: whole) }
-    func pause() { guard ends != nil else { return }; rest = left(); ends = nil; bell?.cancel() }
+    func pause() { guard ends != nil else { return }; rest = left(); ends = nil; bell?.cancel(); keep(nil) }
     func resume() { if let rest { run(for: rest) } }
     func pick(_ value: Int) {
         minutes = value
@@ -190,16 +209,18 @@ private struct ToolTop: View {
         // Another length starts the turn again; before it began it only waits.
         if running { run(for: whole) } else { stop() }
     }
-    func stop() { bell?.cancel(); ends = nil; rest = nil; over = false }
+    func stop() { bell?.cancel(); ends = nil; rest = nil; over = false; keep(nil) }
     func clear() { stop(); name = nil }
-    private func run(for seconds: TimeInterval) {
+    private func run(for seconds: TimeInterval) { run(until: Date().addingTimeInterval(seconds)) }
+    private func run(until end: Date) {
         bell?.cancel()
-        let end = Date().addingTimeInterval(seconds)
         ends = end; rest = nil; over = false
+        keep(end)
         bell = Task { [weak self] in
-            while !Task.isCancelled && Date() < end { try? await Task.sleep(nanoseconds: UInt64(max(0.05, min(30, end.timeIntervalSinceNow)) * 1_000_000_000)) }
+            // A second at a time: while the phone is locked a sleep stands still too, and a long one would go on after it is opened.
+            while !Task.isCancelled && Date() < end { try? await Task.sleep(nanoseconds: UInt64(max(0.05, min(1, end.timeIntervalSinceNow)) * 1_000_000_000)) }
             guard !Task.isCancelled, let self, self.ends == end else { return }
-            self.ends = nil; self.over = true
+            self.ends = nil; self.over = true; self.keep(nil)
             // Once, and only for one who is there: not for a turn that ended while the app was away.
             if Date().timeIntervalSince(end) < 3 {
                 AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
@@ -264,7 +285,10 @@ private struct TurnRing: View {
                 Circle().stroke(Color.white.opacity(0.16), lineWidth: 14)
                 Circle().trim(from: 0, to: CGFloat(clock.gone(line.date))).stroke(Brand.green, style: StrokeStyle(lineWidth: 14, lineCap: .round)).modifier(FromTheTop())
                 VStack(spacing: 0) {
-                    if clock.over { Said("انتهى الدور", 34, 48, .bold).foregroundStyle(.white) }
+                    if clock.over {
+                        Said("انتهى الدور", 34, 48, .bold).foregroundStyle(.white)
+                        if let name = clock.name { Said("دور " + name, 16, 26, .medium).foregroundStyle(Brand.blue100).multilineTextAlignment(.center) }
+                    }
                     else {
                         Said(clock.said(line.date), 64, 80, .bold).foregroundStyle(.white).lineLimit(1)
                         Said(under, 16, 26, .medium).foregroundStyle(Brand.blue100).multilineTextAlignment(.center)

@@ -130,8 +130,11 @@ struct Asker {
         for (n, word) in mixed.enumerated() { offers.append(Riddle.Offer(id: n, verse: at, word: word)) }
         return Riddle(id: id, kind: .order, verse: at, out: out, offers: offers, answer: 0)
     }
-    /// «والله» and «فالله» are one word begun in two ways.
-    private func stem(_ word: String) -> String { word.count > 3 && (word.hasPrefix("و") || word.hasPrefix("ف")) ? String(word.dropFirst()) : word }
+    /// «السكينة», «والسكينة» and «سكينة» are one word to the ear.
+    private func stem(_ word: String) -> String {
+        let bare: String = word.count > 3 && (word.hasPrefix("و") || word.hasPrefix("ف")) ? String(word.dropFirst()) : word
+        return bare.count > 4 && bare.hasPrefix("ال") ? String(bare.dropFirst(2)) : bare
+    }
     private mutating func fill(_ at: Int, _ id: Int) -> Riddle? {
         let mine: [String] = bare[at]
         // Not the first, and not a particle.
@@ -236,12 +239,16 @@ struct Asker {
             // Of a long passage three pages, other ones each time.
             let whole: [Int] = Array(pageOf(from)...max(pageOf(from), pageOf(to)))
             let begin: Int = whole.count > 3 ? Int.random(in: 0...(whole.count - 3)) : 0
-            var all: [Ayah] = []
+            var all: [Ayah] = [], missing: Error?
             for number in whole[begin..<min(whole.count, begin + 3)] {
-                let page = try await MushafStore.shared.readable(number)
-                all += ayahsIn(page.words, font: page.font)
+                // With no network the pages that the phone holds are enough; it fails only where it holds none of them.
+                do {
+                    let page = try await MushafStore.shared.readable(number)
+                    all += ayahsIn(page.words, font: page.font)
+                } catch { missing = error }
             }
             guard mine == turn else { return }
+            if all.isEmpty, let missing { throw missing }
             verses = passageOf(all, from, to)
             await ask()
         } catch { if mine == turn { phase = .failed } }
@@ -299,7 +306,7 @@ struct Asker {
             if misses == 2 && !hard.contains(riddle.id) { hard.append(riddle.id) }
             if misses >= 2 && riddle.kind != .order, let right = riddle.offers.first(where: { $0.id == riddle.answer }) {
                 shown = true
-                UIAccessibility.post(notification: .announcement, argument: "هذا مكانها: " + offerSaid(right))
+                UIAccessibility.post(notification: .announcement, argument: "هي: " + offerSaid(right))
                 fill(right, riddle, still, wait: 2_600_000_000)
             } else { UIAccessibility.post(notification: .announcement, argument: speak("ليست هي، جرّب غيرها", "ليست هي، جرّبي غيرها")) }
         }
@@ -373,14 +380,14 @@ struct Challenge: View {
     var body: some View {
         // One thing for all of the game: what appears and leaves is the page itself, not its question.
         ZStack {
-            if game.phase == .ended { ChallengeEnd(game: game, girl: session.girl, passage: passage, close: { dismiss() }) }
+            if game.phase == .ended { ChallengeEnd(game: game, girl: session.girl, passage: passage, close: { dismiss() }, other: { asking = true }) }
             else { question }
         }
         .onAppear(perform: begin)
         .onDisappear { game.leave(); StatusLight.set("challenge", false) }
         // The end is a page of its own, and says for itself what stands under the clock.
         .onChange(of: game.phase == .ended) { _, over in StatusLight.set("challenge", !over) }
-        .confirmationDialog("من أين؟", isPresented: $asking, titleVisibility: .visible) {
+        .confirmationDialog(speak("من أين تريد التحدّي؟", "من أين تريدين التحدّي؟"), isPresented: $asking, titleVisibility: .visible) {
             ForEach(start.passages) { one in Button(named(one)) { play(one.from, one.to) } }
             Button("مقطعٌ آخر") { picking = true }
             Button("تراجع", role: .cancel) {}
@@ -431,7 +438,7 @@ struct Challenge: View {
     private func head(_ top: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack {
-                SkyButton(icon: "xmark", label: speak("أغلق", "أغلقي"), id: "challenge-close") { dismiss() }
+                SkyButton(icon: "xmark", label: "إغلاق", id: "challenge-close") { dismiss() }
                 Spacer(minLength: 0)
                 FiveSteps(at: game.phase == .asking ? game.at : 0, of: max(1, game.phase == .asking ? game.riddles.count : 5))
                 Spacer(minLength: 0)
@@ -445,15 +452,18 @@ struct Challenge: View {
     @ViewBuilder private var board: some View {
         switch game.phase {
         case .asking: if let riddle = game.riddle, let ayah = game.ayah { RiddleBoard(game: game, riddle: riddle, ayah: ayah).id(riddle.id).transition(.opacity) }
-        case .failed: trouble(speak("تعذّر تحميل الآيات؛ تأكّد من الاتصال.", "تعذّر تحميل الآيات؛ تأكّدي من الاتصال."), "حاول مرّةً أخرى") { play(game.span.from, game.span.to) }
-        case .short: trouble("هذا المقطع قصيرٌ على الأسئلة.", speak("اختر مقطعاً آخر", "اختاري مقطعاً آخر")) { picking = true }
+        case .failed: trouble("تعذّر فتح الصفحة", "يلزمها اتصالٌ بالشبكة في المرّة الأولى.", speak("حاول مرّةً أخرى", "حاولي مرّةً أخرى")) { play(game.span.from, game.span.to) }
+        case .short: trouble("هذا المقطع قصير", speak("اختر مقطعاً أطول منه.", "اختاري مقطعاً أطول منه."), speak("اختر المقطع", "اختاري المقطع")) { picking = true }
         case .loading: ProgressView().tint(p.accent).controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .choosing, .ended: Color.clear
         }
     }
-    private func trouble(_ why: String, _ way: String, _ act: @escaping () -> Void) -> some View {
+    private func trouble(_ what: String, _ why: String, _ way: String, _ act: @escaping () -> Void) -> some View {
         VStack(spacing: 18) {
-            Said(why, 17, 28, .medium).foregroundStyle(p.head).multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                Said(what, 20, 30, .bold).foregroundStyle(p.head)
+                Said(why, 16, 26, .medium).foregroundStyle(p.muted)
+            }.multilineTextAlignment(.center)
             SoftButton(label: way, act: act).frame(maxWidth: 280)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -481,18 +491,30 @@ struct FiveSteps: View {
     }
 }
 
+/// Which words stand on which line, and how wide each line is. The number of a verse never stands on a line of its own: it goes
+/// with the last word, whichever line that is on.
+func verseLines(_ wide: [CGFloat], gap: CGFloat, room: CGFloat, numbered: Bool) -> [(items: [Int], width: CGFloat)] {
+    var out: [(items: [Int], width: CGFloat)] = [(items: [], width: 0)]
+    var index = 0
+    while index < wide.count {
+        let paired: Bool = numbered && index == wide.count - 2
+        let group: [Int] = paired ? [index, index + 1] : [index]
+        let own: CGFloat = paired ? wide[index] + gap + wide[index + 1] : wide[index]
+        let last: Int = out.count - 1
+        let grown: CGFloat = out[last].items.isEmpty ? own : out[last].width + gap + own
+        if grown > room && !out[last].items.isEmpty { out.append((items: group, width: own)) } else { out[last].items += group; out[last].width = grown }
+        index += group.count
+    }
+    return out
+}
 /// Words that run from the right, line after line, each line in the middle of its row.
 struct CentredLines: Layout {
     var gap: CGFloat; var line: CGFloat
+    /// Its last piece is the verse's number.
+    var numbered = false
     private func rows(_ width: CGFloat, _ subviews: Subviews) -> [(items: [Int], width: CGFloat)] {
-        var out: [(items: [Int], width: CGFloat)] = [(items: [], width: 0)]
-        for index in subviews.indices {
-            let wide: CGFloat = subviews[index].sizeThatFits(.unspecified).width
-            let last: Int = out.count - 1
-            let grown: CGFloat = out[last].items.isEmpty ? wide : out[last].width + gap + wide
-            if grown > width && !out[last].items.isEmpty { out.append((items: [index], width: wide)) } else { out[last].items.append(index); out[last].width = grown }
-        }
-        return out
+        let wide: [CGFloat] = subviews.map { $0.sizeThatFits(.unspecified).width }
+        return verseLines(wide, gap: gap, room: width, numbered: numbered)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let list = rows(proposal.width ?? .infinity, subviews)
@@ -545,18 +567,34 @@ private struct RiddleBoard: View {
     var body: some View {
         VStack(spacing: 18) {
             VerseBoard(game: game, riddle: riddle, ayah: ayah, flight: flight)
-            Said(ask, 16, 26, .medium).foregroundStyle(p.muted).multilineTextAlignment(.center)
-            if riddle.kind == .next { VStack(spacing: 10) { ForEach(riddle.offers) { one in VerseTile(game: game, riddle: riddle, offer: one) } } }
-            else {
-                Tray { ForEach(game.left) { one in WordTile(game: game, riddle: riddle, offer: one, flight: flight).transition(.opacity) } }
-                    // The verse does not move while its last words are on their way.
-                    .frame(minHeight: riddle.offers.count > 3 ? 196 : 92, alignment: .bottom)
+            // The verse does not move while its last words are on their way: the room of all of them is kept, and what is
+            // still offered stands at its foot with its question right over it.
+            ZStack(alignment: .bottom) {
+                VStack(spacing: 18) { question; Color.clear.frame(height: most) }.hidden()
+                VStack(spacing: 18) { question; choices }
             }
         }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
+    private var question: some View { Said(ask, 16, 26, .medium).foregroundStyle(p.muted).multilineTextAlignment(.center) }
+    /// The height of all that is offered at first.
+    private var most: CGFloat { riddle.kind == .next ? 212 : riddle.offers.count > 3 ? 196 : 92 }
+    @ViewBuilder private var choices: some View {
+        switch riddle.kind {
+        case .next: VStack(spacing: 10) { ForEach(riddle.offers) { one in VerseTile(game: game, riddle: riddle, offer: one) } }
+        case .order: Tray { ForEach(game.left) { one in WordTile(game: game, riddle: riddle, offer: one, flight: flight).transition(.opacity) } }
+        // The two that are left stay where they were, and as wide as they were.
+        case .fill: Tray { ForEach(riddle.offers) { one in fillTile(one) } }
+        }
+    }
+    @ViewBuilder private func fillTile(_ one: Riddle.Offer) -> some View {
+        if game.placed.values.contains(one.id) { Color.clear } else { WordTile(game: game, riddle: riddle, offer: one, flight: flight).transition(.opacity) }
+    }
     private var ask: String {
         switch riddle.kind {
-        case .order: return speak("المس الكلمة التي تليها", "المسي الكلمة التي تليها")
+        case .order:
+            // With all of its words taken out there is nothing yet for the first to follow.
+            if game.filled == 0 && riddle.out.first == 0 { return speak("المس أوّل كلمة", "المسي أوّل كلمة") }
+            return speak("المس الكلمة التي تليها", "المسي الكلمة التي تليها")
         case .fill: return "أيّ كلمةٍ مكانها؟"
         case .next: return "أيّ آيةٍ بعدها؟"
         }
@@ -577,13 +615,13 @@ private struct VerseBoard: View {
         let all: [Word] = ayah.words + (ayah.sign.map { [$0] } ?? [])
         for size in Self.sizes {
             let font: UIFont = UIFont(name: ayah.font, size: size) ?? UIFont.systemFont(ofSize: size)
-            var rows: CGFloat = 1, x: CGFloat = 0
+            var wide: [CGFloat] = []
             for (at, word) in all.enumerated() {
                 let glyph: CGFloat = (word.glyph as NSString).size(withAttributes: [NSAttributedString.Key.font: font]).width
-                let wide: CGFloat = riddle.out.contains(at) ? max(glyph, place(size).width) : glyph
-                if x > 0 && x + gap(size) + wide > room.width { rows += 1; x = wide } else { x += (x > 0 ? gap(size) : 0) + wide }
+                wide.append(riddle.out.contains(at) ? max(glyph, place(size).width) : glyph)
             }
-            if rows * line(size) <= room.height { return size }
+            let rows: Int = verseLines(wide, gap: gap(size), room: room.width, numbered: ayah.sign != nil).count
+            if CGFloat(rows) * line(size) <= room.height { return size }
         }
         return Self.sizes[Self.sizes.count - 1]
     }
@@ -592,7 +630,7 @@ private struct VerseBoard: View {
             let size: CGFloat = fit(geo.size)
             ScrollViewReader { reader in
                 ScrollView(.vertical, showsIndicators: false) {
-                    CentredLines(gap: gap(size), line: line(size)) {
+                    CentredLines(gap: gap(size), line: line(size), numbered: ayah.sign != nil) {
                         ForEach(Array(ayah.words.enumerated()), id: \.offset) { at, word in piece(at, word, size) }
                         if let sign = ayah.sign { VerseSign(sign: sign, font: ayah.font, size: size) }
                     }
@@ -688,7 +726,7 @@ private struct VerseTile: View {
 /* ——— The end: calm, and what was hard once more if he wishes ——— */
 private struct ChallengeEnd: View {
     @Environment(\.palette) private var p
-    let game: Contest; let girl: Bool; let passage: String; let close: () -> Void
+    let game: Contest; let girl: Bool; let passage: String; let close: () -> Void; let other: () -> Void
     private var go: Go {
         switch game.hardCount {
         case 0: return Go(label: "تحدٍّ آخر", icon: "shuffle", short: "تحدٍّ آخر", run: { Task { await game.ask() } })
@@ -697,7 +735,7 @@ private struct ChallengeEnd: View {
         }
     }
     private var many: String {
-        let names: [String] = ["", "واحداً", "اثنين", "ثلاثة", "أربعة", "خمسة"]
+        let names: [String] = ["", "سؤالاً واحداً", "سؤالين", "ثلاثة", "أربعة", "خمسة"]
         return names.indices.contains(game.riddles.count) ? names[game.riddles.count] : ar(game.riddles.count)
     }
     private var need: String {
@@ -712,6 +750,7 @@ private struct ChallengeEnd: View {
                     Said(need, 18, 28, .bold).foregroundStyle(p.head).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).padding(.top, 16)
                     ForEach(game.hardVerses) { one in HardVerse(ayah: one).padding(.top, 12) }
                 }
+                QuietLine(label: "مقطعٌ آخر", act: other).padding(.top, 14)
             }.frame(maxWidth: 560).padding(.horizontal, 24)
         }
     }
@@ -719,7 +758,7 @@ private struct ChallengeEnd: View {
         let wide: CGFloat = room.small ? 120 : 160, rug: CGFloat = wide * 1.4, middle: CGFloat = room.box / 2
         return VStack(spacing: 0) {
             HStack {
-                SkyButton(icon: "xmark", label: speak("أغلق", "أغلقي"), id: "challenge-close", act: close)
+                SkyButton(icon: "xmark", label: "إغلاق", id: "challenge-close", act: close)
                 Spacer(minLength: 0)
                 FiveSteps(at: game.riddles.count, of: max(1, game.riddles.count))
                 Spacer(minLength: 0)
@@ -749,7 +788,7 @@ private struct HardVerse: View {
     var body: some View {
         VStack(spacing: 0) {
             Said(ayah.place, 14, 22, .medium).foregroundStyle(p.muted)
-            CentredLines(gap: 5.5, line: 52) {
+            CentredLines(gap: 5.5, line: 52, numbered: ayah.sign != nil) {
                 ForEach(ayah.words) { word in Text(word.glyph).font(.custom(ayah.font, fixedSize: 28)).foregroundStyle(p.head).fixedSize() }
                 if let sign = ayah.sign { VerseSign(sign: sign, font: ayah.font, size: 28) }
             }.environment(\.layoutDirection, .rightToLeft)
