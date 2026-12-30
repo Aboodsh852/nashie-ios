@@ -34,13 +34,17 @@ jobs:
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository, key: robolectric-14 }
       # The phone the pictures are drawn on. Maven Central turns GitHub's machines away when many ask (429): then from Google's mirror of it, and the sum must agree.
-      - run: |
-          v=14-robolectric-10818077-i7; n=android-all-instrumented; d=~/.m2/repository/org/robolectric/$n/$v; mkdir -p $d; cd $d
+      # Its story comes back with the results (phone.txt); the tests are asked in any case.
+      - shell: bash {0}
+        run: |
+          mkdir -p out; exec > out/phone.txt 2>&1; set -x
+          v=14-robolectric-10818077-i7; n=android-all-instrumented; d=$HOME/.m2/repository/org/robolectric/$n/$v; mkdir -p "$d"; cd "$d" || exit 0; ls -la
           for f in pom.sha512 pom jar.sha512 jar; do
-            [ -s $n-$v.$f ] && continue
-            for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do curl -fsS --retry 2 --retry-delay 5 -o $n-$v.$f $from/org/robolectric/$n/$v/$n-$v.$f && break; done
+            for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+              [ -s $n-$v.$f ] || curl -fsSL --max-time 240 -o $n-$v.$f $from/org/robolectric/$n/$v/$n-$v.$f || rm -f $n-$v.$f
+            done
           done
-          for f in pom jar; do echo "$(cut -c1-128 $n-$v.$f.sha512)  $n-$v.$f" | sha512sum -c - || { rm -f $n-$v.$f*; exit 1; }; done
+          for f in pom jar; do echo "$(head -c 128 $n-$v.$f.sha512)  $n-$v.$f" | sha512sum -c - || rm -f $n-$v.$f; done; ls -la
       - run: mkdir -p out && chmod +x gradlew && ./gradlew testDebugUnitTest --continue --console=plain > out/tests.txt 2>&1
       - if: ${{ !cancelled() }}
         run: cp -r app/build/capture-studio out/ 2>/dev/null || true; cp app/build/test-results/testDebugUnitTest/*.xml out/ 2>/dev/null || true
