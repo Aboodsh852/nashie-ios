@@ -1,0 +1,108 @@
+Downloading https://services.gradle.org/distributions/gradle-8.14.3-all.zip
+.....................10%.....................20%......................30%.....................40%......................50%.....................60%.....................70%......................80%.....................90%......................100%
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:buildKotlinToolingMetadata
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:generateReleaseBuildConfig
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:checkReleaseAarMetadata
+> Task :app:processReleaseNavigationResources
+> Task :app:generateReleaseResValues
+> Task :app:compileReleaseNavigationResources
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseManifestForPackage
+> Task :app:mergeExtDexRelease
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:extractProguardFiles
+> Task :app:processReleaseResources
+> Task :app:compressReleaseAssets
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Challenge.kt:85:125 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Challenge.kt:368:52 Parameter 'room' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Faster.kt:56:101 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Forms.kt:164:80 'constructor Locale(String!, String!)' is deprecated. Deprecated in Java
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Garden.kt:96:138 Parameter 'back' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:354:45 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:354:219 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:652:108 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:667:79 Parameter 'girl' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:720:56 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:739:99 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:747:259 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Look.kt:450:46 Parameter 'place' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Mushaf.kt:569:43 Parameter 'onShell' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Mushaf.kt:603:9 Variable 'p' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Mushaf.kt:798:25 Name shadowed: line
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Reads.kt:85:78 Unnecessary safe call on a non-null receiver of type Circle?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Remind.kt:133:75 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Theme.kt:91:31 'EventNote: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.EventNote
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Voice.kt:137:83 Unnecessary safe call on a non-null receiver of type JsonObject?
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:dexBuilderRelease
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeDexRelease
+> Task :app:processReleaseJavaRes
+> Task :app:compileReleaseArtProfile
+> Task :app:mergeReleaseJavaResource
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798715501423.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/nashie-ios/nashie-ios/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 3m 15s
+52 actionable tasks: 52 executed

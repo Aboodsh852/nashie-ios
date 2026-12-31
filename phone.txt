@@ -1,0 +1,51 @@
++ v=14-robolectric-10818077-i7
++ n=android-all-instrumented
++ d=/home/runner/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7
++ mkdir -p /home/runner/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7
++ cd /home/runner/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7
++ ls -la
+total 147620
+drwxr-xr-x 2 runner runner      4096 Dec 30 16:11 .
+drwxr-xr-x 3 runner runner      4096 Dec 30 16:11 ..
+-rw-r--r-- 1 runner runner 151142227 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.jar
+-rw-r--r-- 1 runner runner       128 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.jar.sha512
+-rw-r--r-- 1 runner runner      1391 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.pom
+-rw-r--r-- 1 runner runner       128 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.pom.sha512
++ for f in pom.sha512 pom jar.sha512 jar
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.pom.sha512 ']'
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.pom.sha512 ']'
++ for f in pom.sha512 pom jar.sha512 jar
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.pom ']'
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.pom ']'
++ for f in pom.sha512 pom jar.sha512 jar
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.jar.sha512 ']'
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.jar.sha512 ']'
++ for f in pom.sha512 pom jar.sha512 jar
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.jar ']'
++ for from in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2
++ '[' -s android-all-instrumented-14-robolectric-10818077-i7.jar ']'
++ for f in pom jar
++ sha512sum -c -
+++ head -c 128 android-all-instrumented-14-robolectric-10818077-i7.pom.sha512
++ echo 'fb97a3028bb1eb4c4b3d1ab9c23c8b6b245842139f76194afc16afe002a212c2f93baff400a83cb6f35e525d0753e5b13aeda172fbdf0f628b25d21aa4a065d6  android-all-instrumented-14-robolectric-10818077-i7.pom'
+android-all-instrumented-14-robolectric-10818077-i7.pom: OK
++ for f in pom jar
++ sha512sum -c -
+++ head -c 128 android-all-instrumented-14-robolectric-10818077-i7.jar.sha512
++ echo '7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455  android-all-instrumented-14-robolectric-10818077-i7.jar'
+android-all-instrumented-14-robolectric-10818077-i7.jar: OK
++ ls -la
+total 147620
+drwxr-xr-x 2 runner runner      4096 Dec 30 16:11 .
+drwxr-xr-x 3 runner runner      4096 Dec 30 16:11 ..
+-rw-r--r-- 1 runner runner 151142227 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.jar
+-rw-r--r-- 1 runner runner       128 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.jar.sha512
+-rw-r--r-- 1 runner runner      1391 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.pom
+-rw-r--r-- 1 runner runner       128 Dec 30 16:11 android-all-instrumented-14-robolectric-10818077-i7.pom.sha512

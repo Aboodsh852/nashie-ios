@@ -1,0 +1,88 @@
+Downloading https://services.gradle.org/distributions/gradle-8.14.3-all.zip
+.....................10%.....................20%......................30%.....................40%......................50%.....................60%.....................70%......................80%.....................90%......................100%
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:checkDebugAarMetadata
+> Task :app:processDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :app:compileDebugNavigationResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebug
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets
+> Task :app:processDebugUnitTestManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Challenge.kt:85:125 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Challenge.kt:368:52 Parameter 'room' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Faster.kt:56:101 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Forms.kt:164:80 'constructor Locale(String!, String!)' is deprecated. Deprecated in Java
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Garden.kt:96:138 Parameter 'back' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:354:45 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:354:219 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:652:108 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:667:79 Parameter 'girl' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:720:56 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:739:99 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Home.kt:747:259 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Look.kt:450:46 Parameter 'place' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Mushaf.kt:569:43 Parameter 'onShell' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Mushaf.kt:603:9 Variable 'p' is never used
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Mushaf.kt:798:25 Name shadowed: line
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Reads.kt:85:78 Unnecessary safe call on a non-null receiver of type Circle?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Remind.kt:133:75 Unnecessary safe call on a non-null receiver of type JsonObject?
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Theme.kt:91:31 'EventNote: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.EventNote
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/main/java/org/alerteqaa/nashie/Voice.kt:137:83 Unnecessary safe call on a non-null receiver of type JsonObject?
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/runner/work/nashie-ios/nashie-ios/app/src/test/java/org/alerteqaa/nashie/LogicTest.kt:575:272 No cast needed
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798715524343.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/nashie-ios/nashie-ios/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 8m 22s
+32 actionable tasks: 32 executed
