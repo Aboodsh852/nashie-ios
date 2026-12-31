@@ -69,7 +69,7 @@ def olive(state, who, rng):
 
 # ——— fig ———
 def fig(state, who, rng):
-    leaf_m = leaf_mat('fig-leaf', [(0.032, 0.070, 0.014), (0.050, 0.100, 0.018), (0.076, 0.136, 0.024), (0.115, 0.178, 0.036)], (0.13, 0.19, 0.07), (0.26, 0.42, 0.03), rough=0.62, gloss=0.22, share=0.33, young=(0.16, 0.25, 0.06), rib=0.4)
+    leaf_m = leaf_mat('fig-leaf', [(0.032, 0.070, 0.014), (0.050, 0.100, 0.018), (0.076, 0.136, 0.024), (0.115, 0.178, 0.036)], (0.085, 0.135, 0.042), (0.26, 0.42, 0.03), rough=0.66, gloss=0.12, share=0.33, young=(0.16, 0.25, 0.06), rib=0.4)
     bark_m = skin_mat('fig-bark', 'japanese_hackberry_bark', tint=(1.0, 0.95, 0.86), tone=0.92, sat=0.45, bump=0.45, deep=0.015); fruit_m = plain_mat('fig-fruit', None, 0.42, 0.45, vary=[(0.030, 0.008, 0.040), (0.060, 0.012, 0.065), (0.115, 0.020, 0.085), (0.16, 0.045, 0.075)], coat=0.1, bumpy=0.15); W, L, F = Geo(), Geo(), Geo(); b = who == 'b'
     if state == 1: seedling(FIG_LEAF, 0.105, rng, W, L, 0.34, 2, (0.03, 0.06), False, 0.8)
     else:
@@ -168,7 +168,7 @@ def bunch(F, K, at, rng, long=0.27, wide=0.085):
 
 
 def vine(state, who, rng):
-    leaf_m = leaf_mat('vine-leaf', [(0.030, 0.066, 0.010), (0.050, 0.098, 0.014), (0.080, 0.140, 0.020), (0.125, 0.190, 0.030)], (0.115, 0.17, 0.055), (0.30, 0.46, 0.025), rough=0.60, gloss=0.22, share=0.36, young=(0.22, 0.29, 0.07), rib=0.35)
+    leaf_m = leaf_mat('vine-leaf', [(0.030, 0.066, 0.010), (0.050, 0.098, 0.014), (0.080, 0.140, 0.020), (0.125, 0.190, 0.030)], (0.080, 0.128, 0.036), (0.30, 0.46, 0.025), rough=0.64, gloss=0.14, share=0.36, young=(0.22, 0.29, 0.07), rib=0.35)
     bark_m = skin_mat('vine-bark', 'japanese_cedar_bark', tint=(1.0, 0.93, 0.84), tone=2.1, sat=0.55, bump=1.0, deep=0.03, size='1k'); post_m = skin_mat('timber', 'wood_planks_grey', tint=(1.0, 0.86, 0.68), tone=2.1, sat=0.8, bump=0.8, deep=0.006, stain=0.25, size='1k')
     fruit_m, n = material('grape'); c = n.ramp(n.attr('rnd'), [(0, (0.022, 0.008, 0.045)), (0.5, (0.045, 0.012, 0.070)), (0.85, (0.085, 0.018, 0.085)), (1, (0.15, 0.03, 0.08))]); c = n.mix(n.ramp(n.noise(42, 3), [(0.42, (0.04, 0.04, 0.04)), (0.72, (0.20, 0.20, 0.20))]), c, (0.17, 0.15, 0.30)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=0.36); p.inputs['Specular IOR Level'].default_value = 0.5; p.inputs['Subsurface Weight'].default_value = 0.15; p.inputs['Subsurface Scale'].default_value = 0.01; p.inputs['Subsurface Radius'].default_value = (0.6, 0.1, 0.5); n.out(p)
     W, L, F, K, B = Geo(), Geo(), Geo(), Geo(), Geo(); b = who == 'b'; spin = -17 if not b else 14

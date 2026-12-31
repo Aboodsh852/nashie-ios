@@ -32,7 +32,7 @@ def bezier(p, n): t = np.linspace(0, 1, n)[:, None]; a, b, c, d = [np.array(q, f
 
 
 def open_stream():
-    q = np.concatenate([bezier([(1.10, 0.600), (0.76, 0.600), (0.60, 0.665), (0.38, 0.650)], 90), bezier([(0.38, 0.650), (0.22, 0.640), (0.10, 0.700), (-0.10, 0.690)], 60)[1:]]); d = far_of(q[:, 1]); x = (q[:, 0] - 0.5) * d * SPAN / RATIO; x = x + 0.35 * noise(np.stack([x * 0.45, d * 0.45, x * 0], -1), 8); z = lie(x, d); k = np.ones(9) / 9; z = np.convolve(np.pad(z, 4, mode='edge'), k, 'valid'); STREAM.update(x=x, d=d, z=z, wide=0.62 + 0.16 * noise(np.stack([x * 0.4, x * 0 + 3, x * 0], -1), 9))
+    q = np.concatenate([bezier([(1.10, 0.600), (0.76, 0.600), (0.60, 0.665), (0.38, 0.650)], 90), bezier([(0.38, 0.650), (0.22, 0.640), (0.10, 0.700), (-0.10, 0.690)], 60)[1:]]); d = far_of(q[:, 1]); x = (q[:, 0] - 0.5) * d * SPAN / RATIO; x = x + 0.35 * noise(np.stack([x * 0.45, d * 0.45, x * 0], -1), 8); z = lie(x, d); k = np.ones(9) / 9; z = np.convolve(np.pad(z, 4, mode='edge'), k, 'valid'); STREAM.update(x=x, d=d, z=z, wide=1.75 + 0.55 * noise(np.stack([x * 0.4, x * 0 + 3, x * 0], -1), 9))
 
 
 def from_stream(x, d):
@@ -45,7 +45,7 @@ def from_stream(x, d):
 def ground_at(x, d):
     z = lie(x, d)
     if not STREAM: return z
-    s, w = from_stream(x, d); t = np.clip((3.2 - s) / 2.0, 0, 1); t = t * t * (3 - 2 * t); c = np.clip((1.35 - s) / 0.75, 0, 1); return z * (1 - t) + (w - 0.02) * t - 0.30 * c * c * (3 - 2 * c)
+    s, w = from_stream(x, d); t = np.clip((2.0 - s) / 0.85, 0, 1); t = t * t * (3 - 2 * t); c = np.clip((1.10 - s) / 0.25, 0, 1); return z * (1 - t) + (w - 0.02) * t - 0.30 * c * c * (3 - 2 * c)
 
 
 def sheet(name, d0, d1, nd, nx, height, mat, wide=0.62):
@@ -89,26 +89,26 @@ def meadow(rng, W, H, density=1.0):
         tall = [(0.05, 0.15), (0.05, 0.17), (0.06, 0.21), (0.04, 0.12), (0.06, 0.19), (0.05, 0.15), (0.10, 0.34)][k]; g = grass_blades(rng, 900 if k < 6 else 260, disc, tall, (0.004, 0.008), 0.55, [0.06, 0.12, 0.10, 0.04, 0.2, 0.08, 0.5][k]); child = g.build(f'patch{k}', gm); m = int((9500 if k < 6 else 3600) * density); P = spots(m, 34, 230)
         if k == 6: P = P[noise(P * [0.12, 0.05, 0], 31) > 0.12]
         size = rng.uniform(0.75, 1.25, len(P)) * np.clip(P[:, 1] / 80, 0.8, 1.5)
-        if STREAM: size = np.where(from_stream(P[:, 0], P[:, 1])[0] < 1.12 + 0.2 * noise(P * [2, 2, 0], 6), 1e-4, size)
+        if STREAM: size = np.where(from_stream(P[:, 0], P[:, 1])[0] < 1.10 + 0.08 * noise(P * [2, 2, 0], 6), 1e-4, size); s, _ = from_stream(P[:, 0], P[:, 1]); size = np.where((s < 1.7) & (size > 1e-3), size * 0.55, size)
         strew(f'lawn{k}', P, size, child, rng)
     for k, (colour, size, tall, m, cut) in enumerate([((0.82, 0.82, 0.78), 0.016, (0.08, 0.2), 520, 0.14), ((0.80, 0.60, 0.05), 0.013, (0.07, 0.18), 700, 0.18), ((0.35, 0.22, 0.60), 0.012, (0.08, 0.2), 380, 0.2)]):
-        child = daisies(rng, 26, 0.6, colour, size, tall).build(f'flower{k}', plain_mat(f'flower{k}', colour, 0.7, 0.2, haze=True)); P = spots(int(m * 2.4), 34, 150); P = P[noise(P * [0.16, 0.07, 0], 50 + k) > cut]; size = rng.uniform(0.7, 1.3, len(P)); size = np.where(from_stream(P[:, 0], P[:, 1])[0] < 2.2, 1e-4, size) if STREAM else size; strew(f'field{k}', P, size, child, rng)
+        child = daisies(rng, 26, 0.6, colour, size, tall).build(f'flower{k}', plain_mat(f'flower{k}', colour, 0.7, 0.2, haze=True)); P = spots(int(m * 2.4), 34, 150); P = P[noise(P * [0.16, 0.07, 0], 50 + k) > cut]; size = rng.uniform(0.7, 1.3, len(P)); size = np.where(from_stream(P[:, 0], P[:, 1])[0] < 1.7, 1e-4, size) if STREAM else size; strew(f'field{k}', P, size, child, rng)
     hills(rng, density)
     if STREAM: water(gm)
 
 
 def water(gm):
     """The water itself, the stones it runs between, and the taller grass that drinks from it."""
-    rng = np.random.default_rng(77); m, n = material('stream'); w = n.noise(3.2, 4); f = n.ramp(n.noise(1.4, 5), [(0.60, (0, 0, 0)), (0.74, (0.6, 0.6, 0.6))]); p = n('ShaderNodeBsdfPrincipled', Base_Color=n.mix(f, (0.035, 0.085, 0.095), (0.75, 0.80, 0.82)), Roughness=0.06, Normal=n('ShaderNodeBump', Strength=0.35, Distance=0.05, Height=w)); p.inputs['Specular IOR Level'].default_value = 0.9; n.out(p, True); x, d, z, h = (STREAM[k] for k in ('x', 'd', 'z', 'wide')); t = unit(np.stack([np.gradient(x), np.gradient(d)], -1)); s = np.stack([-t[:, 1], t[:, 0]], -1); u = np.linspace(-1.5, 1.5, 9); V = np.stack([x[:, None] + s[:, :1] * u * h[:, None], d[:, None] + s[:, 1:] * u * h[:, None], np.repeat(z[:, None] - 0.13, 9, 1)], -1); i = np.arange(len(x) - 1)[:, None] * 9 + np.arange(8)[None]; g = Geo(); g.add(V.reshape(-1, 3), np.stack([i, i + 1, i + 10, i + 9], -1).reshape(-1, 4)); g.build('stream', m)
-    g = Geo(); q = 620; k = rng.integers(0, len(x), q); o = rng.choice([-1, 1], q) * rng.normal(1.02, 0.16, q) * h[k]; o = np.where(rng.random(q) < 0.10, rng.uniform(-0.8, 0.8, q) * h[k], o); P = np.stack([x[k] + s[k, 0] * o, d[k] + s[k, 1] * o, z[k] - 0.10 + rng.uniform(-0.03, 0.03, q)], -1); v, f, uv = ball(8, 10); v = v * (1 + 0.25 * fbm(v * 2.5, 2, 4)[:, None]); scatter(g, (v, f, uv), P, rng.normal(size=(q, 3)) * [1, 1, 0.25], rng.normal(size=(q, 3)) * 0.3 + [0, 0, 1], rng.lognormal(math.log(0.17), 0.5, q), rng.random(q), wide=1.1); g.build('pebbles', plain_mat('pebble', None, 0.75, 0.3, vary=[(0.16, 0.15, 0.13), (0.30, 0.28, 0.24), (0.46, 0.43, 0.37)], haze=True))
+    rng = np.random.default_rng(77); m, n = material('stream'); w = n.noise(3.2, 4); f = n.ramp(n.noise(1.4, 5), [(0.60, (0, 0, 0)), (0.74, (0.6, 0.6, 0.6))]); p = n('ShaderNodeBsdfPrincipled', Base_Color=n.mix(f, (0.035, 0.085, 0.095), (0.75, 0.80, 0.82)), Roughness=0.06, Normal=n('ShaderNodeBump', Strength=0.35, Distance=0.05, Height=w)); p.inputs['Specular IOR Level'].default_value = 0.9; n.out(p, True); x, d, z, h = (STREAM[k] for k in ('x', 'd', 'z', 'wide')); t = unit(np.stack([np.gradient(x), np.gradient(d)], -1)); s = np.stack([-t[:, 1], t[:, 0]], -1); u = np.linspace(-1.12, 1.12, 9); V = np.stack([x[:, None] + s[:, :1] * u * h[:, None], d[:, None] + s[:, 1:] * u * h[:, None], np.repeat(z[:, None] - 0.075, 9, 1)], -1); i = np.arange(len(x) - 1)[:, None] * 9 + np.arange(8)[None]; g = Geo(); g.add(V.reshape(-1, 3), np.stack([i, i + 1, i + 10, i + 9], -1).reshape(-1, 4)); g.build('stream', m)
+    g = Geo(); q = 900; k = rng.integers(0, len(x), q); o = rng.choice([-1, 1], q) * rng.normal(1.03, 0.045, q) * h[k]; o = np.where(rng.random(q) < 0.06, rng.uniform(-0.8, 0.8, q) * h[k], o); P = np.stack([x[k] + s[k, 0] * o, d[k] + s[k, 1] * o, z[k] - 0.09 + rng.uniform(-0.03, 0.02, q)], -1); v, f, uv = ball(8, 10); v = v * (1 + 0.25 * fbm(v * 2.5, 2, 4)[:, None]); scatter(g, (v, f, uv), P, rng.normal(size=(q, 3)) * [1, 1, 0.25], rng.normal(size=(q, 3)) * 0.3 + [0, 0, 1], rng.lognormal(math.log(0.13), 0.45, q), rng.random(q), wide=1.1); g.build('pebbles', plain_mat('pebble', None, 0.75, 0.3, vary=[(0.055, 0.050, 0.042), (0.105, 0.097, 0.080), (0.19, 0.175, 0.145)], haze=True))
     def tuft(n): a = rng.uniform(0, 6.283, n); r = 0.16 * np.sqrt(rng.random(n)); return np.stack([np.cos(a) * r, np.sin(a) * r, np.zeros(n)], -1)
-    child = grass_blades(rng, 120, tuft, (0.14, 0.42), (0.006, 0.012), 0.6, 0.08).build('sedge', gm); q = 520; k = rng.integers(0, len(x), q); o = rng.choice([-1, 1], q) * rng.uniform(1.15, 1.75, q) * h[k]; X, D = x[k] + s[k, 0] * o, d[k] + s[k, 1] * o; P = np.stack([X, D, ground_at(X, D)], -1); keep = noise(P * [0.5, 0.5, 0], 12) > -0.05; strew('sedges', P[keep], rng.uniform(0.6, 1.2, keep.sum()), child, rng)
+    child = grass_blades(rng, 120, tuft, (0.12, 0.34), (0.006, 0.012), 0.6, 0.08).build('sedge', gm); q = 520; k = rng.integers(0, len(x), q); o = rng.choice([-1, 1], q) * rng.uniform(1.10, 1.32, q) * h[k]; X, D = x[k] + s[k, 0] * o, d[k] + s[k, 1] * o; P = np.stack([X, D, ground_at(X, D)], -1); keep = noise(P * [0.5, 0.5, 0], 12) > 0.10; strew('sedges', P[keep], rng.uniform(0.6, 1.2, keep.sum()), child, rng)
 
 
 def shore_line(W, H):
     """The strip of the picture that the stream changes, as a many-sided shape in pixels."""
     def at(o): d = STREAM['d'] + o; return np.stack([(STREAM['x'] / (d * SPAN / RATIO) + 0.5) * W, (LEVEL - ground_at(STREAM['x'], d) / (d * SPAN)) * H], -1)
-    return np.round(np.concatenate([at(2.6), at(-2.1)[::-1]]), 1).tolist()
+    return np.round(np.concatenate([at(4.0), at(-3.8)[::-1]]), 1).tolist()
 
 
 def hills(rng, density):
@@ -125,9 +125,9 @@ def hills(rng, density):
         for k in range(5):
             child = kinds[k].copy(); bpy.context.scene.collection.objects.link(child); s = rng.uniform(*size, (who == k).sum()); strew(f'wood{h}{k}', P[who == k], s, child, rng, 0.03)
     # Low bushes where the meadow ends, so that it does not end like a table.
-    leafy = leaf_mat('bush-leaf', [(0.040, 0.068, 0.016), (0.068, 0.105, 0.026), (0.105, 0.150, 0.040), (0.15, 0.19, 0.06)], (0.10, 0.14, 0.06), (0.16, 0.24, 0.04), share=0.25, patch=0.5); bushes = []
+    leafy = leaf_mat('bush-leaf', [(0.055, 0.088, 0.020), (0.090, 0.132, 0.032), (0.135, 0.180, 0.050), (0.18, 0.22, 0.07)], (0.10, 0.14, 0.06), (0.16, 0.24, 0.04), share=0.25, patch=0.5); bushes = []
     for k in range(4):
         g = Geo(); b = [((0, 0, 0.34), (0.40, 0.40, 0.32))] + [((*rng.uniform(-0.34, 0.34, 2), rng.uniform(0.3, 0.62)), (0.22, 0.22, 0.20)) for _ in range(6)]; P = crown(b, 9000, rng, 0.7); o = unit(P - [0, 0, 0.3]); scatter(g, tm, P, rng.normal(size=P.shape) + o, o + rng.normal(size=P.shape) * 0.6, rng.uniform(0.035, 0.07, len(P)), rng.random(len(P))); bushes.append(g.build(f'bush{k}', leafy))
     d = rng.uniform(150, 215, int(210 * density)); u = rng.uniform(-1.1, 1.1, len(d)); x = u * d * SPAN / RATIO * 0.5; P = np.stack([x, d, lie(x, d) - 0.1], -1); P = P[noise(P * [0.10, 0.03, 0], 91) > 0.05]; who = rng.choice(4, len(P))
-    for k in range(4): strew(f'hedge{k}', P[who == k], rng.uniform(1.0, 2.3, (who == k).sum()), bushes[k], rng, 0.06)
+    for k in range(4): strew(f'hedge{k}', P[who == k], rng.uniform(0.8, 1.9, (who == k).sum()), bushes[k], rng, 0.06)
     for o in kinds: o.hide_render = True
