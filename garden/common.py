@@ -213,7 +213,7 @@ def leaf_mat(name, front, back, through, rough=0.45, gloss=0.5, share=0.32, youn
     x = n('ShaderNodeMixShader'); n.set(x, 'i0', share); n.set(x, 'i1', p); n.set(x, 'i2', n('ShaderNodeBsdfTranslucent', Color=t)); n.out(x, haze); return m
 
 
-def skin_mat(name, tex, tint=(1, 1, 1), tone=1.0, sat=1.0, bump=0.6, deep=0.02, rough=None, haze=False, size='2k', stain=0.35, coords=None, scale=1.0):
+def skin_mat(name, tex, tint=(1, 1, 1), tone=1.0, sat=1.0, bump=0.6, deep=0.02, rough=None, haze=False, size='2k', stain=0.35, coords=None, scale=1.0, vary=0.0):
     """Bark, wood, stone or earth from a scanned picture, laid along the mesh."""
     m, n = material(name); uv = n('ShaderNodeUVMap', {'uv_map': 'UVMap'}).outputs[0] if coords is None else n('ShaderNodeTexCoord').outputs[coords]
     if scale != 1.0: uv = n('ShaderNodeMapping', Vector=uv, Scale=(scale, scale, scale)).outputs[0]
@@ -223,6 +223,7 @@ def skin_mat(name, tex, tint=(1, 1, 1), tone=1.0, sat=1.0, bump=0.6, deep=0.02, 
         return out
     c = pic('diff', False); h = n('ShaderNodeHueSaturation', Saturation=sat, Value=tone, Color=c); c = n.mix(1.0, h, tint, 'MULTIPLY')
     c = n.mix(1.0, c, n.ramp(n.noise(2.3, 4), [(0.32, (1 - stain,) * 3), (0.68, (1 + stain * 0.6,) * 3)]), 'MULTIPLY')
+    if vary: c = n.mix(1.0, c, n.ramp(n.attr('rnd'), [(0, (1 - vary, 1 - vary * 1.05, 1 - vary * 1.1)), (1, (1 + vary, 1 + vary * 0.96, 1 + vary * 0.9))]), 'MULTIPLY')
     b = n('ShaderNodeBump', Strength=bump, Distance=deep, Height=pic('disp', True)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Normal=b); n.set(p, 'Roughness', pic('rough', True) if rough is None else rough); p.inputs['Specular IOR Level'].default_value = 0.3
     n.out(p, haze); return m
 
@@ -239,11 +240,11 @@ def studio(spp, transparent=True):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; c.device = 'CPU'; c.samples = spp; c.use_adaptive_sampling = True; c.adaptive_threshold = 0.008; c.adaptive_min_samples = min(spp, 48)
     c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'; c.max_bounces = 10; c.diffuse_bounces = 5; c.glossy_bounces = 4; c.transmission_bounces = 8; c.transparent_max_bounces = 16; c.filter_width = 1.25; c.sample_clamp_indirect = 6; c.seed = 7
     s.render.film_transparent = transparent; s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'; s.render.image_settings.color_depth = '16'; s.render.resolution_percentage = 100
-    s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; s.view_settings.exposure = 0.95
+    s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Base Contrast'; s.view_settings.exposure = 1.62
     w = bpy.data.worlds.new('sky'); s.world = w; w.use_nodes = True; n = Nodes(w); g = n('ShaderNodeSeparateXYZ'); n.set(g, 'Vector', n('ShaderNodeTexCoord').outputs['Generated'])
     sky = n.ramp(n.math('MULTIPLY_ADD', g.outputs[2], 0.5, 0.5), [(0.0, (0.05, 0.07, 0.02)), (0.47, (0.09, 0.12, 0.04)), (0.505, (0.62, 0.72, 0.84)), (0.62, (0.42, 0.58, 0.86)), (1.0, (0.17, 0.32, 0.68))])
-    b = n('ShaderNodeBackground', Color=sky, Strength=0.62); o = n('ShaderNodeOutputWorld'); n.set(o, 'Surface', b)
-    l = bpy.data.lights.new('sun', 'SUN'); l.energy = 3.9; l.angle = SUN_SIZE; l.color = (1.0, 0.93, 0.82); ob = bpy.data.objects.new('sun', l); s.collection.objects.link(ob)
+    b = n('ShaderNodeBackground', Color=sky, Strength=0.80); o = n('ShaderNodeOutputWorld'); n.set(o, 'Surface', b)
+    l = bpy.data.lights.new('sun', 'SUN'); l.energy = 3.7; l.angle = SUN_SIZE; l.color = (1.0, 0.93, 0.82); ob = bpy.data.objects.new('sun', l); s.collection.objects.link(ob)
     from mathutils import Vector
     ob.rotation_euler = Vector(TO_SUN).to_track_quat('Z', 'Y').to_euler(); return s
 

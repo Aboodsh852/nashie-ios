@@ -1,1 +1,26 @@
-[{"name": "olive", "args": "olive-5a --scale 0.75 --spp 96;olive-2 --scale 0.75 --spp 64;olive-1 --scale 0.5 --spp 64"}, {"name": "meadow", "args": "meadow --scale 0.5 --spp 48"}]
+[
+{
+"name": "meadow",
+"args": "meadow --scale 0.5 --spp 48"
+},
+{
+"name": "olive",
+"args": "olive-5a --scale 0.7 --spp 64;olive-3 --scale 0.45 --spp 48;olive-2 --scale 0.4 --spp 48;olive-1 --scale 0.3 --spp 48;seed-1 --scale 0.3 --spp 48"
+},
+{
+"name": "fig",
+"args": "fig-5a --scale 0.7 --spp 64;fig-3 --scale 0.45 --spp 48;fig-2 --scale 0.4 --spp 48;fig-1 --scale 0.3 --spp 48"
+},
+{
+"name": "pomegranate",
+"args": "pomegranate-5a --scale 0.7 --spp 64;pomegranate-3 --scale 0.45 --spp 48;pomegranate-2 --scale 0.4 --spp 48;pomegranate-1 --scale 0.3 --spp 48"
+},
+{
+"name": "palm",
+"args": "palm-5a --scale 0.7 --spp 64;palm-3 --scale 0.45 --spp 48;palm-2 --scale 0.4 --spp 48;palm-1 --scale 0.3 --spp 48"
+},
+{
+"name": "vine",
+"args": "vine-5a --scale 0.7 --spp 64;vine-3 --scale 0.45 --spp 48;vine-2 --scale 0.4 --spp 48;vine-1 --scale 0.3 --spp 48"
+}
+]

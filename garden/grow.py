@@ -44,7 +44,7 @@ def girth(par, tip, base, floor=None):
         return r ** (1 / e)
     for _ in range(24):
         mid = (lo + hi) / 2; r = run(mid)
-        if r[0] > base: lo = mid
+        if r[np.asarray(par) < 0].max() > base: lo = mid
         else: hi = mid
     return r
 
@@ -85,7 +85,7 @@ def gnarl(seed, amount=0.2, twist=1.2, flare=0.6, flute=0.16, tall=0.22):
 def wood(geo, pos, par, r, shape=None, thick=0.03, tile=0.45, least=0.0):
     for c, joined in chains(par, r):
         P, R = pos[c], r[c].copy()
-        if joined: R[0] = min(R[0] * 0.8, R[1] * 1.5)
+        if joined: R[0] = min(R[0] * 0.8, R[1] * 1.6); q = np.arange(len(R)); R = np.minimum(R * (1 + 0.55 * np.exp(-q / 2.2)), max(R[0], R[1] * 1.6))
         if R.max() < least: continue
         if R.max() > thick and len(c) > 2:
             keep = R > thick * 0.6; k = max(3, int(keep.sum())); fat = spline(P[:k], 0.035); t = np.linspace(0, k - 1, len(fat)); tube(geo, fat, np.interp(t, np.arange(k), R[:k]), 30 if R.max() > 0.08 else 16, tile, shape=shape)
@@ -127,18 +127,19 @@ def grass_blades(rng, n, place, tall=(0.06, 0.2), width=(0.0035, 0.006), lean=0.
 
 def grass_mat(name='grass', haze=True):
     m, n = material(name); v = n('ShaderNodeSeparateXYZ'); n.set(v, 'Vector', n('ShaderNodeUVMap', {'uv_map': 'UVMap'}).outputs[0]); up = v.outputs[1]
-    c = n.ramp(n.attr('rnd'), [(0, (0.045, 0.088, 0.016)), (0.45, (0.075, 0.135, 0.022)), (0.8, (0.115, 0.175, 0.032)), (1, (0.17, 0.215, 0.055))]); c = n.mix(n.attr('tip'), c, (0.36, 0.30, 0.145))
+    c = n.ramp(n.attr('rnd'), [(0, (0.062, 0.098, 0.022)), (0.45, (0.098, 0.150, 0.032)), (0.8, (0.145, 0.195, 0.046)), (1, (0.205, 0.235, 0.075))]); c = n.mix(n.attr('tip'), c, (0.36, 0.30, 0.145))
     wide = n.ramp(n.noise(0.16, 3), [(0.34, (0.72, 0.86, 0.62)), (0.52, (1, 1, 1)), (0.70, (1.42, 1.24, 1.12))]); c = n.mix(1.0, c, wide, 'MULTIPLY'); small = n.ramp(n.noise(1.1, 3), [(0.3, (0.78, 0.8, 0.8)), (0.7, (1.2, 1.18, 1.1))]); c = n.mix(1.0, c, small, 'MULTIPLY')
     c = n.mix(1.0, c, n.ramp(up, [(0, (0.42, 0.42, 0.36)), (0.6, (1, 1, 1)), (1, (1.16, 1.12, 0.98))]), 'MULTIPLY')
     p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=0.48); p.inputs['Specular IOR Level'].default_value = 0.4; x = n('ShaderNodeMixShader'); n.set(x, 'i0', 0.36); n.set(x, 'i1', p); n.set(x, 'i2', n('ShaderNodeBsdfTranslucent', Color=n.mix(1.0, c, (1.5, 1.7, 0.7), 'MULTIPLY'))); n.out(x, haze); return m
 
 
-def foot(r, rng, grass=1.0, tall=(0.05, 0.19), squash=1.0):
-    """A ring of turned earth with grass coming in over its edge, so that what stands here belongs to the meadow."""
-    seed = int(rng.integers(1 << 20)); nr, na = 26, 72; q = np.linspace(0, 1, nr) ** 0.8; a = np.linspace(0, 2 * math.pi, na + 1); x = np.outer(q, np.cos(a)) * r * 1.12; y = np.outer(q, np.sin(a)) * r * 1.12 * squash; p = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], -1); e = np.outer(q, np.ones(na + 1)).ravel()
-    z = 0.055 * (1 - e ** 2.2) - 0.022 * e ** 4 + 0.022 * fbm(p * 7, 4, seed) + 0.010 * fbm(p * 30, 2, seed + 4) - 0.006; p[:, 2] = z; i = np.arange(nr - 1)[:, None] * (na + 1) + np.arange(na)[None]; g = Geo(); g.add(p, np.stack([i, i + na + 1, i + na + 2, i + 1], -1).reshape(-1, 4), p[:, :2] / 1.1)
-    g.build('earth', skin_mat('earth', 'brown_mud_dry', tint=(0.62, 0.50, 0.40), tone=0.72, bump=1.0, deep=0.03, size='1k'))
-    clod = ball(5, 7); m = int(170 * r); b = rng.uniform(0, 6.283, m); s = r * np.sqrt(rng.random(m)) * 0.95; c = np.stack([np.cos(b) * s, np.sin(b) * s * squash, np.full(m, 0.025) * (1 - (s / r) ** 2)], -1); k = Geo(); scatter(k, clod, c, rng.normal(size=(m, 3)) + [0, 0, 0.3], rng.normal(size=(m, 3)), rng.uniform(0.008, 0.035, m), rng.random(m)); k.build('clods', bpy.data.materials['earth'])
+def foot(r, rng, grass=1.0, tall=(0.04, 0.15), squash=1.0, bare=1.0):
+    """A little turned earth, its edge uneven and grass coming in over it, so that what stands here belongs to the meadow."""
+    seed = int(rng.integers(1 << 20)); nr, na = 30, 90; edge = lambda a: 1 + 0.42 * fbm(np.stack([np.cos(a) * 1.3, np.sin(a) * 1.3, np.full(len(a), 0.37)], -1), 3, seed); r = r * 0.86; inner = r * bare
+    q = np.linspace(0, 1, nr) ** 0.8; a = np.linspace(0, 2 * math.pi, na + 1); a[-1] = 0; w = edge(a) * inner * 1.15; x = np.outer(q, np.cos(a) * w); y = np.outer(q, np.sin(a) * w) * squash; p = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], -1); e = np.outer(q, np.ones(na + 1)).ravel()
+    p[:, 2] = 0.040 * (1 - e ** 2) - 0.030 * e ** 5 + 0.020 * fbm(p * 7, 4, seed) + 0.012 * fbm(p * 26, 3, seed + 4) - 0.004; i = np.arange(nr - 1)[:, None] * (na + 1) + np.arange(na)[None]; g = Geo(); g.add(p, np.stack([i, i + na + 1, i + na + 2, i + 1], -1).reshape(-1, 4), p[:, :2] / 1.1)
+    g.build('earth', skin_mat('earth', 'brown_mud_dry', tint=(0.60, 0.545, 0.45), tone=0.62, sat=0.75, bump=1.0, deep=0.03, size='1k'))
+    clod = ball(5, 7); m = int(260 * inner); b = rng.uniform(0, 6.283, m); s = inner * np.sqrt(rng.random(m)) * edge(b); c = np.stack([np.cos(b) * s, np.sin(b) * s * squash, np.full(m, 0.016)], -1); k = Geo(); scatter(k, clod, c, rng.normal(size=(m, 3)) + [0, 0, 0.3], rng.normal(size=(m, 3)), rng.uniform(0.006, 0.024, m), rng.random(m)); k.build('clods', bpy.data.materials['earth'])
     def ring(n):
-        b = rng.uniform(0, 6.283, n); s = r * (1.0 + 0.10 * noise(np.stack([np.cos(b) * 2, np.sin(b) * 2, np.zeros(n)], -1), seed) + np.abs(rng.normal(0, 0.12, n)) * rng.choice([1, 1, 1, -0.7], n)); s = np.where(rng.random(n) < 0.10, r * np.sqrt(rng.random(n)), s); p = np.stack([np.cos(b) * s, np.sin(b) * s * squash, np.zeros(n)], -1); t = fbm(p * 6, 2, seed + 2); return p[t > -0.28 + 0.2 * rng.random(n)]
-    grass_blades(rng, int(5200 * r * grass), ring, tall, dry=0.12).build('grass', bpy.data.materials.get('grass') or grass_mat())
+        b = rng.uniform(0, 6.283, n); s = r * edge(b) * (0.93 + rng.normal(0, 0.07, n)) + rng.exponential(0.15 + 0.10 * r, n); s = np.where(rng.random(n) < 0.16, r * np.sqrt(rng.random(n)), s); p = np.stack([np.cos(b) * s, np.sin(b) * s * squash, np.zeros(n)], -1); t = fbm(p * 7, 3, seed + 2); return p[t > -0.22 + 0.55 * rng.random(n) * np.clip((s - r) / 0.4, 0.15, 1)]
+    grass_blades(rng, int((2600 + 6400 * r) * grass), ring, tall, dry=0.10).build('grass', bpy.data.materials.get('grass') or grass_mat())

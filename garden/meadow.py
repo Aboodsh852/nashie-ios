@@ -54,7 +54,7 @@ def hill(top, seed, d0, amp):
 
 
 def meadow(rng, W, H, density=1.0):
-    common.HAZE.update({'from': 60.0, 'depth': 1500.0, 'color': (0.40, 0.56, 0.80)}); eye_level(W, H); gm = grass_mat()
+    common.HAZE.update({'from': 60.0, 'depth': 4300.0, 'color': (0.30, 0.42, 0.60)}); eye_level(W, H); gm = grass_mat()
     soil, n = material('soil'); c = n.ramp(n.noise(0.9, 4), [(0.3, (0.030, 0.045, 0.012)), (0.7, (0.062, 0.078, 0.022))]); n.out(n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=1.0), True); sheet('ground', 30, 240, 700, 260, lie, soil)
     def spots(n, near, away):
         d = near * (away / near) ** rng.random(n); u = rng.uniform(-1.12, 1.12, n); x = u * d * SPAN / RATIO * 0.5; return np.stack([x, d, lie(x, d)], -1)
@@ -64,7 +64,7 @@ def meadow(rng, W, H, density=1.0):
         tall = [(0.05, 0.15), (0.05, 0.17), (0.06, 0.21), (0.04, 0.12), (0.06, 0.19), (0.05, 0.15), (0.10, 0.34)][k]; g = grass_blades(rng, 900 if k < 6 else 260, disc, tall, (0.004, 0.008), 0.55, [0.06, 0.12, 0.10, 0.04, 0.2, 0.08, 0.5][k]); child = g.build(f'patch{k}', gm); m = int((9500 if k < 6 else 3600) * density); P = spots(m, 34, 230)
         if k == 6: P = P[noise(P * [0.12, 0.05, 0], 31) > 0.12]
         strew(f'lawn{k}', P, rng.uniform(0.75, 1.25, len(P)) * np.clip(P[:, 1] / 80, 0.8, 1.5), child, rng)
-    for k, (colour, size, tall, m, cut) in enumerate([((0.82, 0.82, 0.78), 0.016, (0.08, 0.2), 900, 0.1), ((0.80, 0.60, 0.05), 0.013, (0.07, 0.18), 700, 0.18), ((0.35, 0.22, 0.60), 0.012, (0.08, 0.2), 380, 0.2)]):
+    for k, (colour, size, tall, m, cut) in enumerate([((0.82, 0.82, 0.78), 0.016, (0.08, 0.2), 520, 0.14), ((0.80, 0.60, 0.05), 0.013, (0.07, 0.18), 700, 0.18), ((0.35, 0.22, 0.60), 0.012, (0.08, 0.2), 380, 0.2)]):
         child = daisies(rng, 26, 0.6, colour, size, tall).build(f'flower{k}', plain_mat(f'flower{k}', colour, 0.7, 0.2, haze=True)); P = spots(int(m * 2.4), 34, 150); P = P[noise(P * [0.16, 0.07, 0], 50 + k) > cut]; strew(f'field{k}', P, rng.uniform(0.7, 1.3, len(P)), child, rng)
     hills(rng, density)
 
@@ -74,12 +74,12 @@ def hills(rng, density):
     dry, n = material('slope'); c = n.ramp(n.noise(0.02, 6), [(0.36, (0.075, 0.095, 0.032)), (0.5, (0.17, 0.16, 0.075)), (0.66, (0.27, 0.225, 0.125))]); n.out(n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=1.0), True)
     leaf = leaf_mat('far-leaf', [(0.022, 0.034, 0.012), (0.04, 0.055, 0.019), (0.07, 0.085, 0.032)], (0.05, 0.06, 0.03), (0.07, 0.10, 0.02), share=0.15, patch=0.03); tm = blade([0.0, 0.4, 0.42, 0.0], 0.2, 0.2); kinds = []
     for k in range(5):
-        g = Geo(); m = 2400; tall = k == 4; b = [((0, 0, 0.55), (0.42, 0.42, 0.38))] + [((*rng.uniform(-0.3, 0.3, 2), rng.uniform(0.4, 0.8)), (0.25, 0.25, 0.22)) for _ in range(5)] if not tall else [((0, 0, 1.2), (0.17, 0.17, 1.15))]; P = crown(b, m, rng, 0.75); o = unit(P - [0, 0, 0.5 if not tall else 1.2]); scatter(g, tm, P, rng.normal(size=P.shape) + o, o + rng.normal(size=P.shape) * 0.5, rng.uniform(0.07, 0.14, len(P)) * (0.8 if tall else 1), rng.random(len(P)))
+        g = Geo(); m = 2400; tall = k == 4; b = [((0, 0, 0.55), (0.42, 0.42, 0.38))] + [((*rng.uniform(-0.3, 0.3, 2), rng.uniform(0.4, 0.8)), (0.25, 0.25, 0.22)) for _ in range(5)] if not tall else [((0, 0, 0.75), (0.11, 0.11, 0.72))]; P = crown(b, m, rng, 0.75); o = unit(P - [0, 0, 0.5 if not tall else 0.75]); scatter(g, tm, P, rng.normal(size=P.shape) + o, o + rng.normal(size=P.shape) * 0.5, rng.uniform(0.07, 0.14, len(P)) * (0.8 if tall else 1), rng.random(len(P)))
         kinds.append(g.build(f'far{k}', leaf))
-    for h, (top, seed, d0, amp, m, size) in enumerate([(0.312, 41, 620, 0.006, 5200, (4.5, 8.0)), (0.296, 47, 1500, 0.007, 5200, (8.0, 14.0)), (0.281, 59, 3800, 0.006, 0, None)]):
+    for h, (top, seed, d0, amp, m, size) in enumerate([(0.306, 41, 1300, 0.010, 9000, (4.0, 7.5)), (0.280, 47, 3000, 0.012, 14000, (5.0, 10.0)), (0.262, 59, 7500, 0.012, 0, None)]):
         f = hill(top, seed, d0, amp); sheet(f'hill{h}', d0 * 0.5, d0 * 1.12, 160, 400, f, dry)
         if not m: continue
-        d = rng.uniform(d0 * 0.56, d0 * 1.02, int(m * density) if density < 1 else m); u = rng.uniform(-1.1, 1.1, len(d)); x = u * d * SPAN / RATIO * 0.5; P = np.stack([x, d, f(x, d)], -1); g = fbm(P * [9 / d0, 7 / d0, 0], 3, 70 + h); P = P[g > -0.06 + rng.normal(size=len(P)) * 0.10]; who = rng.choice(5, len(P), p=[0.25, 0.24, 0.24, 0.22, 0.05])
+        d = rng.uniform(d0 * 0.56, d0 * 1.02, int(m * density) if density < 1 else m); u = rng.uniform(-1.1, 1.1, len(d)); x = u * d * SPAN / RATIO * 0.5; P = np.stack([x, d, f(x, d)], -1); g = fbm(P * [9 / d0, 7 / d0, 0], 3, 70 + h); P = P[g > -0.06 + rng.normal(size=len(P)) * 0.10]; who = rng.choice(5, len(P), p=[0.25, 0.25, 0.24, 0.24, 0.02])
         for k in range(5):
             child = kinds[k].copy(); bpy.context.scene.collection.objects.link(child); s = rng.uniform(*size, (who == k).sum()); strew(f'wood{h}{k}', P[who == k], s, child, rng, 0.03)
     for o in kinds: o.hide_render = True

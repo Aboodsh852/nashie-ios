@@ -42,6 +42,8 @@ jobs:
         run: |
           mkdir -p out; bad=0
           while IFS= read -r line; do [ -z "$line" ] || { date +%T; echo "$line"; ~/blender/blender -b -noaudio --python-exit-code 1 -P garden/render.py -- $line --out out > one.log 2>&1 || bad=1; grep -vE "^Fra:|Read prefs|Saved:" one.log | tail -25; }; done <<< "$(tr ';' '\n' <<< '${{ matrix.job.args }}')" | tee "out/${{ matrix.job.name }}.log"
+      - if: ${{ matrix.job.name == 'meadow' }}
+        run: ~/blender/blender -b -noaudio -P garden/sheet.py -- tex out > sheet.log 2>&1; tail -5 sheet.log
       - run: pip install -q pillow --break-system-packages && python3 garden/finish.py out
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
