@@ -1,0 +1,27 @@
+07:20:42
+olive-5a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 03:04.38 (Saving: 00:00.55)
+
+built 2 s
+{'size': [1038, 720], 'ppm': 160.50744763017758, 'foot': [323.31574506740816, 674.706056067448], 'tall': 4.191917896270752, 'name': 'olive-5a', 'seconds': 186}
+
+Blender quit
+07:23:49
+olive-1 --scale 1 --tall 220 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:06.80 (Saving: 00:00.22)
+
+built 0 s
+{'size': [252, 220], 'ppm': 318.48711992612834, 'foot': [102.01609920167866, 166.04384096474985], 'tall': 0.4821738004684448, 'name': 'olive-1', 'seconds': 7}
+
+Blender quit
+07:23:57
+olive-2 --scale 1 --tall 340 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:29.19 (Saving: 00:00.27)
+
+built 0 s
+{'size': [458, 340], 'ppm': 164.12500285177936, 'foot': [137.8791796541708, 300.1784065363821], 'tall': 1.8206976652145386, 'name': 'olive-2', 'seconds': 30}
+
+Blender quit

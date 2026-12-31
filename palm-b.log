@@ -1,0 +1,18 @@
+07:20:46
+palm-5b --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 01:21.39 (Saving: 00:00.42)
+
+built 1 s
+{'size': [1065, 720], 'ppm': 137.7160345360816, 'foot': [361.0216452340802, 668.8171090949983], 'tall': 4.963079929351807, 'name': 'palm-5b', 'seconds': 82}
+
+Blender quit
+07:22:09
+palm-3 --scale 1 --tall 460 --spp 220
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:43.10 (Saving: 00:00.28)
+
+built 0 s
+{'size': [808, 460], 'ppm': 150.175743529945, 'foot': [300.3328105734856, 392.5083634456133], 'tall': 2.6070609092712402, 'name': 'palm-3', 'seconds': 43}
+
+Blender quit

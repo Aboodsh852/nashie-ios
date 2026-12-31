@@ -1,0 +1,72 @@
+07:20:35
+lantern --scale 1 --tall 400 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:08.63 (Saving: 00:00.16)
+
+built 0 s
+{'size': [412, 400], 'ppm': 137.0234452250194, 'foot': [94.8544373984131, 372.707794528568], 'tall': 2.680000066757202, 'name': 'lantern', 'seconds': 9}
+
+Blender quit
+07:20:44
+lantern_lit --scale 1 --tall 400 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:27.51 (Saving: 00:00.15)
+
+built 0 s
+{'size': [412, 400], 'ppm': 137.0234452250194, 'foot': [94.8544373984131, 372.707794528568], 'tall': 2.680000066757202, 'name': 'lantern_lit', 'seconds': 28}
+
+Blender quit
+07:21:11
+potpalm --scale 1 --tall 380 --spp 220
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:13.08 (Saving: 00:00.17)
+
+built 0 s
+{'size': [479, 380], 'ppm': 111.50791792833182, 'foot': [123.01441180939561, 354.24269636132806], 'tall': 3.1567647457122803, 'name': 'potpalm', 'seconds': 13}
+
+Blender quit
+07:21:25
+flowers --scale 1 --tall 210 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:45.09 (Saving: 00:00.21)
+
+built 0 s
+{'size': [1136, 210], 'ppm': 207.8659623016567, 'foot': [532.871868273135, 156.08874641794984], 'tall': 0.7626672387123108, 'name': 'flowers', 'seconds': 45}
+
+Blender quit
+07:22:11
+birds --scale 1 --tall 130 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:03.57 (Saving: 00:00.13)
+
+built 0 s
+{'size': [440, 130], 'ppm': 408.318752052957, 'foot': [220.14606464363834, 73.16089398627707], 'tall': 0.11913592368364334, 'name': 'birds', 'seconds': 4}
+
+Blender quit
+07:22:15
+kite --scale 1 --tall 400 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:01.67 (Saving: 00:00.14)
+
+built 0 s
+{'size': [228, 400], 'ppm': 134.4917020982816, 'foot': [57.45763375177614, 60.198390963091825], 'tall': 0.39514458179473877, 'name': 'kite', 'seconds': 2}
+
+Blender quit
+07:22:17
+bench --scale 1 --tall 240 --spp 220
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:08.99 (Saving: 00:00.15)
+
+built 0 s
+{'size': [483, 240], 'ppm': 185.70277325975275, 'foot': [197.92033884671207, 198.43372669531027], 'tall': 0.941463828086853, 'name': 'bench', 'seconds': 9}
+
+Blender quit
+07:22:26
+sky-kloofendal_48d_partly_cloudy_puresky_8k-260 --scale 1 --spp 8
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:03.79 (Saving: 00:00.14)
+
+built 0 s
+{'name': 'sky', 'seconds': 4}
+
+Blender quit

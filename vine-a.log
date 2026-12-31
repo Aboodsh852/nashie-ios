@@ -1,0 +1,27 @@
+07:20:44
+vine-5a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 03:10.01 (Saving: 00:00.67)
+
+built 1 s
+{'size': [1370, 720], 'ppm': 220.81515644932958, 'foot': [484.4114302063697, 645.5445082510977], 'tall': 2.8611440658569336, 'name': 'vine-5a', 'seconds': 191}
+
+Blender quit
+07:23:56
+vine-1 --scale 1 --tall 220 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:06.68 (Saving: 00:00.21)
+
+built 0 s
+{'size': [246, 220], 'ppm': 293.49254778880373, 'foot': [91.02415633752116, 169.88843679478097], 'tall': 0.520351231098175, 'name': 'vine-1', 'seconds': 7}
+
+Blender quit
+07:24:03
+vine-2 --scale 1 --tall 340 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:28.03 (Saving: 00:00.28)
+
+built 0 s
+{'size': [519, 340], 'ppm': 193.04351320257044, 'foot': [155.98913830759358, 296.94422507455835], 'tall': 1.5373200178146362, 'name': 'vine-2', 'seconds': 28}
+
+Blender quit

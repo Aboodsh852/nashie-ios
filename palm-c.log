@@ -1,0 +1,9 @@
+07:20:34
+palm-4a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 01:28.51 (Saving: 00:00.43)
+
+built 0 s
+{'size': [1065, 720], 'ppm': 129.45866473247898, 'foot': [328.393624593291, 669.7179824502194], 'tall': 5.149177551269531, 'name': 'palm-4a', 'seconds': 89}
+
+Blender quit

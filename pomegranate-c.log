@@ -1,0 +1,9 @@
+07:20:36
+pomegranate-4a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 02:14.27 (Saving: 00:00.43)
+
+built 1 s
+{'size': [995, 720], 'ppm': 181.4341193336928, 'foot': [296.4307560847517, 670.428680035209], 'tall': 3.6981449127197266, 'name': 'pomegranate-4a', 'seconds': 135}
+
+Blender quit

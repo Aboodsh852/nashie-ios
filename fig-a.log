@@ -1,0 +1,27 @@
+07:20:45
+fig-5a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 02:52.20 (Saving: 00:00.57)
+
+built 1 s
+{'size': [1089, 720], 'ppm': 179.42735166320261, 'foot': [379.863905266751, 669.6130150735522], 'tall': 3.7817182540893555, 'name': 'fig-5a', 'seconds': 173}
+
+Blender quit
+07:23:39
+fig-1 --scale 1 --tall 220 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:07.86 (Saving: 00:00.22)
+
+built 0 s
+{'size': [276, 220], 'ppm': 350.9119290072769, 'foot': [117.14806009645613, 160.55473408322723], 'tall': 0.43180689215660095, 'name': 'fig-1', 'seconds': 8}
+
+Blender quit
+07:23:47
+fig-2 --scale 1 --tall 340 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:24.16 (Saving: 00:00.27)
+
+built 0 s
+{'size': [437, 340], 'ppm': 168.0536742374045, 'foot': [152.13043907319835, 297.83212990925296], 'tall': 1.7645788192749023, 'name': 'fig-2', 'seconds': 24}
+
+Blender quit

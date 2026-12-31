@@ -1,0 +1,18 @@
+07:20:36
+vine-5b --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 02:27.41 (Saving: 00:00.53)
+
+built 1 s
+{'size': [1369, 720], 'ppm': 223.41945403397057, 'foot': [461.611590757125, 646.751816167138], 'tall': 2.8235552310943604, 'name': 'vine-5b', 'seconds': 149}
+
+Blender quit
+07:23:05
+vine-3 --scale 1 --tall 460 --spp 220
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:40.71 (Saving: 00:00.28)
+
+built 0 s
+{'size': [791, 460], 'ppm': 141.14645631711525, 'foot': [318.30193073130187, 410.7761746778051], 'tall': 2.7953317165374756, 'name': 'vine-3', 'seconds': 41}
+
+Blender quit

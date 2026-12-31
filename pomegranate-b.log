@@ -1,0 +1,18 @@
+07:20:38
+pomegranate-5b --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 02:52.18 (Saving: 00:00.55)
+
+built 1 s
+{'size': [1004, 720], 'ppm': 182.15342993746899, 'foot': [322.32855612934907, 671.9523362597773], 'tall': 3.7442753314971924, 'name': 'pomegranate-5b', 'seconds': 174}
+
+Blender quit
+07:23:32
+pomegranate-3 --scale 1 --tall 460 --spp 220
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:56.94 (Saving: 00:00.33)
+
+built 1 s
+{'size': [601, 460], 'ppm': 162.96557908460576, 'foot': [180.7185188675466, 418.4382845732776], 'tall': 2.59991192817688, 'name': 'pomegranate-3', 'seconds': 58}
+
+Blender quit

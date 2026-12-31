@@ -1,0 +1,9 @@
+07:21:00
+meadow --scale 1 --spp 110
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 22:44.57 (Saving: 00:01.11)
+
+built 1 s
+{'size': [1290, 1813], 'name': 'meadow', 'seconds': 1366}
+
+Blender quit

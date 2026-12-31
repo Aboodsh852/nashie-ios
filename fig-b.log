@@ -1,0 +1,18 @@
+07:20:47
+fig-5b --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 01:56.70 (Saving: 00:00.44)
+
+built 1 s
+{'size': [1094, 720], 'ppm': 181.49766862453987, 'foot': [368.73222564016623, 666.2791643060112], 'tall': 3.7552902698516846, 'name': 'fig-5b', 'seconds': 117}
+
+Blender quit
+07:22:45
+fig-3 --scale 1 --tall 460 --spp 220
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:37.49 (Saving: 00:00.25)
+
+built 0 s
+{'size': [652, 460], 'ppm': 157.79188517374865, 'foot': [208.00592002324962, 415.63698886601134], 'tall': 2.692824602127075, 'name': 'fig-3', 'seconds': 38}
+
+Blender quit

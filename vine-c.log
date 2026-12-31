@@ -1,0 +1,9 @@
+07:20:36
+vine-4a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 02:50.12 (Saving: 00:00.68)
+
+built 1 s
+{'size': [1385, 720], 'ppm': 219.8934144964832, 'foot': [497.0552520409225, 644.8429428412911], 'tall': 2.8611440658569336, 'name': 'vine-4a', 'seconds': 171}
+
+Blender quit

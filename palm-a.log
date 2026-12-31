@@ -1,0 +1,27 @@
+07:20:59
+palm-5a --scale 1 --spp 256
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 01:18.27 (Saving: 00:00.41)
+
+built 1 s
+{'size': [1058, 720], 'ppm': 131.8626540523045, 'foot': [321.78310885883894, 673.6082551638684], 'tall': 5.149177551269531, 'name': 'palm-5a', 'seconds': 79}
+
+Blender quit
+07:22:19
+palm-1 --scale 1 --tall 220 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:03.96 (Saving: 00:00.15)
+
+built 0 s
+{'size': [257, 220], 'ppm': 350.94668218137525, 'foot': [116.01518858447722, 159.10792340463783], 'tall': 0.4297105371952057, 'name': 'palm-1', 'seconds': 4}
+
+Blender quit
+07:22:23
+palm-2 --scale 1 --tall 340 --spp 200
+Blender 4.1.1 (hash e1743a0317bc built 2024-04-15 23:47:45)
+Time: 00:18.15 (Saving: 00:00.21)
+
+built 0 s
+{'size': [561, 340], 'ppm': 167.53844059400092, 'foot': [240.59965964473355, 217.43923058905773], 'tall': 1.181281566619873, 'name': 'palm-2', 'seconds': 18}
+
+Blender quit
