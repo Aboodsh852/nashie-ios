@@ -62,14 +62,15 @@ private struct GardenPage: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 }
 
-struct GardenHost: View {
+/// «تجوّل في البستان»: the garden in three dimensions, the whole screen to itself.
+struct GardenWalk: View {
     @Environment(\.palette) private var p
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.scenePhase) private var phase
-    let blocks: [J]; let perform: (J?) -> Void; let setParam: (String, String) -> Void
+    let garden: J
     @StateObject private var bridge = GardenBridge()
-    @State private var open = false
-    private var garden: J { blocks.first { $0.type == "garden" } ?? J([:]) }
+    @State private var own = UUID().uuidString
     private var held: Int { min(30, max(0, garden.i("juz") ?? 0)) }
     private var scene: String {
         let told: [String: Any] = ["held": held, "part": min(1, max(0, garden.d("part") ?? 0)), "decor": garden.strings("decor"), "dark": p.dark, "quiet": still]
@@ -78,69 +79,28 @@ struct GardenHost: View {
     }
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                stage.frame(width: geo.size.width, height: max(120, geo.size.height - 132)).frame(maxHeight: .infinity, alignment: .top)
-                panel.frame(height: open ? min(560, geo.size.height * 0.82) : 168)
+            ZStack {
+                LinearGradient(colors: p.dark ? [Brand.navy, Brand.blueStrong] : [Brand.blue, Color(hex: 0x7DB4F0), Color(hex: 0xD3E6FB)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                if !bridge.failed { GardenPage(bridge: bridge).environment(\.layoutDirection, .leftToRight).ignoresSafeArea(edges: .bottom).accessibilityElement().accessibilityLabel("بستانٌ ثلاثيّ الأبعاد فيه \(ar(held)) من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها.").accessibilityIdentifier(bridge.drawn ? "garden3d-drawn" : "garden3d") }
+                // Until the first frame is drawn, and on a phone that cannot draw it, the drawn garden.
+                if !bridge.drawn || bridge.failed { GardenScene(garden: garden, height: geo.size.height, quiet: true).transition(.opacity) }
             }
+            .overlay(alignment: .topLeading) { BackFace(on: true) { dismiss() }.background(Brand.blueStrong.opacity(0.55), in: Circle()).padding(.leading, 18).padding(.top, 5) }
+            .overlay(alignment: .bottom) { if bridge.picked > 0 { card.padding(.horizontal, 14).padding(.bottom, 18).frame(maxWidth: 560).transition(.move(edge: .bottom).combined(with: .opacity)) } }
         }
-        .onAppear { bridge.tell(scene); bridge.pause(false) }
-        .onDisappear { bridge.pause(true) }
+        .onAppear { bridge.tell(scene); bridge.pause(false); StatusLight.set(own, true) }
+        .onDisappear { bridge.pause(true); StatusLight.set(own, false) }
         .onChange(of: scene) { _, value in bridge.tell(value) }
         .onChange(of: phase) { _, value in bridge.pause(value != .active) }
     }
-    private var stage: some View {
-        ZStack {
-            LinearGradient(colors: p.dark ? [Brand.navy, Brand.blueStrong] : [Color(hex: 0x7DB4F0), Color(hex: 0xD3E6FB)], startPoint: .top, endPoint: .bottom)
-            if !bridge.failed { GardenPage(bridge: bridge).environment(\.layoutDirection, .leftToRight).accessibilityElement().accessibilityLabel("بستانٌ ثلاثيّ الأبعاد فيه \(ar(held)) من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها.").accessibilityIdentifier(bridge.drawn ? "garden3d-drawn" : "garden3d") }
-            // Until the first frame is drawn, and on a phone that cannot draw it, the flat garden.
-            if !bridge.drawn || bridge.failed { GardenView(b: garden).transition(.opacity) }
-        }
-        .overlay(alignment: .top) { chips }
-        .overlay(alignment: .bottom) { if bridge.picked > 0 { treeCard.padding(.horizontal, 14).padding(.bottom, 48).transition(.move(edge: .bottom).combined(with: .opacity)) } }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
-    }
-    private var chips: some View {
-        HStack {
-            Text(held == 0 ? "أوّل الغرس" : "\(ar(held)) من ٣٠ جزءاً").font(.plex(14, .bold)).foregroundStyle(p.accent).padding(.horizontal, 14).padding(.vertical, 9).background(p.card, in: Capsule())
-            Spacer()
-            if let wallet = garden.s("wallet"), !wallet.isEmpty {
-                Button { perform(garden.o("walletAction")) } label: { Label(wallet, systemImage: "leaf.fill").font(.plex(14, .bold)).foregroundStyle(p.greenInk).padding(.horizontal, 14).padding(.vertical, 9).background(p.card, in: Capsule()) }.buttonStyle(Press())
-            }
-        }.padding(14)
-    }
-    private var treeCard: some View {
-        HStack(spacing: 13) {
-            IconTile(icon: "garden", tone: bridge.picked > 30 - held ? "green" : "blue")
-            VStack(alignment: .leading, spacing: 1) {
-                Text("الجزء \(ar(bridge.picked)) · \(speciesName(max(1, bridge.picked)))").font(.titleM).foregroundStyle(p.head)
-                Text(juzStanding(bridge.picked, held: held, part: garden.d("part") ?? 0, girl: garden.b("girl"))).font(.small).foregroundStyle(p.muted)
-            }
-            Spacer(minLength: 0)
-            Button { withAnimation { bridge.pick(0) } } label: { Image(systemName: "xmark").foregroundStyle(p.muted).frame(width: 44, height: 44) }.accessibilityLabel("اعرض البستان كلّه")
-        }.padding(14).background(p.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-    private var panel: some View {
-        VStack(spacing: 0) {
-            Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { open.toggle() } } label: { Capsule().fill(p.line).frame(width: 42, height: 5).padding(.vertical, 10).frame(maxWidth: .infinity).contentShape(Rectangle()) }.accessibilityLabel(open ? "أنزل اللوحة" : "ارفع اللوحة")
-            ScrollView {
-                VStack(spacing: 12) {
-                    rankLine
-                    ForEach(Array(blocks.filter { $0.type != "garden" }.enumerated()), id: \.offset) { _, block in BlockView(block: block, perform: perform, setParam: setParam) }
-                }.padding(.horizontal, 18).padding(.bottom, 20)
-            }.scrollDisabled(!open)
-        }
-        .frame(maxWidth: .infinity).background(p.card, in: UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
-        .shadow(color: Brand.navy.opacity(p.dark ? 0 : 0.16), radius: 14, y: -4)
-        .gesture(DragGesture(minimumDistance: 14).onEnded { value in withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { if value.translation.height < -30 { open = true } else if value.translation.height > 30 { open = false } } })
-    }
-    @ViewBuilder private var rankLine: some View {
-        if let rank = garden.s("rank"), !rank.isEmpty {
-            let share = min(1, max(0, garden.d("share") ?? 0))
-            HStack(spacing: 14) {
-                Ring(share: share, label: rtl("\(ar(Int((share * 100).rounded())))٪"), size: 70)
-                VStack(alignment: .leading, spacing: 1) { Text(rank).font(.headline2).foregroundStyle(p.head); Text(garden.s("toNext") ?? garden.s("rankLine") ?? "").font(.titleS).foregroundStyle(p.greenInk).lineLimit(2) }
-                Spacer(minLength: 0)
-            }
-        }
+    private var card: some View {
+        HStack(spacing: 14) {
+            RowIcon(icon: "garden", green: bridge.picked > 30 - held)
+            VStack(alignment: .leading, spacing: 0) {
+                Said("الجزء \(ar(bridge.picked)) · \(speciesName(max(1, bridge.picked)))", 16, 25, .bold).foregroundStyle(p.head)
+                Said(juzStanding(bridge.picked, held: held, part: garden.d("part") ?? 0, girl: garden.b("girl")), 14, 22).foregroundStyle(p.muted)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Button { withAnimation { bridge.pick(0) } } label: { Image(systemName: "xmark").foregroundStyle(p.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel("اعرض البستان كلّه")
+        }.padding(14).background(p.sheet, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).shadow(color: Brand.navy.opacity(0.16), radius: 12, y: 4)
     }
 }

@@ -163,7 +163,7 @@ private struct BlankHome: View {
     var body: some View {
         SkyPage(id: "blank", title: called, go: go, enters: false, refresh: reach.reload) { room in
             VStack(alignment: .leading, spacing: 0) {
-                SkyTop(greeting: greeting, top: room.top, spoken: greeting + " " + called, account: reach.account) { NameLine(name: called, room: room.box - 135) }
+                SkyTop(greeting: greeting, top: room.top, spoken: greeting + " " + called, kept: false, account: reach.account) { NameLine(name: called, room: room.box - 135) }
                 if let failure { Said(failure, 17, 28, .medium).foregroundStyle(.white).padding(.horizontal, 24).padding(.top, 6) }
             }
             .padding(.bottom, 130)
@@ -787,7 +787,7 @@ struct Chevron: View {
 }
 
 /* ——— Rows on the sheet: no box round them, a hairline between ——— */
-private struct RowLine: ViewModifier {
+struct RowLine: ViewModifier {
     @Environment(\.palette) private var p
     let last: Bool
     func body(content: Content) -> some View { content.overlay(alignment: .bottom) { if !last { Rectangle().fill(p.thread).frame(height: 1) } } }
@@ -814,7 +814,7 @@ private struct PlainRow: View {
     }
 }
 /// What was heard and how it went.
-private struct HeardLine: View {
+struct HeardLine: View {
     @Environment(\.palette) private var p
     let line: J; let last: Bool
     var body: some View {
@@ -848,7 +848,7 @@ private struct QuestList: View {
     }
 }
 /// The halaqa's garden: a thin bar with its name and what it says.
-private struct ThinMeter: View {
+struct ThinMeter: View {
     @Environment(\.palette) private var p
     let b: J
     var body: some View {
@@ -1742,7 +1742,7 @@ private struct HalaqaMat: View {
         }.buttonStyle(Press()).disabled(row.o("action") == nil).accessibilityLabel(said)
     }
 }
-private struct RugArt: View {
+struct RugArt: View {
     let taken: Int; let of: Int; let page: Color
     var body: some View {
         Canvas { g, _ in

@@ -68,7 +68,7 @@ struct MarkList: View {
     var body: some View {
         if Marks.shared.list.isEmpty {
             VStack(spacing: 12) {
-                ArtGround(name: "mushaf-stand", height: 96)
+                Art("mushaf-stand").frame(height: 96)
                 Text("لا علامات بعد").font(.title2b).foregroundStyle(p.head)
                 Label(speak("المس هذا الرمز فوق الصفحة، فتجدها هنا.", "المسي هذا الرمز فوق الصفحة، فتجديها هنا."), systemImage: "bookmark").font(.body2).foregroundStyle(p.muted).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 28)
@@ -89,7 +89,7 @@ struct MarkList: View {
             }.buttonStyle(Press())
             Button { withAnimation(.easeOut(duration: 0.2)) { Marks.shared.lift(mark.page) } } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(p.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(Press()).accessibilityLabel(speak("ارفع", "ارفعي") + " علامة صفحة \(ar(mark.page))")
-        }.padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 8).background(p.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.padding(.vertical, 8).modifier(RowLine(last: false))
     }
 }
 
@@ -177,7 +177,7 @@ struct ListenSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("الاستماع").font(.headline2).foregroundStyle(p.head)
-                WhiteCard {
+                VStack(alignment: .leading, spacing: 0) {
                     title("السرعة")
                     ChoiceBar(options: [(0.75, "٠٫٧٥"), (1.0, "١"), (1.25, "١٫٢٥")], value: player.rate) { player.pace($0) }
                     title("تكرار كلّ آية").padding(.top, 14)
@@ -193,12 +193,12 @@ struct ListenSheet: View {
                 }
                 if reciters.count > 1 { voices }
             }.padding(20)
-        }.background(p.paper)
+        }.background(p.sheet)
     }
     private func title(_ text: String) -> some View { Text(text).font(.titleM).foregroundStyle(p.head).padding(.bottom, 8) }
     private var voices: some View {
-        WhiteCard {
-            title("القارئ")
+        VStack(alignment: .leading, spacing: 0) {
+            title("القارئ").padding(.top, 12)
             ForEach(reciters) { r in voice(r) }
         }
     }

@@ -29,12 +29,13 @@ struct Root: View {
             // Without a network it is said in a strip of its own, over nothing one is reading.
             // It stands above the screen: an inset given from outside does not reach into a navigation stack, and would cover its greeting.
             VStack(spacing: 0) {
-                if !session.online {
+                // Every screen says it where one reads; at the door there is no screen yet.
+                if !session.online && !session.signedIn {
                     Label("بلا اتصال؛ تعمل على آخر ما حُفظ", systemImage: "icloud.slash").font(.labelM).foregroundStyle(palette.accent).padding(.vertical, 8).frame(maxWidth: .infinity).background(palette.accentSoft, ignoresSafeAreaEdges: .top).accessibilityIdentifier("offline").transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Group { inside }.transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            StarBurst(count: session.cheers).ignoresSafeArea().allowsHitTesting(false)
+            LeafBurst(count: session.cheers).ignoresSafeArea().allowsHitTesting(false)
             ToastView().padding(.bottom, 104)
         }
         .animation(.easeInOut(duration: 0.3), value: session.signedIn)
@@ -62,7 +63,7 @@ func stepUp(_ size: DynamicTypeSize) -> DynamicTypeSize {
 extension Root {
     @ViewBuilder fileprivate var inside: some View {
         #if DEBUG
-        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .topLeading) { StudioKnobs() } } else if Tour.on { TourView() } else if Tour.door { SignIn() } else { opened }
+        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .topLeading) { StudioKnobs() } } else if Tour.table { TourTable() } else if Tour.on { TourView() } else if Tour.door { SignIn() } else { opened }
         #else
         opened
         #endif

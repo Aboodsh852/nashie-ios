@@ -45,7 +45,7 @@ struct MushafIndex: View {
     @State private var query = ""; @State private var finding = false
     private var page: Int? { numberIn(query).flatMap { (1...604).contains($0) ? $0 : nil } }
     var body: some View {
-        Group { if finding { search } else { index } }.background(p.paper).animation(.easeOut(duration: 0.2), value: finding)
+        Group { if finding { search } else { index } }.background(p.sheet).animation(.easeOut(duration: 0.2), value: finding)
     }
     private var search: some View {
         VStack(spacing: 0) {
@@ -69,7 +69,7 @@ struct MushafIndex: View {
             }.buttonStyle(Press()).accessibilityIdentifier("find")
             ChoiceBar(options: [(0, "السور"), (1, "الأجزاء"), (2, "علاماتي")], value: part) { part = $0 }
             if part != 2 { InputField(label: "اسم السورة أو رقم الصفحة", text: $query) }
-            if part != 2, let page { BrandButton(label: "اذهب إلى صفحة \(ar(page))") { go(page, nil) } }
+            if part != 2, let page { BrandButton(label: "اذهب إلى صفحة \(ar(page))", style: "green") { go(page, nil) } }
             ScrollView { LazyVStack(spacing: 8) { list }.padding(.bottom, 30) }
         }.padding(18)
     }
@@ -112,7 +112,7 @@ struct SpanSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(action.s("title") ?? "").font(.title2b).foregroundStyle(p.head)
             if surah == 0 { list } else { chosen; Spacer() }
-        }.padding(18).background(p.paper).onAppear { kind = action.a("kinds").first?.s("value") ?? "hifz" }
+        }.padding(18).background(p.sheet).onAppear { kind = action.a("kinds").first?.s("value") ?? "hifz" }
     }
     private var list: some View {
         let wanted = plainArabic(query.trimmingCharacters(in: .whitespaces))
@@ -127,6 +127,6 @@ struct SpanSheet: View {
         HStack { ForEach(action.a("kinds")) { k in Chip(label: k.s("label") ?? "", selected: kind == k.s("value")) { kind = k.s("value") ?? kind } } }
         HStack(spacing: 10) { InputField(label: "من آية", text: $from, keyboard: .numberPad); InputField(label: "إلى آية", text: $to, keyboard: .numberPad) }
         Text(ayahs.map { spanName(surah, $0.0, $0.1) } ?? "آيات السورة من ١ إلى \(ar(ayahCounts[surah - 1]))").font(.titleS).foregroundStyle(ayahs == nil ? p.accent : p.greenInk)
-        BrandButton(label: action.s("then") == "recite" ? "افتح المصحف" : "احفظ", enabled: ayahs != nil) { if let ayahs { done(kind, surah, ayahs.0, ayahs.1) } }
+        BrandButton(label: action.s("then") == "recite" ? "افتح المصحف" : "احفظ", style: "green", enabled: ayahs != nil) { if let ayahs { done(kind, surah, ayahs.0, ayahs.1) } }
     }
 }

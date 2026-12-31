@@ -167,6 +167,7 @@ struct VoiceScreen: View {
     @Environment(\.palette) private var p
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var letters
+    @Environment(\.dismiss) private var dismiss
     /// «from», «to» and the reciter; what is missing is read from the kept screens.
     let action: J
     @State private var portion = Portion(from: 1001, to: 1007)
@@ -178,15 +179,15 @@ struct VoiceScreen: View {
     private var mine: Take? { takes.list.first { $0.from == portion.from && $0.to == portion.to } }
     private var hers: String { girl ? "سجّلي واسمعي نفسكِ" : "سجّل واسمع نفسك" }
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                if takes.refused { Refusal(text: speak("الميكروفون مغلقٌ لهذا التطبيق. افتح الإعدادات، ثم فعّل «الميكروفون».", "الميكروفون مغلقٌ لهذا التطبيق. افتحي الإعدادات، ثم فعّلي «الميكروفون»."), address: UIApplication.openSettingsURLString) }
+        LowPage(low: .quiet(hers), back: { dismiss() }) { _ in
+            VStack(alignment: .leading, spacing: 0) {
+                if takes.refused { Refusal(text: speak("الميكروفون مغلقٌ لهذا التطبيق. افتح الإعدادات، ثم فعّل «الميكروفون».", "الميكروفون مغلقٌ لهذا التطبيق. افتحي الإعدادات، ثم فعّلي «الميكروفون»."), address: UIApplication.openSettingsURLString).padding(.bottom, 14) }
                 passage
                 if !takes.list.isEmpty { shelf }
-            }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24).frame(maxWidth: 720).frame(maxWidth: .infinity)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { desk }
-        .background(BrandPage()).navigationTitle(hers).navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar).background { SwipeBack() }
         .onAppear(perform: enter)
         .onDisappear { takes.open = false; takes.end(); takes.hush(); reciter.stop() }
         .onChange(of: phase) { _, now in if now == .background { takes.end(); takes.hush() } }
@@ -210,9 +211,9 @@ struct VoiceScreen: View {
     private var passage: some View {
         // With the largest letters the button stands under the name, and neither is broken.
         let line: AnyLayout = letters.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-        return WhiteCard {
+        return VStack(alignment: .leading, spacing: 0) {
             line {
-                Text(spanSaid(portion.from, portion.to)).font(.title2b).foregroundStyle(p.head).frame(maxWidth: .infinity, alignment: .leading)
+                Text(spanSaid(portion.from, portion.to)).font(.plex(20, .bold)).foregroundStyle(p.head).frame(maxWidth: .infinity, alignment: .leading)
                 Button { reciter.stop(); takes.hush(); picking = true } label: { Text("مقطعٌ آخر").font(.titleS).foregroundStyle(p.accent).padding(.horizontal, 14).frame(minHeight: 44).background(p.accentSoft, in: Capsule()) }.buttonStyle(Press()).disabled(takes.on).opacity(takes.on ? 0.4 : 1)
             }
             Passage(from: portion.from, to: portion.to, heard: reciter.active).id("\(portion.from)-\(portion.to)").padding(.top, 12)
@@ -232,7 +233,7 @@ struct VoiceScreen: View {
             Text((girl ? "تسجيلكِ يبقى على هاتفكِ" : "تسجيلك يبقى على هاتفك") + "، ولا يسمعه أحد.").font(.small).foregroundStyle(Brand.blue100).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 18).padding(.vertical, 16).frame(maxWidth: 620)
-        .background(heroFill, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(p.dark ? Brand.blueDeep : Brand.blue, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8).frame(maxWidth: .infinity)
         // However large the letters, the verses keep the greater part of the screen.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -270,9 +271,8 @@ struct VoiceScreen: View {
     }
 
     private var shelf: some View {
-        WhiteCard {
-            Text(girl ? "تسجيلاتكِ" : "تسجيلاتك").font(.titleM).foregroundStyle(p.head)
-            Text("آخر اثني عشر").font(.small).foregroundStyle(p.muted).padding(.bottom, 6)
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHead(title: girl ? "تسجيلاتكِ" : "تسجيلاتك", sub: "آخر اثني عشر").padding(.bottom, 6)
             ForEach(takes.list) { take in row(take) }
         }
     }
@@ -367,7 +367,7 @@ struct PassageSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(speak("اختر المقطع", "اختاري المقطع")).font(.title2b).foregroundStyle(p.head)
             if surah == 0 { list } else { chosen; Spacer() }
-        }.padding(18).background(p.paper)
+        }.padding(18).background(p.sheet)
     }
     private var list: some View {
         let wanted = plainArabic(query.trimmingCharacters(in: .whitespaces))
@@ -381,6 +381,6 @@ struct PassageSheet: View {
         Button { surah = 0 } label: { HStack { Text("سورة " + surahNames[surah - 1]).font(.title2b).foregroundStyle(p.head); Spacer(); Text(speak("غيّرها", "غيّريها")).font(.plex(14, .bold)).foregroundStyle(p.accent) }.padding(14).background(p.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)) }.buttonStyle(Press())
         HStack(spacing: 10) { InputField(label: "من آية", text: $from, keyboard: .numberPad); InputField(label: "إلى آية", text: $to, keyboard: .numberPad) }
         Text(verses.map { spanName(surah, $0.0, $0.1) } ?? "آيات السورة من ١ إلى \(ar(ayahCounts[surah - 1]))").font(.titleS).foregroundStyle(verses == nil ? p.accent : p.greenInk)
-        BrandButton(label: "هذا المقطع", enabled: verses != nil) { if let verses { done(surah * 1000 + verses.0, surah * 1000 + verses.1) } }
+        BrandButton(label: "هذا المقطع", style: "green", enabled: verses != nil) { if let verses { done(surah * 1000 + verses.0, surah * 1000 + verses.1) } }
     }
 }

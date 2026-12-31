@@ -1,50 +1,11 @@
 import SwiftUI
 
-// The look of the app, the same as Android's Look.kt and one family with Al-Irtiqa's: one deep card for the thing to do
-// now, white cards for the rest, square tinted tiles for icons, rings and bars that fill. What moves says something, and
-// nothing moves when the phone asks for less motion.
+// What the screens share, the same as Android's Look.kt: the dock, square tinted tiles for icons, rings and bars that fill.
+// What moves says something, and nothing moves when the phone asks for less motion.
 
 let heroFill = LinearGradient(colors: [Brand.blueDeep, Brand.blue, Brand.blueMid], startPoint: .topLeading, endPoint: .bottomTrailing)
 
-/// The eight-pointed star of the identity.
-struct StarShape: Shape {
-    var inner: CGFloat = 0.76
-    func path(in rect: CGRect) -> Path {
-        let c = CGPoint(x: rect.midX, y: rect.midY), r = min(rect.width, rect.height) / 2
-        var path = Path()
-        for i in 0..<16 {
-            let radius = i % 2 == 0 ? r : r * inner
-            let angle = Double(i) * .pi / 8 - .pi / 2
-            let at = CGPoint(x: c.x + radius * CGFloat(cos(angle)), y: c.y + radius * CGFloat(sin(angle)))
-            if i == 0 { path.move(to: at) } else { path.addLine(to: at) }
-        }
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// The faint lattice of stars on the deep surfaces.
-struct Lattice: View {
-    var step: CGFloat = 62
-    var body: some View {
-        Canvas { context, size in
-            var row = 0
-            var y = step * 0.4
-            while y < size.height + step {
-                var x: CGFloat = row % 2 == 0 ? 0 : step / 2
-                while x < size.width + step {
-                    let box = CGRect(x: x - step * 0.24, y: y - step * 0.24, width: step * 0.48, height: step * 0.48)
-                    context.stroke(StarShape().path(in: box), with: .color(.white.opacity(0.06)), lineWidth: 0.6)
-                    x += step
-                }
-                y += step * 0.72
-                row += 1
-            }
-        }.allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-/// The soft light of the site's opening behind every screen: blue from one side, green from the other.
+/// The soft light of the site's opening, at the door and before it: blue from one side, green from the other.
 struct BrandPage: View {
     @Environment(\.palette) private var p
     var body: some View {
@@ -57,29 +18,6 @@ struct BrandPage: View {
                 RadialGradient(colors: [Brand.green.opacity(strength * 1.5), .clear], center: UnitPoint(x: 0.96, y: 0.92), startRadius: 0, endRadius: side * 0.85)
             }
         }.ignoresSafeArea().environment(\.layoutDirection, .leftToRight).accessibilityHidden(true)
-    }
-}
-
-struct WhiteCard<Content: View>: View {
-    @Environment(\.palette) private var p
-    var padding: CGFloat = 16
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) { content }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(padding)
-            .background(p.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(p.line.opacity(0.7)))
-    }
-}
-
-/// The one deep card of a screen: what to do now.
-struct HeroCard<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) { content }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(20)
-            .background { ZStack { heroFill; Lattice() } }
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 }
 
@@ -114,34 +52,6 @@ struct FillBar: View {
 struct FromTheTop: ViewModifier {
     func body(content: Content) -> some View { content.rotationEffect(.degrees(-90)).scaleEffect(x: -1, y: 1).environment(\.layoutDirection, .leftToRight) }
 }
-/// A ring that fills to its share, a number within it.
-struct Ring: View {
-    @Environment(\.palette) private var p
-    @Environment(\.accessibilityReduceMotion) private var still
-    let share: Double; let label: String; var size: CGFloat = 76
-    @State private var shown: Double = 0
-    var body: some View {
-        ZStack {
-            Circle().stroke(p.tint, lineWidth: 7)
-            Circle().trim(from: 0, to: CGFloat(shown)).stroke(p.green, style: StrokeStyle(lineWidth: 7, lineCap: .round)).modifier(FromTheTop())
-            Text(label).font(.title2b).foregroundStyle(p.head)
-        }
-        .padding(4).frame(width: size, height: size)
-        .onAppear { if still { shown = share } else { withAnimation(.easeOut(duration: 0.9)) { shown = share } } }
-    }
-}
-
-/// The parts of a screen arrive in order, once.
-struct Arrive: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var still
-    let index: Int
-    @State private var here = false
-    func body(content: Content) -> some View {
-        content.opacity(here || still ? 1 : 0).offset(y: here || still ? 0 : 26)
-            .onAppear { withAnimation(.easeOut(duration: 0.42).delay(Double(min(index, 8)) * 0.045)) { here = true } }
-    }
-}
-
 /// «٩٤» or «94» as a number; nil for anything that is not one.
 func numberIn(_ text: String?) -> Int? { text.flatMap { Int(latin($0.trimmingCharacters(in: .whitespaces))) } }
 
@@ -151,29 +61,6 @@ func figureIn(_ text: String?) -> Int? { guard let text, text.count <= 4 else { 
 /// The wallet of the market's screen, so that a reward says how much is still missing.
 struct WalletKey: EnvironmentKey { static let defaultValue: Int? = nil }
 extension EnvironmentValues { var wallet: Int? { get { self[WalletKey.self] } set { self[WalletKey.self] = newValue } } }
-
-/// A greeting in green over the screen's large title, the logo and the account beside it.
-struct RootBar: View {
-    @EnvironmentObject private var session: Session
-    @Environment(\.palette) private var p
-    let title: String; let hero: J?; let account: () -> Void
-    var body: some View {
-        let name = calledBy(hero?.s("name"), session.shell?.s("name"))
-        HStack {
-            VStack(alignment: .leading, spacing: 0) {
-                if name != nil { Text(hero?.s("title") ?? "").font(.titleS).foregroundStyle(p.greenInk) }
-                Text(name ?? title).font(.plex(27, .bold)).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
-            }
-            Spacer()
-            Button(action: account) {
-                HStack(spacing: 9) {
-                    NashieMark(size: 28).frame(width: 42, height: 42).background(p.dark ? Color.white : p.tint, in: Circle())
-                    Image(systemName: "person").font(.system(size: 18, weight: .medium)).foregroundStyle(p.accent).padding(.trailing, 11)
-                }.padding(4).background(p.card, in: Capsule()).overlay(Capsule().stroke(p.line.opacity(0.7)))
-            }.buttonStyle(Press()).accessibilityLabel("الحساب").accessibilityIdentifier("account")
-        }.padding(.leading, 24).padding(.trailing, 16).padding(.vertical, 8)
-    }
-}
 
 /// How much of the screen's foot the dock covers. Each screen keeps that much clear itself: an inset put on a navigation
 /// stack from outside does not reach what is inside it.
@@ -280,8 +167,8 @@ struct ToastView: View {
     }
 }
 
-/// Stars of the logo's colours for something finished: a chest opened, a wird prepared, a sitting closed. Once, then gone.
-struct StarBurst: View {
+/// Leaves of the logo's colours for something finished: a chest opened, a wird prepared, a sitting closed. Once, then gone.
+struct LeafBurst: View {
     @Environment(\.accessibilityReduceMotion) private var still
     let count: Int
     @State private var began: Date?
@@ -299,8 +186,13 @@ struct StarBurst: View {
                             let r = (5 + Double(i % 4) * 2.4) * (1 - t * 0.4)
                             let x = Double(size.width) / 2 + cos(angle) * reach
                             let y = Double(size.height) * 0.42 + sin(angle) * reach + Double(size.height) * 0.34 * t * t
-                            let star = StarShape(inner: 0.62).path(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-                            context.fill(star, with: .color(colours[i % 4].opacity(min(1, (1 - t) * 1.8))))
+                            // A leaf: two bows between its ends, turning as it falls.
+                            var leaf = Path()
+                            leaf.move(to: CGPoint(x: -r * 1.3, y: 0))
+                            leaf.addQuadCurve(to: CGPoint(x: r * 1.3, y: 0), control: CGPoint(x: 0, y: -r * 1.5))
+                            leaf.addQuadCurve(to: CGPoint(x: -r * 1.3, y: 0), control: CGPoint(x: 0, y: r * 1.5))
+                            let turned = leaf.applying(CGAffineTransform(translationX: x, y: y).rotated(by: angle + t * 2.4))
+                            context.fill(turned, with: .color(colours[i % 4].opacity(min(1, (1 - t) * 1.8))))
                         }
                     }
                 }

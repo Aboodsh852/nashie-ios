@@ -73,7 +73,7 @@ struct FormSheet: View {
                 buttons(parts, now)
             }.padding(20)
         }
-        .background(p.paper).scrollDismissesKeyboard(.interactively).interactiveDismissDisabled(now > 0 || busy)
+        .background(p.sheet).scrollDismissesKeyboard(.interactively).interactiveDismissDisabled(now > 0 || busy)
         .onAppear(perform: prepare)
     }
     private func road(_ parts: [(name: String?, fields: [J])], _ now: Int) -> some View {
@@ -87,7 +87,7 @@ struct FormSheet: View {
         let last = now == parts.count - 1
         return HStack(spacing: 10) {
             if now > 0 { BrandButton(label: "السابق", style: "ghost", enabled: !busy) { go(now - 1) }.frame(width: 120) }
-            BrandButton(label: busy ? "لحظة…" : last ? action.s("submitLabel") ?? "احفظ" : "التالي", enabled: !busy) {
+            BrandButton(label: busy ? "لحظة…" : last ? action.s("submitLabel") ?? "احفظ" : "التالي", style: "green", enabled: !busy) {
                 if lacking(parts[now].fields, values) != nil { told = true } else if last { finish() } else { go(now + 1) }
             }
         }
@@ -173,8 +173,8 @@ private struct PickField: View {
             Text(label).font(.title2b).foregroundStyle(p.head)
             InputField(label: "ابحث", text: $query)
             ScrollView { LazyVStack(spacing: 8) { ForEach(found) { row($0) } } }
-            if many { BrandButton(label: "تمّ (\(ar(chosen.count)))") { open = false } }
-        }.padding(18).background(p.paper)
+            if many { BrandButton(label: "تمّ (\(ar(chosen.count)))", style: "green") { open = false } }
+        }.padding(18).background(p.sheet)
     }
     private func row(_ o: J) -> some View {
         let value = o.s("value") ?? "", on = chosen.contains(value)
@@ -200,8 +200,8 @@ struct RevealSheet: View {
                     HStack { Text(item.s("label") ?? "").font(.body2).foregroundStyle(p.muted); Spacer(); Text(value).font(.title2b).foregroundStyle(p.head).textSelection(.enabled) }.padding(14).background(p.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
-            BrandButton(label: "سلّمتُها") { dismiss() }
+            BrandButton(label: "سلّمتُها", style: "green") { dismiss() }
             Spacer()
-        }.padding(20).background(p.paper).interactiveDismissDisabled()
+        }.padding(20).background(p.sheet).interactiveDismissDisabled()
     }
 }

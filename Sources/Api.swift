@@ -167,7 +167,7 @@ enum Keychain {
     /// `aside`: asked for beside the screen in front, for one of its parts; it is not taken for something its owner has seen.
     func screen(_ id: String, params: [String: String], rev: Int? = nil, aside: Bool = false) async throws -> J? {
         #if DEBUG
-        if Tour.on && Tour.state == "fail" { throw ApiError(status: 0, code: "offline", message: "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول.") }
+        if Tour.on && (Tour.state == "fail" || Tour.twist == "fail") { throw ApiError(status: 0, code: "offline", message: "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول.") }
         if Tour.on { return rev == nil ? Tour.answer(Self.key(id, params)) : nil }
         #endif
         var parts = URLComponents(string: base + "/api/app/screen")!

@@ -225,6 +225,7 @@ struct RemindScreen: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var dismiss
     @State private var refused = false
     private var remind: Remind { Remind.shared }
     private let names: [(Int, String)] = [(1, "الأحد"), (2, "الاثنين"), (3, "الثلاثاء"), (4, "الأربعاء"), (5, "الخميس"), (6, "الجمعة"), (7, "السبت")]
@@ -232,42 +233,39 @@ struct RemindScreen: View {
         switch session.who { case .student: return "ذكّرني بوِردي"; case .parent: return Glance.last?.girl == true ? "ذكّرني بوِرد ابنتي" : "ذكّرني بوِرد ابني"; case .staff: return "ذكّرني بالحلقة" }
     }
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                if refused { closed }
-                switchCard("bell", asked, "يرنّ هاتفك في وقته، ولو بلا إنترنت", Binding(get: { remind.on }, set: { turn($0) }), "remind")
-                if remind.on { when.transition(.opacity) }
-                if session.who != .student { switchCard("message", "أخبرني بالجديد", "ينظر هاتفك من حينٍ إلى حين، ويخبرك مرّةً إن وصل شيء", Binding(get: { remind.news }, set: { tell($0) }), "news").padding(.top, 8) }
-            }.padding(.horizontal, 18).padding(.vertical, 12).frame(maxWidth: 720).frame(maxWidth: .infinity)
+        LowPage(low: .quiet("التذكير"), back: { dismiss() }) { _ in
+            VStack(alignment: .leading, spacing: 0) {
+                if refused { closed.padding(.bottom, 10) }
+                choice("bell", asked, "يرنّ هاتفك في وقته، ولو بلا إنترنت", Binding(get: { remind.on }, set: { turn($0) }), "remind", last: session.who == .student || remind.on)
+                if remind.on { when.padding(.top, 6).padding(.bottom, 14).transition(.opacity) }
+                if session.who != .student { choice("message", "أخبرني بالجديد", "ينظر هاتفك من حينٍ إلى حين، ويخبرك مرّةً إن وصل شيء", Binding(get: { remind.news }, set: { tell($0) }), "news", last: true) }
+            }
         }
         .animation(.easeOut(duration: 0.25), value: remind.on)
-        .background(BrandPage()).navigationTitle("التذكير").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar).background { SwipeBack() }
         .task(id: phase) { if phase == .active, refused || remind.on || remind.news { refused = !(await Leave.given()) } }
     }
     private func turn(_ value: Bool) { Task { refused = !(await remind.turn(value)) } }
     private func tell(_ value: Bool) { Task { refused = !(await News.turn(value)) } }
-    private func switchCard(_ icon: String, _ title: String, _ sub: String, _ value: Binding<Bool>, _ id: String) -> some View {
-        WhiteCard {
-            Toggle(isOn: value) {
-                HStack(spacing: 13) {
-                    IconTile(icon: icon, tone: "green")
-                    VStack(alignment: .leading, spacing: 1) { Text(title).font(.titleM).foregroundStyle(p.head); Text(sub).font(.small).foregroundStyle(p.muted) }
-                }
-            }.tint(Brand.greenStrong).accessibilityIdentifier(id)
-        }
+    private func choice(_ icon: String, _ title: String, _ sub: String, _ value: Binding<Bool>, _ id: String, last: Bool) -> some View {
+        Toggle(isOn: value) {
+            HStack(spacing: 14) {
+                RowIcon(icon: icon, green: true)
+                VStack(alignment: .leading, spacing: 0) { Said(title, 16, 25, .bold).foregroundStyle(p.head); Said(sub, 14, 22).foregroundStyle(p.muted) }
+            }
+        }.tint(Brand.green).padding(.vertical, 10).frame(minHeight: 68).modifier(RowLine(last: last)).accessibilityIdentifier(id)
     }
     private var when: some View {
-        WhiteCard {
-            Text("في أيّ الأيّام؟").font(.titleM).foregroundStyle(p.head)
+        VStack(alignment: .leading, spacing: 0) {
+            Said("في أيّ الأيّام؟", 16, 25, .bold).foregroundStyle(p.head)
             Flow(spacing: 8) { ForEach(names, id: \.0) { day, name in dayChip(day, name) } }.padding(.top, 10)
-            Rectangle().fill(p.line.opacity(0.6)).frame(height: 1).padding(.vertical, 14)
-            DatePicker(selection: hour, displayedComponents: .hourAndMinute) { Text("في أيّ ساعة؟").font(.titleM).foregroundStyle(p.head) }.frame(minHeight: 44)
-        }
+            DatePicker(selection: hour, displayedComponents: .hourAndMinute) { Said("في أيّ ساعة؟", 16, 25, .bold).foregroundStyle(p.head) }.frame(minHeight: 44).padding(.top, 16)
+        }.padding(16).background(p.tint.opacity(p.dark ? 0.5 : 1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
     private func dayChip(_ day: Int, _ name: String) -> some View {
         let on = remind.days.contains(day)
         return Button { UISelectionFeedbackGenerator().selectionChanged(); remind.touch(day: day) } label: {
-            Text(name).font(.plex(14, .bold)).foregroundStyle(on ? .white : p.muted).padding(.horizontal, 16).frame(minHeight: 44).background(on ? Brand.blue : p.tint, in: Capsule())
+            Text(name).font(.plex(14, .bold)).foregroundStyle(on ? .white : p.muted).padding(.horizontal, 16).frame(minHeight: 44).background(on ? Brand.blue : p.sheet, in: Capsule())
         }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
     }
     private var hour: Binding<Date> {
@@ -287,7 +285,7 @@ struct Refusal: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(text).font(.titleS).foregroundStyle(p.accent).frame(maxWidth: .infinity, alignment: .leading)
-            BrandButton(label: speak("افتح الإعدادات", "افتحي الإعدادات"), icon: "settings") { if let url = URL(string: address) { UIApplication.shared.open(url) } }
+            BrandButton(label: speak("افتح الإعدادات", "افتحي الإعدادات"), icon: "settings", style: "ghost") { if let url = URL(string: address) { UIApplication.shared.open(url) } }
         }.padding(16).background(p.accentSoft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }

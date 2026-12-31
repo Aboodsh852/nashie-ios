@@ -16,6 +16,11 @@ enum Tour {
     static let more = ProcessInfo.processInfo.environment["NASHIE_MORE"] != nil
     /// The states of the homes that the saved answers do not hold (TourStates.swift).
     static let states = ProcessInfo.processInfo.environment["NASHIE_STATES"] != nil
+    /// The inner screens in states the saved answers do not hold, or on a phone that stands otherwise.
+    static let inner = ProcessInfo.processInfo.environment["NASHIE_INNER"] != nil
+    /// Nothing is pictured: what the sky of every saved screen says is written, for the test to compare it with Android's.
+    static let table = ProcessInfo.processInfo.environment["NASHIE_TABLE"] != nil
+    nonisolated(unsafe) static var twist = inner ? TourInner.twist(TourInner.list(role).first ?? "") : ""
     /// The state pictured now.
     nonisolated(unsafe) static var state = states ? TourStates.plain(TourStates.list(role).first ?? "") : ""
     /// A page of the mushaf put beside the saved screens for the pictures.
@@ -31,12 +36,14 @@ enum Tour {
     static let index: [String: String] = (read("\(role)/index.json") as? [String: String]) ?? [:]
     static func answer(_ key: String) -> J? {
         guard let raw = index[key].flatMap({ read("\(role)/\($0)") }) else { return nil }
+        if !twist.isEmpty { return twist == "fail" && !["home", "today", "overview"].contains(key) ? nil : J(TourInner.edit(twist, key, raw)) }
         if state.isEmpty { return J(raw) }
         // Before the first answer: the home has nothing yet, and nothing is kept.
         return state == "blank" || state == "fail" ? nil : J(TourStates.edit(state, key, raw))
     }
     /// The tabs first, in the dock's order, then every other screen.
     static var keys: [String] {
+        if inner { return TourInner.list(role).map { "=" + $0 } }
         if more { return extras.map { "+" + $0 } }
         if states { return TourStates.list(role).map { "~" + $0 } }
         let tabs = answer("home")?.o("shell")?.a("tabs").compactMap { $0.s("id") } ?? []
@@ -48,11 +55,11 @@ enum Tour {
     private static var extras: [String] {
         switch role {
         case "student":
-            let usual: [String] = ["listen", "listen-sheet", "index", "marks", "full", "find", "found", "voice", "remind", "harvest", "harvest-end", "widget"]
+            let usual: [String] = ["walk", "wird", "wird-2", "wird-3", "listen", "listen-sheet", "index", "marks", "full", "find", "found", "voice", "remind", "harvest", "harvest-end", "widget"]
             return usual + (large ? ["game-fill", "game-next", "game-end2"] : ["game-order", "game-hint", "game-fill", "game-shown", "game-next", "game-end0", "game-end2"])
-        case "student-girl": return ["listen", "found", "voice", "harvest-end", "game-order", "game-next", "game-end2"]
+        case "student-girl": return ["wird", "listen", "found", "voice", "harvest-end", "game-order", "game-next", "game-end2"]
         case "parent": return ["remind", "harvest", "harvest-end", "widget"]
-        case "teacher": return ["remind", "widget", "draw", "draw-one", "draw-none", "draw-crowd", "timer-new", "timer", "timer-over"]
+        case "teacher": return ["recite", "recite-matn", "remind", "widget", "draw", "draw-one", "draw-none", "draw-crowd", "timer-new", "timer", "timer-over"]
         default: return ["remind", "widget"]
         }
     }
@@ -167,12 +174,13 @@ struct TourView: View {
         let isTab = tabs.contains { $0.s("id") == id }
         Group {
             if key.hasPrefix("+") { TourExtra(name: String(key.dropFirst())).id(at) }
+            else if key.hasPrefix("=") { TourInnerStand(name: String(key.dropFirst()), tabs: tabs).id(at) }
             else if key.hasPrefix("~") { TourStand(state: String(key.dropFirst()), tabs: tabs).id(at) }
-            else { DockFrame(tabs: tabs, active: isTab ? id : (tabs.first?.s("id") ?? ""), hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: route(key), isRoot: isTab) }.id(at) } }
+            else { DockFrame(tabs: tabs, active: isTab ? id : (tabs.first?.s("id") ?? ""), hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: Self.route(key), isRoot: isTab) }.id(at) } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomLeading) {
-            Button { forward() } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel(Text(verbatim: "\(at + 1)/\(keys.count)")).accessibilityValue(key.trimmingCharacters(in: CharacterSet(charactersIn: "+~")))
+            Button { forward() } label: { Color.white.opacity(0.01).frame(width: 30, height: 30) }.accessibilityIdentifier("next").accessibilityLabel(Text(verbatim: "\(at + 1)/\(keys.count)")).accessibilityValue(key.hasPrefix("=") ? TourInner.said(String(key.dropFirst())) : key.trimmingCharacters(in: CharacterSet(charactersIn: "+~")))
         }
         .onAppear {
             if session.shell == nil { session.shell = Tour.answer("home")?.o("shell") }
@@ -187,13 +195,17 @@ struct TourView: View {
     private func forward() {
         let keys = Tour.keys
         week()
+        if Tour.inner && keys.indices.contains(at + 1) {
+            Tour.twist = TourInner.twist(String(keys[at + 1].dropFirst()))
+            session.online = !keys[at + 1].hasSuffix("@offline")
+        }
         if Tour.states && keys.indices.contains(at + 1) {
             Tour.state = TourStates.plain(String(keys[at + 1].dropFirst()))
             if let shell = Tour.answer("home")?.o("shell") { session.shell = shell }
         }
         at += 1
     }
-    private func route(_ key: String) -> Route {
+    fileprivate static func route(_ key: String) -> Route {
         let parts = key.split(separator: "|").map(String.init)
         var params: [String: String] = [:]
         for part in parts.dropFirst() { let pair = part.split(separator: "=", maxSplits: 1).map(String.init); if pair.count == 2 { params[pair[0]] = pair[1] } }
@@ -220,6 +232,51 @@ private struct TourStand: View {
     }
 }
 
+/// An inner screen in a state of its own: «which~state@how».
+private struct TourInnerStand: View {
+    @Environment(\.dynamicTypeSize) private var letters
+    let name: String; let tabs: [J]
+    private var key: String { String(name.split(separator: "@")[0].split(separator: "~")[0]) }
+    private var how: String { name.split(separator: "@").dropFirst().first.map(String.init) ?? "" }
+    private var id: String { String(key.split(separator: "|")[0]) }
+    private var root: Bool { tabs.contains { $0.s("id") == id } }
+    var body: some View {
+        let size: DynamicTypeSize = how == "big" ? .xxxLarge : how == "huge" ? .accessibility3 : letters
+        Group {
+            if how == "small" { page.frame(width: 360, height: 640).border(Color.gray.opacity(0.4)) }
+            else if how == "wide" { GeometryReader { geo in page.frame(width: 900, height: 1200).scaleEffect(geo.size.width / 900, anchor: .topLeading) }.environment(\.layoutDirection, .leftToRight) }
+            else { page }
+        }.dynamicTypeSize(size)
+        .onAppear { UserDefaults.standard.removeObject(forKey: "grove-seen") }
+    }
+    private var page: some View {
+        DockFrame(tabs: tabs, active: root ? id : tabs.first?.s("id") ?? "", hidden: false, pick: { _ in }) { NavigationStack { ScreenView(route: TourView.route(key), isRoot: root) } }.environment(\.layoutDirection, .rightToLeft)
+    }
+}
+/// What the sky of every saved screen says, role by role: the test reads it, prints it, and compares it with Tests/low.txt.
+struct TourTable: View {
+    static let roles: [String] = ["student", "student-girl", "parent", "teacher", "supervisor", "admin"]
+    var body: some View { VStack { ForEach(Self.roles, id: \.self) { role in Text(role).accessibilityLabel(Tour.lines(role)).accessibilityIdentifier("table-" + role) } } }
+}
+extension Tour {
+    fileprivate static func lines(_ role: String) -> String {
+        guard let index = saved("\(role)/index.json") as? [String: String], let first = index["home"], let home = saved("\(role)/\(first)") else { return "none" }
+        let shell: J? = J(home).o("shell")
+        return index.keys.sorted().map { key -> String in
+            let id: String = String(key.split(separator: "|")[0])
+            guard !["home", "today", "overview"].contains(id) else { return "\(role) \(key) => home" }
+            guard let screen = saved("\(role)/\(index[key] ?? "")").flatMap({ J($0).o("screen") }) else { return "\(role) \(key) => none" }
+            // The harvest's row of the garden is the page's own there.
+            let blocks: [J] = id == "garden" ? screen.a("blocks") : dressing(id, screen)
+            return "\(role) \(key) => " + LowWalk.of(id, screen, shell, blocks: blocks).told
+        }.joined(separator: "\n")
+    }
+    private static func saved(_ path: String) -> [String: Any]? {
+        guard let folder, let data = try? Data(contentsOf: folder.appendingPathComponent(path)) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+}
+
 /// One of the screens the app makes by itself, as it stands when it is used.
 private struct TourExtra: View {
     @EnvironmentObject private var session: Session
@@ -235,13 +292,19 @@ private struct TourExtra: View {
     }
     @ViewBuilder private var inside: some View {
         switch name {
+        case "walk": NavigationStack { GardenWalk(garden: Tour.answer("garden")?.o("screen")?.a("blocks").first { $0.type == "garden" } ?? J([:])) }
+        case "wird": NavigationStack { WirdScreen(action: wird(0)) }
+        case "wird-2": NavigationStack { WirdScreen(action: wird(1)) }
+        case "wird-3": NavigationStack { WirdScreen(action: wird(2)) }
+        case "recite": NavigationStack { ReciteScreen(target: J(["studentName": "سالم", "label": "الأحقاف ١–٥", "span": ["kind": "quran", "from": 46_001, "to": 46_005] as [String: Any], "page": 502, "lastPage": 502])) }
+        case "recite-matn": NavigationStack { ReciteScreen(target: matn) }
         case "listen": MushafTab(ctx: ctx, opening: "listen", perform: { _ in }) {}
         case "listen-sheet": ListenSheet(player: AyahPlayer(), reciters: ctx.a("reciters"), reciter: 6, hasPortion: girl, choose: { _ in }, rounds: .constant(3), again: .constant(true))
         case "index": MushafIndex { _, _ in }
         case "marks": MushafIndex(part: 2) { _, _ in }
         case "full": FullMushaf(page: 502, spot: 46_004) { _ in }
         case "find": NavigationStack { FindScreen() }
-        case "found": FindView(text: girl ? "صرفنا في هذا القرآن" : "وبدا لهم سيئات") { _, _ in }.background(BrandPage())
+        case "found": FindView(text: girl ? "صرفنا في هذا القرآن" : "وبدا لهم سيئات") { _, _ in }.background(p.sheet)
         case "voice": NavigationStack { VoiceScreen(action: J([:])) }
         case "remind": NavigationStack { RemindScreen() }
         case "harvest": if let harvest { HarvestBook(harvest: harvest) } else { Text("no harvest") }
@@ -256,6 +319,12 @@ private struct TourExtra: View {
         case "timer-over": TimerScreen(of: "سالم").onAppear { TurnClock.shared.rehearse(0, over: true) }
         default: if name.hasPrefix("game-") { Challenge(start: Challenge.Start(passages: [passage]), rehearsal: String(name.dropFirst(5))) }
         }
+    }
+    private func wird(_ step: Int) -> J { J(["from": passage.from, "to": passage.to, "page": pageOf(passage.from), "lastPage": pageOf(passage.from), "step": step, "label": passage.title, "reciter": 6, "girl": girl]) }
+    private var matn: J {
+        let words: [String] = ["يَقُولُ", "رَاجِي", "رَحْمَةِ", "الغَفُورِ", "دَوْماً", "سُلَيْمَانُ", "هُوَ", "الجَمْزُورِي"]
+        let line: [String: Any] = ["words": words.enumerated().map { ["key": "1:\($0)", "text": $1] }]
+        return J(["studentName": "لينا", "label": "تحفة الأطفال ١", "span": ["kind": "matn"] as [String: Any], "matn": [line]])
     }
     /// The page of «الفتح» where the public build has brought it; otherwise one that is always there.
     private var passage: Passed {

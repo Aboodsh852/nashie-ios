@@ -160,10 +160,9 @@ struct FindView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
-                InputField(label: "كلمةٌ من آية، أو سورةٌ ورقم", text: $text).accessibilityIdentifier("find-field")
-                    .overlay(alignment: .trailing) { if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(p.muted).frame(width: 48, height: 48) }.accessibilityLabel(speak("امسح", "امسحي")) } }
+                SearchBox(hint: "كلمةٌ من آية، أو سورةٌ ورقم", text: $text).accessibilityIdentifier("find-field")
                 if clean.isEmpty { before } else { places(Seeker.place(text)); results }
-            }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 30).frame(maxWidth: 720).frame(maxWidth: .infinity)
+            }.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 30).frame(maxWidth: 608).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.immediately)
         .task(id: text) { await look() }
@@ -179,38 +178,38 @@ struct FindView: View {
     }
     @ViewBuilder private var before: some View {
         if !past.isEmpty {
-            WhiteCard {
-                Text("بحثت عنه من قبل").font(.titleM).foregroundStyle(p.head).padding(.bottom, 10)
+            VStack(alignment: .leading, spacing: 0) {
+                SheetHead(title: "بحثت عنه من قبل", gap: 12).padding(.bottom, 10)
                 Flow(spacing: 8) { ForEach(past, id: \.self) { one in again(one) } }
-            }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        WhiteCard(padding: 6) {
-            example("فبأي آلاء ربكما", "جزءٌ من آية، بلا تشكيل")
-            example("الكهف ١٠", "سورةٌ ورقم آية")
-            example("صفحة ٣٠٠", "أو جزءٌ برقمه")
+        VStack(spacing: 0) {
+            example("فبأي آلاء ربكما", "جزءٌ من آية، بلا تشكيل", false)
+            example("الكهف ١٠", "سورةٌ ورقم آية", false)
+            example("صفحة ٣٠٠", "أو جزءٌ برقمه", true)
         }
     }
     private func again(_ one: String) -> some View {
         Button { text = one } label: { Text(one).font(.titleS).foregroundStyle(p.accent).lineLimit(1).padding(.horizontal, 16).frame(minHeight: 44).background(p.accentSoft, in: Capsule()) }.buttonStyle(Press())
     }
-    private func example(_ what: String, _ about: String) -> some View {
+    private func example(_ what: String, _ about: String, _ last: Bool) -> some View {
         Button { text = what } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 0) { Text(what).font(.titleM).foregroundStyle(p.head); Text(about).font(.small).foregroundStyle(p.muted) }
+                VStack(alignment: .leading, spacing: 0) { Said(what, 16, 25, .bold).foregroundStyle(p.head); Said(about, 14, 22).foregroundStyle(p.muted) }
                 Spacer(minLength: 0)
                 Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .medium)).foregroundStyle(p.accent)
-            }.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+            }.padding(.vertical, 10).frame(minHeight: 68).contentShape(Rectangle()).modifier(RowLine(last: last))
         }.buttonStyle(Press())
     }
     @ViewBuilder private func places(_ list: [Seeker.Place]) -> some View {
         ForEach(list) { place in
             Button { go(place.page, place.verse) } label: {
                 HStack(spacing: 12) {
-                    IconTile(icon: "mushaf", tone: "green", size: 42)
-                    Text(place.id).font(.titleM).foregroundStyle(p.head)
+                    RowIcon(icon: "mushaf", green: true)
+                    Said(place.id, 16, 25, .bold).foregroundStyle(p.head)
                     Spacer(minLength: 0)
                     Text("صفحة " + ar(place.page)).font(.small).foregroundStyle(p.muted)
-                }.padding(.horizontal, 14).padding(.vertical, 9).background(p.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).contentShape(Rectangle())
+                }.padding(.vertical, 8).frame(minHeight: 64).contentShape(Rectangle())
             }.buttonStyle(Press())
         }
     }
@@ -220,16 +219,16 @@ struct FindView: View {
             // One letter alone has not been looked for yet: it is not said that it was not found.
             if verses.isEmpty { if clean.count > 1 && Seeker.place(text).isEmpty { nothing } }
             else {
-                Text(found[0].near ? "أقرب ما وجدنا" : said(verses.count) + (found.count >= 300 ? " أو أكثر" : "")).font(.titleS).foregroundStyle(p.greenInk).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6)
+                Text(found[0].near ? "أقرب ما وجدنا" : said(verses.count) + (found.count >= 300 ? " أو أكثر" : "")).font(.plex(15, .semibold)).foregroundStyle(p.muted).frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(verses.prefix(most)) { one in FoundCard(code: one.code, hits: found.filter { $0.code == one.code }) { go(pageOf(one.code), one.code) } }
-                if verses.count > most { BrandButton(label: "المزيد", style: "soft") { most += 20 } }
+                if verses.count > most { SoftButton(label: "المزيد") { most += 20 } }
             }
         } else if Seeker.place(text).isEmpty { ProgressView().tint(p.accent).padding(24) }
     }
     private func said(_ n: Int) -> String { "في " + counted(n, "آيةٍ واحدة", "آيتين", "آيات", "آيةً") }
     private var nothing: some View {
         VStack(spacing: 12) {
-            ArtGround(name: "mushaf-stand", height: 96)
+            Art("mushaf-stand").frame(height: 96)
             Text(speak("لم نجدها. جرّب كلمةً واحدة من الآية.", "لم نجدها. جرّبي كلمةً واحدة من الآية.")).font(.titleM).foregroundStyle(p.head).multilineTextAlignment(.center)
         }.padding(.vertical, 24)
     }
@@ -251,13 +250,13 @@ private struct FoundCard: View {
     private var place: String { "\(surahNames[code / 1000 - 1]) \(ar(code % 1000)) · صفحة \(ar(pageOf(code)))" }
     var body: some View {
         Button(action: open) {
-            WhiteCard {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack { Text(place).font(.titleS).foregroundStyle(p.greenInk); Spacer(minLength: 0); Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.muted) }
                 // Where the page's letters cannot be fetched, the place is still said, and why the verse is not here.
                 if !words.isEmpty { VerseWords(words: part, font: font, lit: lit).padding(.top, 6) }
                 else if missing { Text("لم يصل خطّ هذه الصفحة؛ يلزمه الاتصال أوّل مرّة.").font(.small).foregroundStyle(p.muted).padding(.top, 4) }
                 else { ProgressView().tint(p.accent).frame(maxWidth: .infinity, minHeight: 46) }
-            }
+            }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).modifier(RowLine(last: false))
         }.buttonStyle(Press())
         .task { await fetch() }
     }
@@ -274,10 +273,13 @@ private struct FoundCard: View {
 
 /// The search as a screen of its own, for whoever comes to it from the account.
 struct FindScreen: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var opened: Route?
     var body: some View {
-        FindView { page, verse in opened = Route(id: "page", kind: "page", native: NativeBox(J(["page": page, "spot": verse ?? 0]))) }
-            .background(BrandPage()).navigationTitle(speak("ابحث في القرآن", "ابحثي في القرآن")).navigationBarTitleDisplayMode(.inline)
+        QuietTop(name: speak("ابحث في القرآن", "ابحثي في القرآن"), back: { dismiss() }) {
+            FindView { page, verse in opened = Route(id: "page", kind: "page", native: NativeBox(J(["page": page, "spot": verse ?? 0]))) }
+        }
+            .toolbar(.hidden, for: .navigationBar).background { SwipeBack() }
             .navigationDestination(item: $opened) { next in PageScreen(page: next.native?.value.i("page") ?? 1, spot: next.native?.value.i("spot").flatMap { $0 > 0 ? $0 : nil }).modifier(AboveDock()) }
     }
 }

@@ -30,7 +30,7 @@ extension Session {
         Glance.forget(); Remind.shared.forget(); News.forget()
         Marks.shared.clear(); Takes.shared.forget(); Shelf.forget()
         ReadDays.shared.clear(); DrawBook.shared.clear(); TurnClock.shared.clear()
-        for key in ["found", "harvest-shared"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["found", "harvest-shared", "grove-seen"] { UserDefaults.standard.removeObject(forKey: key) }
         // The system may have kept the answers themselves.
         URLCache.shared.removeAllCachedResponses()
     }
@@ -144,48 +144,61 @@ struct PhoneCard: View {
     let perform: (J?) -> Void
     @State private var harvest: Harvest?
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("من هاتفك").font(.title2b).foregroundStyle(p.head).padding(.leading, 6).accessibilityAddTraits(.isHeader)
-            WhiteCard(padding: 0) {
-                link("bell", "التذكير", reminding, "remind")
-                if session.who == .student { rule; link("voice", session.girl ? "سجّلي واسمعي نفسكِ" : "سجّل واسمع نفسك", session.girl ? "تلاوتكِ بجانب صوت القارئ" : "تلاوتك بجانب صوت القارئ", "voice") }
-                rule
-                link("find", session.girl ? "ابحثي في القرآن" : "ابحث في القرآن", "كلمةٌ من آية، ولو بلا إنترنت", "find")
-                if let harvest { rule; link("harvest", harvestTitle(harvest), harvest.own ? "صفحةً صفحة، ثم صورةٌ تُشارَك" : "أرقامٌ قليلة، ثم صورةٌ تُشارَك", "harvest") }
-                rule
-                letters
-                rule
-                looks
-            }
-        }
-        .padding(.top, 6)
-        .task { harvest = await harvestNow() }
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHead(title: "من هاتفك", gap: 6).padding(.bottom, 4)
+            link("bell", "التذكير", reminding, "remind")
+            if session.who == .student { link("voice", session.girl ? "سجّلي واسمعي نفسكِ" : "سجّل واسمع نفسك", session.girl ? "تلاوتكِ بجانب صوت القارئ" : "تلاوتك بجانب صوت القارئ", "voice") }
+            link("find", session.girl ? "ابحثي في القرآن" : "ابحث في القرآن", "كلمةٌ من آية، ولو بلا إنترنت", "find")
+            if let harvest { link("harvest", harvestTitle(harvest), harvest.own ? "صفحةً صفحة، ثم صورةٌ تُشارَك" : "أرقامٌ قليلة، ثم صورةٌ تُشارَك", "harvest") }
+            Toggle(isOn: $larger) { face("text", "الخطّ الأكبر", "") }.tint(Brand.green).padding(.vertical, 10).frame(minHeight: 68).modifier(RowLine(last: false)).accessibilityIdentifier("phone-larger")
+            VStack(alignment: .leading, spacing: 10) { face("settings", "مظهر التطبيق", ""); LookBar() }.padding(.vertical, 12)
+        }.task { harvest = await harvestNow() }
     }
     private var reminding: String {
         let on = Remind.shared.on, news = session.who != .student && News.on
         if on && news { return "مفعّل، ويخبرك بالجديد" }
         return on ? "مفعّل" : news ? "يخبرك بالجديد" : "موقوف"
     }
-    private var rule: some View { Rectangle().fill(p.line.opacity(0.6)).frame(height: 1).padding(.horizontal, 18) }
+    private func face(_ icon: String, _ title: String, _ sub: String) -> some View {
+        HStack(spacing: 14) {
+            RowIcon(icon: icon, green: false)
+            VStack(alignment: .leading, spacing: 0) { Said(title, 16, 25, .bold).foregroundStyle(p.head); if !sub.isEmpty { Said(sub, 14, 22).foregroundStyle(p.muted) } }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
     private func link(_ icon: String, _ title: String, _ sub: String, _ type: String) -> some View {
         Button { perform(J(["type": type])) } label: {
-            HStack(spacing: 13) {
-                IconTile(icon: icon, tone: "blue", size: 44)
-                VStack(alignment: .leading, spacing: 1) { Text(title).font(.titleM).foregroundStyle(p.head); Text(sub).font(.small).foregroundStyle(p.muted) }.multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.muted)
-            }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
+            HStack(spacing: 12) { face(icon, title, sub); Chevron() }.padding(.vertical, 10).frame(minHeight: 68).contentShape(Rectangle()).modifier(RowLine(last: false))
         }.buttonStyle(Press()).accessibilityIdentifier("phone-" + type)
     }
-    private var letters: some View {
-        Toggle(isOn: $larger) {
-            HStack(spacing: 13) { IconTile(icon: "text", tone: "blue", size: 44); Text("الخطّ الأكبر").font(.titleM).foregroundStyle(p.head) }
-        }.tint(Brand.greenStrong).padding(.horizontal, 14).padding(.vertical, 11).accessibilityIdentifier("phone-larger")
+}
+
+/* ——— «الحساب» ——— */
+/// Whose it is, under his figure; what is his to change; and last, in small words, what binds and what cannot be undone.
+struct AccountPage: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.palette) private var p
+    let low: Low; let perform: (J?) -> Void
+    private var name: String { low.whose?.s("title") ?? session.shell?.s("name") ?? "" }
+    private var line: String { [low.whose?.s("text"), low.whose?.s("pill"), low.whose?.s("eyebrow")].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) { Said(name, 28, 40, .bold).foregroundStyle(p.head); if !line.isEmpty { Said(line, 15, 24).foregroundStyle(p.muted) } }
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.bottom, 14).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            PageBlocks(blocks: low.page, perform: perform)
+            SmallWords(items: low.end, perform: perform).padding(.top, 22)
+        }
     }
-    private var looks: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 13) { IconTile(icon: "settings", tone: "blue", size: 44); Text("مظهر التطبيق").font(.titleM).foregroundStyle(p.head) }
-            LookBar()
-        }.padding(.horizontal, 14).padding(.vertical, 12)
+}
+private struct SmallWords: View {
+    @Environment(\.palette) private var p
+    let items: [J]; let perform: (J?) -> Void
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) { ForEach(Array(items.enumerated()), id: \.offset) { at, one in if at > 0 { Text("·").font(.plex(14)).foregroundStyle(p.muted).accessibilityHidden(true) }; word(one) } }
+            VStack(spacing: 0) { ForEach(Array(items.enumerated()), id: \.offset) { _, one in word(one) } }
+        }.frame(maxWidth: .infinity)
+    }
+    private func word(_ one: J) -> some View {
+        Button { perform(one.o("action")) } label: { Text(one.s("label") ?? "").font(.plex(14, .medium)).foregroundStyle(p.muted).fixedSize().padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(Press())
     }
 }

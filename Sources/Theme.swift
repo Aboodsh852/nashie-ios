@@ -37,11 +37,11 @@ struct BrandButton: View {
     @Environment(\.palette) private var p
     let label: String; var icon: String? = nil; var style = "primary"; var enabled = true; let action: () -> Void
     var body: some View {
-        let (bg, fg): (Color, Color) = { switch style { case "green": return (Brand.greenStrong, .white); case "soft": return (p.accentSoft, p.accent); case "ghost": return (p.card, p.accent); case "danger": return (.clear, p.muted); case "light": return (.white, Brand.blue); default: return (Brand.blue, .white) } }()
+        let (bg, fg): (Color, Color) = { switch style { case "green": return (Brand.green, Brand.navy); case "soft": return (p.accentSoft, p.accent); case "ghost": return (p.card, p.accent); case "danger": return (.clear, p.muted); case "light": return (.white, Brand.blue); default: return (Brand.blue, .white) } }()
         Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); action() } label: {
-            HStack(spacing: 7) { if let icon { Image(systemName: symbol(icon)).font(.system(size: 16, weight: .semibold)) }; Text(label).font(.plex(14, .semibold)).lineLimit(2).multilineTextAlignment(.center) }
-                .foregroundStyle(fg).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 52).background(bg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay { if style == "ghost" { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.line) } }
+            HStack(spacing: 7) { if let icon { Image(systemName: symbol(icon)).font(.system(size: 16, weight: .semibold)) }; Text(label).font(.plex(15, .bold)).lineLimit(2).multilineTextAlignment(.center) }
+                .foregroundStyle(fg).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 52).background(bg, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay { if style == "ghost" { RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(p.line) } }
         }.buttonStyle(Press()).disabled(!enabled).opacity(enabled ? 1 : 0.45)
     }
 }
@@ -53,12 +53,6 @@ struct Chip: View {
         let (fg, soft) = p.tone(tone ?? "blue")
         Button(action: { UISelectionFeedbackGenerator().selectionChanged(); action() }) { Text(label).font(.labelM).lineLimit(1).foregroundStyle(selected ? (p.dark ? Brand.navy : .white) : fg).padding(.horizontal, 14).padding(.vertical, 8).background(selected ? fg : soft.opacity(p.dark ? 1 : 0.55), in: Capsule()) }.buttonStyle(Press()).animation(.easeOut(duration: 0.16), value: selected)
     }
-}
-
-struct Avatar: View {
-    @Environment(\.palette) private var p
-    let letter: String; let girl: Bool; let size: CGFloat
-    var body: some View { Text(letter).font(.plex(size > 34 ? 16 : 14, .semibold)).foregroundStyle(girl ? p.green : p.accent).frame(width: size, height: size).background(girl ? p.greenSoft : p.accentSoft, in: Circle()) }
 }
 
 /// A row that wraps its chips, as many as fit on a line.

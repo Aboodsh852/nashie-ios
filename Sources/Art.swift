@@ -8,10 +8,12 @@ private struct ArtPiece { let box: CGRect; let curves: [ArtCurve] }
 
 @MainActor private enum Arts {
     private static var made: [String: ArtPiece] = [:]
-    private static let raw: [String: Any] = {
-        guard let url = Bundle.main.url(forResource: "art", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
+    private static let raw: [String: Any] = read("art").merging(read("trees")) { own, _ in own }
+    /// The site's own drawings, and the garden's five trees beside them.
+    private static func read(_ file: String) -> [String: Any] {
+        guard let url = Bundle.main.url(forResource: file, withExtension: "json"), let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-    }()
+    }
     static func has(_ name: String) -> Bool { raw[name] != nil }
     static func of(_ name: String) -> ArtPiece? {
         if let piece = made[name] { return piece }
@@ -113,18 +115,4 @@ struct ArtGround: View {
     guard let own = hers[name] else { return name }
     if Arts.has(own) { return own }
     return name == "growing" || name == "welcome-quran" ? "student-girl" : "mushaf-stand"
-}
-/// The drawing of an empty screen, told by the icon the server gives it; nil when none suits it.
-@MainActor func artOf(icon: String?, girl: Bool) -> String? {
-    let name: String
-    switch icon {
-    case "book", "mushaf", "plan": name = "mushaf-stand"
-    case "calendar", "clock", "leave", "activity", "interview": name = "calendar"
-    case "halaqa", "students", "child", "people": name = "seat"
-    case "garden", "sprout", "gift", "market", "medal", "chest", "star": name = "growing"
-    case "message", "bell", "inbox", "lesson", "notebook": name = "letters"
-    default: return nil
-    }
-    let own = artFor(name, girl: girl)
-    return Arts.has(own) ? own : nil
 }

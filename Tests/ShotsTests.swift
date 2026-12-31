@@ -25,6 +25,13 @@ final class ShotsTests: XCTestCase {
         return Double(green) / Double(side * side)
     }
 
+    /// The garden in three dimensions takes the simulator some seconds to draw; one that never comes is said, not hidden.
+    private func drawn(_ app: XCUIApplication) {
+        XCTAssertTrue(app.descendants(matching: .any)["garden3d-drawn"].waitForExistence(timeout: 90), "the 3D garden was not drawn")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertGreaterThan(greenShare(), 0.08, "the 3D garden says it is drawn, and the sky is empty")
+    }
+
     private func walk(_ role: String, limit: Int = 60) throws {
         let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
         let app = XCUIApplication()
@@ -36,13 +43,8 @@ final class ShotsTests: XCTestCase {
         XCTAssertGreaterThan(count, 0, "\(role): no saved screens")
         for number in 1...max(1, min(count, limit)) {
             Thread.sleep(forTimeInterval: number == 1 ? 1.8 : 1.1)
-            // The garden in three dimensions takes the simulator some seconds to draw; one that never comes is said, not hidden.
-            if app.descendants(matching: .any)["garden3d"].exists || app.descendants(matching: .any)["garden3d-drawn"].exists {
-                let drawn = app.descendants(matching: .any)["garden3d-drawn"].waitForExistence(timeout: 90)
-                XCTAssertTrue(drawn, "\(role) \(number): the 3D garden was not drawn")
-                Thread.sleep(forTimeInterval: 3)
-                XCTAssertGreaterThan(greenShare(), 0.08, "\(role) \(number): the 3D garden says it is drawn, and the sky is empty")
-            }
+            // The trees grow one after another before they are pictured.
+            if app.descendants(matching: .any)["garden"].exists { Thread.sleep(forTimeInterval: 1.4) }
             let listen = app.buttons.matching(NSPredicate(format: "label IN {'استمع', 'استمعي'}")).firstMatch, dock = app.buttons["tab-mushaf"]
             if listen.exists && dock.exists { XCTAssertLessThan(listen.frame.maxY, dock.frame.minY + 1, "\(role) \(number): the mushaf's tools are behind the dock") }
             XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists || app.buttons["حاول مرّةً أخرى"].exists, "\(role) \(number): a failure screen")
@@ -95,6 +97,64 @@ final class ShotsTests: XCTestCase {
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -by)), withVelocity: .slow, thenHoldForDuration: 0.3)
         Thread.sleep(forTimeInterval: 0.5)
     }
+    /// The inner screens where the saved answers do not reach: gardens of so many juz, small phones, large letters, no network.
+    private func inner(_ role: String) throws {
+        let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": role, "NASHIE_INNER": "1"]
+        app.launch()
+        let next = app.buttons["next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 20), "\(role): the first inner state did not open")
+        let count = Int(next.label.split(separator: "/").last ?? "") ?? 0
+        XCTAssertGreaterThan(count, 0, "\(role): no inner states")
+        for number in 1...max(1, count) {
+            let name = next.value as? String ?? "\(number)"
+            Thread.sleep(forTimeInterval: name.hasPrefix("garden") ? 2.4 : number == 1 ? 2 : 1.2)
+            if name.contains("offline") { XCTAssertTrue(app.descendants(matching: .any)["offline"].exists, "\(role) \(name): nothing says the network is gone") }
+            XCTAssertEqual(app.buttons["حاول مرّةً أخرى"].exists, name.contains("fail"), "\(role) \(name): the way to ask again")
+            keep("\(role)-inner-\(name)")
+            // The bar takes the name and the button once the page has risen over the sky.
+            if name == "application-NSH-1017-small" || name == "file-ten" || name == "garden-4" {
+                pull(app, 260); keep("\(role)-inner-\(name)-bar")
+                if name.hasPrefix("application") { XCTAssertTrue(app.buttons["primary-bar"].exists, "\(role) \(name): the bar did not come") }
+                pull(app, 420); keep("\(role)-inner-\(name)-foot")
+            }
+            if number < count { next.tap() }
+        }
+    }
+    func testInnerStudent() throws { try inner("student") }
+    func testInnerStudentGirl() throws { try once(); try inner("student-girl") }
+    func testInnerParent() throws { try once(); try inner("parent") }
+    func testInnerTeacher() throws { try once(); try inner("teacher") }
+    func testInnerAdmin() throws { try once(); try inner("admin") }
+
+    /// What the sky of every saved screen says, printed for a human eye, and the same word for word as Android's (Tests/low.txt).
+    func testTheSkyOfEveryScreen() throws {
+        try once()
+        let bundle = Bundle(for: Self.self)
+        let folder = try XCTUnwrap(bundle.url(forResource: "screens", withExtension: nil)), file = try XCTUnwrap(bundle.url(forResource: "low", withExtension: "txt"), "the table is not in the test bundle")
+        func table(_ text: String) -> [String: String] {
+            var out: [String: String] = [:]
+            for line in text.split(separator: "\n") { let two = String(line).components(separatedBy: " => "); if two.count == 2 { out[two[0]] = two[1] } }
+            return out
+        }
+        let wanted = table(try String(contentsOf: file, encoding: .utf8))
+        let app = XCUIApplication()
+        app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": "student", "NASHIE_TABLE": "1"]
+        app.launch()
+        var said: [String: String] = [:]
+        for role in ["student", "student-girl", "parent", "teacher", "supervisor", "admin"] {
+            let words = app.staticTexts["table-" + role]
+            XCTAssertTrue(words.waitForExistence(timeout: 20), "\(role): no table")
+            said.merge(table(words.label)) { _, new in new }
+        }
+        for place in said.keys.sorted() {
+            print("SKY", place, "=>", said[place] ?? "")
+            XCTAssertEqual(said[place], wanted[place], place)
+        }
+        XCTAssertEqual(said.count, wanted.count, "a saved answer is missing from one of the two")
+    }
+
     func testStatesStudent() throws { try stand("student") }
     func testStatesStudentGirl() throws { try stand("student-girl") }
     func testStatesParent() throws { try stand("parent") }
@@ -142,6 +202,7 @@ final class ShotsTests: XCTestCase {
             var pause: TimeInterval = 1.8
             if name.hasPrefix("draw") { pause = 4 } else if name.hasPrefix("game-") { pause = 1.2 } else if number == 1 || name.hasPrefix("harvest") { pause = 2.8 }
             Thread.sleep(forTimeInterval: pause)
+            if name == "walk" { drawn(app) }
             XCTAssertFalse(app.staticTexts["no harvest"].exists, "\(role): no harvest was read from the saved screens")
             keep("\(role)-new-\(large ? "large-" : "")\(name)")
             if number < count { next.tap() }
@@ -216,7 +277,7 @@ final class ShotsTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         // A line of the recitation, in the lower half of the page.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
-        let marked = app.buttons["احفظ (علامة واحدة)"]
+        let marked = app.buttons["سُمّع بعلامةٍ واحدة"]
         XCTAssertTrue(marked.waitForExistence(timeout: 6), "the touch marked nothing"); keep("use-2-marked")
         marked.tap()
         XCTAssertTrue(wrote(app, "recite#1"), "the mark did not reach the server")
@@ -234,7 +295,7 @@ final class ShotsTests: XCTestCase {
         for _ in 0..<3 where !app.buttons["account"].firstMatch.isHittable { app.swipeDown() }
         Thread.sleep(forTimeInterval: 1)
         let strip = app.descendants(matching: .any)["offline"].firstMatch, bar = app.buttons["account"].firstMatch
-        if strip.exists && bar.exists { XCTAssertLessThanOrEqual(strip.frame.maxY, bar.frame.minY + 1, "the strip covers the greeting") } else { XCTFail("no strip or no bar to measure") }
+        if strip.exists && bar.exists { XCTAssertFalse(strip.frame.intersects(bar.frame), "the line covers the way to the account") } else { XCTFail("no line or no bar to measure") }
         XCTAssertFalse(wrote(app, "setAttendance", 2))
         app.buttons["net"].tap()
         XCTAssertTrue(wrote(app, "setAttendance"), "what was done offline was lost")
@@ -306,6 +367,22 @@ final class ShotsTests: XCTestCase {
         app.buttons["challenge-close"].tap()
         XCTAssertTrue(app.buttons["challenge"].firstMatch.waitForExistence(timeout: 8), "leaving did not come back to the home")
         XCTAssertFalse(wrote(app, "savePractice", 1), "the challenge sent something")
+    }
+    /// The garden, its medals and the way back, and then the garden one walks in.
+    func testStudentGoesRoundTheGarden() throws {
+        let app = try enter("student")
+        let garden = app.buttons["tab-garden"]
+        XCTAssertTrue(garden.waitForExistence(timeout: 20)); garden.tap()
+        let medals = app.buttons["medals-tile"]
+        XCTAssertTrue(medals.waitForExistence(timeout: 15)); Thread.sleep(forTimeInterval: 1.5)
+        bring(app, medals); medals.tap()
+        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 10), "a page opened over another has no way back"); Thread.sleep(forTimeInterval: 1); keep("use-17-medals")
+        reachable(app, "back").tap()
+        let walk = app.buttons.matching(NSPredicate(format: "label CONTAINS 'تجوّل في البستان'")).firstMatch
+        XCTAssertTrue(walk.waitForExistence(timeout: 10)); bring(app, walk); walk.tap()
+        drawn(app); keep("use-18-walk")
+        reachable(app, "back").tap()
+        XCTAssertTrue(medals.waitForExistence(timeout: 10), "leaving the walk did not come back to the garden")
     }
     /// The one button of the page in front, by its own words: the home behind it has a button on its seam too.
     private func onSeam(_ app: XCUIApplication, _ words: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier == 'primary' AND label == %@", words)).firstMatch }

@@ -41,23 +41,12 @@ func unapproved(_ blocks: [J]) -> [Due] {
     blocks.flatMap { $0.a("rows") }.compactMap { (row: J) -> Due? in approvePart(row)?.o("action").map { due(row, $0) } }
 }
 
-/// The section's own button, or a section of its own where there is none.
-private func headed(_ blocks: [J], _ at: Int, _ title: String, _ button: [String: Any]?) -> [J] {
-    var out = blocks
-    if at > 0, blocks[at - 1].type == "section" {
-        var head = blocks[at - 1].raw
-        if let button { head["action"] = button } else { head.removeValue(forKey: "action") }
-        out[at - 1] = J(head)
-    } else if let button { out.insert(J(["type": "section", "title": title, "action": button]), at: at) }
-    return out
-}
-/// «اعتمد الكلّ (٥)» over the plans, when two or more are waiting.
-func withApproval(_ id: String, _ blocks: [J]) -> [J] {
+/// «اعتمد الكلّ»: its question, and what is done after it.
+func approval(_ blocks: [J]) -> J? {
     let list = unapproved(blocks)
-    guard id == "plan", list.count > 1, let at = blocks.firstIndex(where: { block in block.a("rows").contains { approvePart($0) != nil } }) else { return blocks }
+    guard !list.isEmpty else { return nil }
     let question: [String: Any] = ["title": "اعتماد مقرّر \(studentsSaid(list))؟", "text": "يُعتمد كما أعدّه المساعد.", "yes": "اعتمد الكلّ"]
-    let action: [String: Any] = ["type": "approveAll", "confirm": question]
-    return headed(blocks, at, "ينتظر اعتمادك", ["label": "اعتمد الكلّ (\(ar(list.count)))", "action": action])
+    return J(["type": "approveAll", "confirm": question])
 }
 func studentsSaid(_ list: [Due]) -> String {
     if list.allSatisfy({ $0.girl }) { return counted(list.count, "طالبة", "طالبتين", "طالبات", "طالبةً") }

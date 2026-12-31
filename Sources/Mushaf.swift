@@ -121,16 +121,19 @@ let surahNames = ["الفاتحة","البقرة","آل عمران","النسا�
 func surahGlyph(_ n: Int) -> String { String(UnicodeScalar(UInt32(n <= 37 ? 0xFB8D + n - 1 : 0xFBD3 + n - 38))!) }
 
 /// A count of marks as Arabic says it.
+/// «سُمّع بعلامتين».
+func withMarks(_ n: Int) -> String { n <= 0 ? "بلا علامة" : n == 1 ? "بعلامةٍ واحدة" : n == 2 ? "بعلامتين" : (3...10).contains(n % 100) ? "بـ\(ar(n)) علامات" : "بـ\(ar(n)) علامة" }
 func marksSaid(_ n: Int) -> String { n == 1 ? "علامة واحدة" : n == 2 ? "علامتان" : (3...10).contains(n % 100) ? "\(ar(n)) علامات" : "\(ar(n)) علامة" }
 
 /// Where a word that carries a wash stands. All of them are painted under the whole page before any letter, so that a wash never pales the tails of the line above.
-struct WashSpot { let line: Int; let focus: Bool; let color: Color?; let at: Anchor<CGRect> }
+struct WashSpot { let line: Int; let focus: Bool; let color: Color?; var rule: Color? = nil; let at: Anchor<CGRect> }
 struct WashKey: PreferenceKey {
     static let defaultValue: [WashSpot] = []
     static func reduce(value: inout [WashSpot], nextValue: () -> [WashSpot]) { value += nextValue() }
 }
 
-struct WordMark { var tone: String? = nil; var hidden = false; var active = false; var focus = false }
+/// `lined`: its mark is a line under it, and the letters keep their own colour.
+struct WordMark { var tone: String? = nil; var hidden = false; var active = false; var focus = false; var lined = false }
 /// The same four tones as the site's marks: each stays distinct by day and by night.
 func toneColor(_ tone: String?, _ dark: Bool) -> Color {
     switch tone {
@@ -149,6 +152,8 @@ struct PageView: View {
     let number: Int; let mark: (String) -> WordMark?; var onWord: ((Word, Page) -> Void)? = nil
     /// The room left at the two sides.
     var margin: CGFloat = 10
+    /// Where the page is the screen itself, it has the screen's own colour.
+    var plain = false
     @State private var page: Page?; @State private var failed = false; @State private var bsml: String?; @State private var tries = 0
     var body: some View {
         GeometryReader { geo in
@@ -180,7 +185,7 @@ struct PageView: View {
             }
         }
         .padding(.horizontal, margin).padding(.vertical, 6)
-        .background(p.dark ? p.card : Color(hex: 0xFFFBF2))
+        .background(plain ? p.sheet : p.dark ? p.card : Color(hex: 0xFFFBF2))
         .task(id: "\(number)-\(tries)") { failed = false; do { page = try await MushafStore.shared.load(number); bsml = try await MushafStore.shared.font("bsml") } catch { if !Task.isCancelled { failed = true } } }
     }
     private var unread: some View {
@@ -193,14 +198,14 @@ struct PageView: View {
         guard let state else { return p.ink }
         if state.hidden { return .clear }
         if state.active { return .white }
-        if state.tone != nil { return toneColor(state.tone, p.dark) }
+        if state.tone != nil && !state.lined { return toneColor(state.tone, p.dark) }
         return p.ink
     }
     private func washOf(_ state: WordMark?) -> Color? {
         guard let state else { return nil }
         if state.hidden { return p.accentSoft }
         if state.active { return Brand.blue }
-        if state.tone != nil { return toneColor(state.tone, p.dark).opacity(0.16) }
+        if state.tone != nil && !state.lined { return toneColor(state.tone, p.dark).opacity(0.16) }
         return nil
     }
     /// What is to be recited is one quiet band on each line, as high as the line's own row; a marked word is a tile of its own.
@@ -214,6 +219,7 @@ struct PageView: View {
             }
             context.fill(band, with: .color(Brand.green100.opacity(p.dark ? 0.14 : 0.8)))
             for (spot, box) in spots {
+                if let rule = spot.rule { context.fill(Path(roundedRect: CGRect(x: box.minX, y: box.midY + row / 2 - 4, width: box.width, height: 4), cornerRadius: 2), with: .color(rule)) }
                 guard let color = spot.color else { continue }
                 context.fill(Path(roundedRect: CGRect(x: box.minX + 0.5, y: box.midY - row / 2 + 1, width: box.width - 1, height: row - 2), cornerRadius: 6), with: .color(color))
             }
@@ -223,7 +229,7 @@ struct PageView: View {
         let state = word.key.flatMap(mark)
         Text(word.glyph).font(.custom(page.fontName, fixedSize: size)).fixedSize()
             .foregroundStyle(inkOf(state))
-            .anchorPreference(key: WashKey.self, value: .bounds) { at in let color = washOf(state), focus = state?.focus == true; return color == nil && !focus ? [] : [WashSpot(line: line, focus: focus, color: color, at: at)] }
+            .anchorPreference(key: WashKey.self, value: .bounds) { at in let color = washOf(state), focus = state?.focus == true, rule: Color? = state?.lined == true && state?.tone != nil ? toneColor(state?.tone, p.dark) : nil; return color == nil && !focus && rule == nil ? [] : [WashSpot(line: line, focus: focus, color: color, rule: rule, at: at)] }
             .contentShape(Rectangle())
             .onTapGesture { onWord?(word, page) }
             .environment(\.layoutDirection, .leftToRight)
@@ -353,7 +359,7 @@ struct MushafTab: View {
     @State private var here: Page?
     private var open: Page? { here?.number == page ? here : MushafStore.shared.cached(page) }
     private var surahHere: Int { open?.words.first?.key.map { codeOf($0) / 1000 - 1 } ?? surahAt(page) }
-    private var pageLine: String { "صفحة \(ar(page))" + (open.map { " · الجزء \(ar($0.juz))" } ?? "") }
+    private var pageLine: String { "صفحة \(ar(page))" + (open.map { " · الجزء \(ar($0.juz))" } ?? "") + (session.online ? "" : " · بلا اتصال") }
     private var reciter: Int { picked ?? ctx.i("reciter") ?? 6 }
     private var reciterName: String? { ctx.a("reciters").first { $0.i("id") == reciter }?.s("name") }
     private var girl: Bool { ctx.b("girl") }
@@ -448,7 +454,7 @@ struct MushafTab: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 0) {
             Label("سورة \(surahNames[surahHere])", systemImage: "chevron.down").labelStyle(TrailingIcon()).font(.headline2).foregroundStyle(p.head).lineLimit(1).minimumScaleFactor(0.5)
-            Text(pageLine).font(.small).foregroundStyle(p.muted).lineLimit(1).minimumScaleFactor(0.7)
+            Text(pageLine).font(.small).foregroundStyle(p.muted).lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier(session.online ? "page-line" : "offline")
         }
     }
     private func mark() {
@@ -560,15 +566,21 @@ struct PageScreen: View {
     @Environment(\.dynamicTypeSize) private var letters
     let page: Int
     var spot: Int? = nil
+    @Environment(\.dismiss) private var dismiss
     @State private var shown = 0; @State private var left = false; @State private var full = false
     private var sought: Int? { left ? nil : spot }
     var body: some View {
-        Group { if shown > 0 { TabView(selection: $shown) { ForEach(1...604, id: \.self) { n in PageView(number: n, mark: { key in sought != nil && codeOf(key) == sought ? WordMark(focus: true) : nil }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never)) } else { Color.clear } }
-            .background(p.paper).navigationTitle("صفحة \(ar(max(1, shown)))").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { full = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("ملء الشاشة") } }
+        VStack(spacing: 0) {
+            SlimTop(title: "صفحة \(ar(max(1, shown)))", back: { dismiss() }) { RoundTool(icon: "arrow.up.left.and.arrow.down.right", label: "ملء الشاشة", lit: false) { full = true } }
+            pages
+        }
+            .background(p.paper).toolbar(.hidden, for: .navigationBar).background { SwipeBack() }
             .onAppear { if shown == 0 { shown = min(604, max(1, page)) } }
             .onChange(of: shown) { _, value in if value != page { left = true } }
             .fullScreenCover(isPresented: $full) { FullMushaf(page: max(1, shown), spot: sought) { last in shown = last }.dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
+    }
+    private var pages: some View {
+        Group { if shown > 0 { TabView(selection: $shown) { ForEach(1...604, id: \.self) { n in PageView(number: n, mark: { key in sought != nil && codeOf(key) == sought ? WordMark(focus: true) : nil }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never)) } else { Color.clear } }
     }
 }
 
@@ -581,32 +593,52 @@ struct WirdScreen: View {
     @State private var step = 0; @State private var veil = 1; @State private var listens = 0; @State private var revealed: Set<Int> = []; @State private var codes: [Int] = []; @State private var page = 0; @State private var began = Date()
     @StateObject private var player = AyahPlayer()
     var body: some View {
-        let from = action.i("from") ?? 0, to = action.i("to") ?? 0, first = action.i("page") ?? 1, last = action.i("lastPage") ?? first, girl = action.b("girl")
+        let from = action.i("from") ?? 0, to = action.i("to") ?? 0, first = action.i("page") ?? 1, last = action.i("lastPage") ?? first
         let span: [String: Any] = ["kind": "quran", "from": from, "to": to]
-        let titles = [girl ? "استمعي إلى القارئ" : "استمع إلى القارئ", girl ? "كرّري، والكلمات تختفي" : "كرّر، والكلمات تختفي", girl ? "سمّعي، ثم اكشفي كلّ آية" : "سمّع، ثم اكشف كلّ آية"]
-        let names: [String] = girl ? ["استمعي", "كرّري", "سمّعي"] : ["استمع", "كرّر", "سمّع"]
-        let hide: String = girl ? "أخفي أكثر" : "أخفِ أكثر", reveal: String = girl ? "اكشفي الآيات" : "اكشف الآيات"
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) { ForEach(0..<3, id: \.self) { i in Chip(label: names[i], selected: step == i, tone: i < step ? "green" : nil) { if i <= step { step = i } } } }.padding(.horizontal, 14)
-            Text(titles[step]).font(.titleS).foregroundStyle(p.ink).padding(.horizontal, 18).padding(.vertical, 6)
-            TabView(selection: $page) { ForEach(first...last, id: \.self) { n in PageView(number: n, mark: { key in let code = codeOf(key), inside = (from...to).contains(code); return WordMark(hidden: inside && ((step == 1 && veiled(key, veil)) || (step == 2 && !revealed.contains(code))), active: player.active == key, focus: inside) }, onWord: { word, _ in if step == 2, word.isWord, let key = word.key { let code = codeOf(key); if (from...to).contains(code) { revealed.insert(code) } } }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never))
-            VStack(spacing: 8) {
-                if step == 0 {
-                    if player.failed { Text(girl ? "تعذّر الاستماع. تأكّدي من الشبكة ثم أعيدي." : "تعذّر الاستماع. تأكّد من الشبكة ثم أعد.").font(.titleS).foregroundStyle(p.accent) }
-                    BrandButton(label: player.playing ? "إيقاف" : girl ? "شغّلي بصوت القارئ ثلاث مرّات" : "شغّل بصوت القارئ ثلاث مرّات", icon: "listen") { if player.playing { player.stop() } else { Task { await player.play(reciter: action.i("reciter") ?? 6, codes: codes, rounds: 3) { listens += 3 } } } }
-                    BrandButton(label: "التالي: \(names[1])", style: "soft") { player.stop(); advance(1, span) }
-                } else if step == 1 {
-                    HStack(spacing: 8) { BrandButton(label: veil < 3 ? hide : "مخفيّةٌ كلّها", style: "soft", enabled: veil < 3) { veil += 1 }; BrandButton(label: "التالي: \(names[2])") { advance(2, span) } }
-                } else {
-                    let complete = !codes.isEmpty && revealed.count >= codes.count
-                    BrandButton(label: complete ? (girl ? "أتممتِ، بارك الله فيكِ" : "أتممت، بارك الله فيك") : "\(reveal): \(ar(revealed.count))/\(ar(codes.count))", style: "green", enabled: complete) { finish(span, girl) }
-                }
-            }.padding(14)
+        let titles: [String] = [girl ? "استمعي إلى القارئ، وردّدي معه." : "استمع إلى القارئ، وردّد معه.", girl ? "كرّري، والكلمات تختفي." : "كرّر، والكلمات تختفي.", girl ? "سمّعي، ثم اكشفي كلّ آيةٍ بلمسة." : "سمّع، ثم اكشف كلّ آيةٍ بلمسة."]
+        VStack(spacing: 0) {
+            SlimTop(title: action.s("label") ?? "", back: { dismiss() }) { StepDots(now: step, names: names) { step = $0 } }
+            TabView(selection: $page) { ForEach(first...last, id: \.self) { n in leaf(n, from, to) } }.tabViewStyle(.page(indexDisplayMode: .never))
+            FootSheet {
+                Said(player.failed && step == 0 ? (girl ? "تعذّر الاستماع. تأكّدي من الشبكة ثم أعيدي." : "تعذّر الاستماع. تأكّد من الشبكة ثم أعد.") : titles[step], 15, 24, .medium).foregroundStyle(p.muted).multilineTextAlignment(.center).padding(.bottom, 10)
+                deed(span)
+            }
         }
-        .background(p.paper).navigationTitle(action.s("label") ?? "").navigationBarTitleDisplayMode(.inline)
+        .background(p.sheet).toolbar(.hidden, for: .navigationBar).background { SwipeBack() }
         .task { step = action.i("step") ?? 0; page = first; var all: [Int] = []; for n in first...last { if let loaded = try? await MushafStore.shared.load(n) { all += loaded.words.compactMap { $0.key.map(codeOf) } } }; var seen = Set<Int>(); codes = all.filter { (from...to).contains($0) && seen.insert($0).inserted } }
         .onChange(of: player.active) { _, key in follow(key, first, last) }
         .onDisappear { player.stop() }
+    }
+    private var girl: Bool { action.b("girl") }
+    private var names: [String] { girl ? ["استمعي", "كرّري", "سمّعي"] : ["استمع", "كرّر", "سمّع"] }
+    private func leaf(_ n: Int, _ from: Int, _ to: Int) -> some View {
+        PageView(number: n, mark: { key in
+            let code = codeOf(key), inside = (from...to).contains(code)
+            let hidden: Bool = inside && ((step == 1 && veiled(key, veil)) || (step == 2 && !revealed.contains(code)))
+            return WordMark(hidden: hidden, active: player.active == key, focus: inside)
+        }, onWord: { word, _ in
+            guard step == 2, word.isWord, let key = word.key else { return }
+            let code = codeOf(key)
+            if (from...to).contains(code) { revealed.insert(code) }
+        }, plain: true).tag(n)
+    }
+    /// The one deed of the step, and under it the way to the next.
+    @ViewBuilder private func deed(_ span: [String: Any]) -> some View {
+        switch step {
+        case 0:
+            WideGo(label: player.playing ? (girl ? "أوقفي القارئ" : "أوقف القارئ") : girl ? "شغّلي بصوت القارئ ثلاث مرّات" : "شغّل بصوت القارئ ثلاث مرّات", icon: player.playing ? "stop.fill" : symbol("listen")) { listen() }
+            QuietLine(label: "التالي: " + names[1]) { player.stop(); advance(1, span) }
+        case 1:
+            // Once all of it is hidden there is only the next step to do.
+            if veil < 3 { WideGo(label: girl ? "أخفي أكثر" : "أخفِ أكثر", icon: "eye.slash") { veil += 1 }; QuietLine(label: "التالي: " + names[2]) { advance(2, span) } }
+            else { WideGo(label: "التالي: " + names[2], icon: symbol("mic")) { advance(2, span) }; QuietLine(label: girl ? "أظهري بعضها" : "أظهر بعضها") { veil = 1 } }
+        default:
+            let complete: Bool = !codes.isEmpty && revealed.count >= codes.count, reveal: String = girl ? "اكشفي الآيات" : "اكشف الآيات"
+            WideGo(label: complete ? (girl ? "أتممتِ، بارك الله فيكِ" : "أتممت، بارك الله فيك") : "\(reveal): \(ar(revealed.count)) من \(ar(codes.count))", icon: complete ? "checkmark" : nil, enabled: complete) { finish(span, girl) }.padding(.bottom, 10)
+        }
+    }
+    private func listen() {
+        if player.playing { player.stop() } else { Task { await player.play(reciter: action.i("reciter") ?? 6, codes: codes, rounds: 3) { listens += 3 } } }
     }
     /// The page turns with the reciter.
     private func follow(_ key: String?, _ first: Int, _ last: Int) {
@@ -620,6 +652,26 @@ struct WirdScreen: View {
     }
 }
 
+/// The three steps on their thread: what is done can be gone back to.
+private struct StepDots: View {
+    @Environment(\.palette) private var p
+    let now: Int; let names: [String]; let pick: (Int) -> Void
+    private let icons: [String] = ["listen", "repeat", "mic"]
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<3, id: \.self) { n in
+                if n > 0 { Capsule().fill(n <= now ? Brand.green : p.accentSoft).frame(width: 14, height: 3) }
+                Button { UISelectionFeedbackGenerator().selectionChanged(); pick(n) } label: { dot(n).frame(width: 36, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(Press()).disabled(n > now).accessibilityLabel(names[n] + (n < now ? "، تمّت" : n == now ? "، الآن" : "")).accessibilityIdentifier("step-\(n + 1)")
+            }
+        }
+    }
+    private func dot(_ n: Int) -> some View {
+        let fill: Color = n < now ? Brand.green : n == now ? Brand.blue : p.accentSoft, ink: Color = n < now ? Brand.navy : n == now ? .white : p.muted
+        return Image(systemName: n < now ? "checkmark" : symbol(icons[n])).font(.system(size: 14, weight: .semibold)).foregroundStyle(ink).frame(width: 32, height: 32).background(fill, in: Circle())
+    }
+}
+
 /* ——— Hearing a recitation ——— */
 struct ReciteScreen: View {
     @EnvironmentObject private var session: Session
@@ -627,33 +679,59 @@ struct ReciteScreen: View {
     @Environment(\.dismiss) private var dismiss
     let target: J
     @State private var marks: [String: [String: Any]] = [:]; @State private var note = ""; @State private var saving = false; @State private var page = 0; @State private var began = Date()
-    @State private var leaving = false
+    @State private var leaving = false; @State private var noting = false
+    @FocusState private var writing: Bool
     private var unsaved: Bool { !marks.isEmpty || !note.isEmpty }
     var body: some View {
         let span = target.o("span")!, isMatn = span.s("kind") == "matn"
         let kinds = (session.shell?.a("marks") ?? []).filter { let s = $0.s("scope"); return s == nil || s == (isMatn ? "mutun" : "quran") }
         let tones = Dictionary(kinds.compactMap { k in k.s("id").map { ($0, k.s("tone")) } }, uniquingKeysWith: { a, _ in a })
         VStack(spacing: 0) {
-            Text("\(target.s("studentName") ?? ""): اضغط الكلمة لتعليمها").font(.small).foregroundStyle(p.muted).padding(.horizontal, 18)
-            HStack(spacing: 10) { ForEach(kinds) { k in HStack(spacing: 4) { Circle().fill(toneColor(k.s("tone"), p.dark)).frame(width: 10, height: 10); Text(k.s("label") ?? "").font(.labelS).foregroundStyle(p.muted) } } }.padding(.vertical, 4)
+            SlimTop(title: [target.s("studentName") ?? "", target.s("label") ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), back: { if unsaved { leaving = true } else { dismiss() } }) { counted }
             if isMatn {
-                ScrollView { VStack(alignment: .leading, spacing: 14) { ForEach(target.a("matn")) { line in Flow(spacing: 8) { ForEach(line.a("words")) { w in
-                    let key = w.s("key") ?? "", tone = (marks[key]?["kind"] as? String).flatMap { tones[$0] ?? nil }
-                    Text(w.s("text") ?? "").font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 24)).foregroundStyle(tone != nil ? toneColor(tone, p.dark) : p.ink).padding(.horizontal, 4).background(tone != nil ? toneColor(tone, p.dark).opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8)).onTapGesture { toggle(key, w.s("text") ?? "", nil, kinds) }
-                } } } }.padding(16) }
+                ScrollView { VStack(alignment: .leading, spacing: 14) { ForEach(target.a("matn")) { line in Flow(spacing: 8) { ForEach(line.a("words")) { w in matnWord(w, tones, kinds) } } } }.padding(20) }
             } else {
                 let first = target.i("page") ?? 1, last = target.i("lastPage") ?? first, from = span.i("from") ?? 0, to = span.i("to") ?? 0
-                TabView(selection: $page) { ForEach(first...last, id: \.self) { n in PageView(number: n, mark: { key in WordMark(tone: (marks[key]?["kind"] as? String).flatMap { tones[$0] ?? nil }, focus: (from...to).contains(codeOf(key))) }, onWord: { word, loaded in guard word.isWord, let key = word.key, (from...to).contains(codeOf(key)) else { return }; toggle(key, word.text ?? "", loaded.number, kinds) }).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never)).onAppear { page = first }
+                TabView(selection: $page) { ForEach(first...last, id: \.self) { n in PageView(number: n, mark: { key in WordMark(tone: (marks[key]?["kind"] as? String).flatMap { tones[$0] ?? nil }, focus: (from...to).contains(codeOf(key)), lined: true) }, onWord: { word, loaded in guard word.isWord, let key = word.key, (from...to).contains(codeOf(key)) else { return }; toggle(key, word.text ?? "", loaded.number, kinds) }, plain: true).tag(n) } }.tabViewStyle(.page(indexDisplayMode: .never)).onAppear { page = first }
             }
-            VStack(spacing: 8) {
-                if !target.b("home") { InputField(label: "ملاحظة (اختياري)", text: $note) }
-                BrandButton(label: saving ? "لحظة…" : marks.isEmpty ? "سُمّع بلا علامة" : "احفظ (\(marksSaid(marks.count)))", style: "green", enabled: !saving) { save(span.raw) }
-            }.padding(14)
-        }.background(p.paper).navigationTitle(target.s("label") ?? "").navigationBarTitleDisplayMode(.inline)
+            FootSheet {
+                Flow(spacing: 14) {
+                    Said("المس الكلمة لتعليمها", 14, 22, .medium).foregroundStyle(p.muted).fixedSize()
+                    ForEach(kinds) { k in HStack(spacing: 6) { Capsule().fill(toneColor(k.s("tone"), p.dark)).frame(width: 15, height: 4); Said(k.s("label") ?? "", 14, 22, .medium).foregroundStyle(p.head) }.fixedSize().accessibilityElement(children: .combine) }
+                }.padding(.bottom, 10)
+                if noting { noteField.padding(.bottom, 10) }
+                HStack(spacing: 10) {
+                    if !target.b("home") { noteButton }
+                    WideGo(label: saving ? "لحظة…" : "سُمّع " + withMarks(marks.count), icon: saving ? nil : "checkmark", enabled: !saving) { save(span.raw) }
+                }.padding(.bottom, 8)
+            }
+        }
+        .background(p.sheet).toolbar(.hidden, for: .navigationBar)
         // Marks not yet saved are not dropped in silence.
-        .navigationBarBackButtonHidden(unsaved)
-        .toolbar { if unsaved { ToolbarItem(placement: .topBarLeading) { Button { leaving = true } label: { Image(systemName: "chevron.backward") }.accessibilityLabel("رجوع") } } }
+        .background { SwipeBack(allowed: !unsaved) }
         .alert("الخروج بلا حفظ؟", isPresented: $leaving) { Button("اخرج", role: .destructive) { dismiss() }; Button("أكمل التسميع", role: .cancel) {} } message: { Text("ما علّمته على هذا التسميع لم يُحفظ بعد.") }
+    }
+    @ViewBuilder private var counted: some View {
+        if !marks.isEmpty { Text(marksSaid(marks.count)).font(.plex(14, .semibold)).foregroundStyle(p.head).lineLimit(1).padding(.horizontal, 14).frame(height: 40).background(p.tint, in: Capsule()).fixedSize() }
+    }
+    private func matnWord(_ w: J, _ tones: [String: String?], _ kinds: [J]) -> some View {
+        let key: String = w.s("key") ?? "", tone: String? = (marks[key]?["kind"] as? String).flatMap { tones[$0] ?? nil }, marked: Bool = marks[key] != nil
+        return Text(w.s("text") ?? "").font(.custom("KFGQPCHAFSUthmanicScript-Regula", size: 24)).foregroundStyle(p.ink).padding(.horizontal, 3).padding(.bottom, 5)
+            .overlay(alignment: .bottom) { if marked { Capsule().fill(toneColor(tone, p.dark)).frame(height: 4) } }.contentShape(Rectangle()).onTapGesture { toggle(key, w.s("text") ?? "", nil, kinds) }
+    }
+    private var noteButton: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { noting.toggle() }
+            // The field takes the keyboard once it is there.
+            if noting { Task { try? await Task.sleep(nanoseconds: 150_000_000); writing = true } } else { writing = false }
+        } label: {
+            Image(systemName: symbol("edit")).font(.system(size: 20, weight: .medium)).foregroundStyle(p.accent).frame(width: 56, height: 56).background(p.tint, in: Circle())
+                .overlay(alignment: .topTrailing) { if !note.isEmpty { Circle().fill(Brand.green).frame(width: 12, height: 12).overlay { Circle().stroke(p.sheet, lineWidth: 2) }.padding(5) } }.contentShape(Circle())
+        }.buttonStyle(Press()).accessibilityLabel(note.isEmpty ? "ملاحظة" : "ملاحظة، كُتبت").accessibilityIdentifier("note")
+    }
+    private var noteField: some View {
+        TextField("ملاحظة (اختياري)", text: $note, prompt: Text("ملاحظة (اختياري)").foregroundStyle(p.muted), axis: .vertical).lineLimit(1...4).font(.plex(16)).foregroundStyle(p.head).focused($writing)
+            .padding(.horizontal, 18).padding(.vertical, 13).background(p.tint, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
     }
     private func toggle(_ key: String, _ text: String, _ page: Int?, _ kinds: [J]) {
         UISelectionFeedbackGenerator().selectionChanged()
