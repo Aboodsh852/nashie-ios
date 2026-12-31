@@ -486,7 +486,8 @@ class LogicTest {
     @Test fun whatAPageReadsInItsRows() {
         assertEquals(27 to 12, dayIn("٢٧ كانون الأول")); assertEquals(4 to 1, dayIn("٤ كانون الثاني")); assertNull(dayIn("٤/١٠")); assertNull(dayIn("اليوم")); assertNull(dayIn("قبل ٢٢ يوماً")); assertNull(dayIn(null))
         assertEquals("كانون ١", monthShort(12)); assertEquals("كانون ٢", monthShort(1)); assertEquals("تشرين ١", monthShort(10)); assertEquals("نيسان", monthShort(4))
-        fun week(day: Int) = weekOf(java.time.LocalDate.of(2026, 12, day), sunday); assertEquals("هذا الأسبوع", week(27)); assertEquals("الأسبوع الماضي", week(23)); assertEquals("الأسبوع الماضي", week(20)); assertEquals("قبله", week(19)); assertEquals("هذا الأسبوع", weekOf(java.time.LocalDate.of(2026, 12, 27), java.time.LocalDate.of(2026, 12, 31)))
+        fun week(day: Int) = weekOf(java.time.LocalDate.of(2026, 12, day), sunday)
+        assertEquals("هذا الأسبوع", week(27)); assertEquals("الأسبوع الماضي", week(23)); assertEquals("الأسبوع الماضي", week(20)); assertEquals("قبله", week(19)); assertEquals("هذا الأسبوع", weekOf(java.time.LocalDate.of(2026, 12, 27), java.time.LocalDate.of(2026, 12, 31)))
         assertEquals(listOf("أ", "ب"), partsOf("أ، ب")); assertEquals(listOf("أ", "ب", "و٢ غيرها"), partsOf("أ، ب، ج، د"))
         assertTrue(tells(json("""{"title":"العمر","trailing":"١١ سنة","icon":"child"}"""))); assertFalse(tells(json("""{"title":"حلقة عاصم","trailing":"٤/١٠","icon":"halaqa"}"""))); assertFalse(tells(json("""{"title":"سالم","trailing":"0700000010","action":{"type":"link","url":"tel:0700000010"}}"""))); assertFalse(tells(json("""{"title":"وَهُوَ","trailing":"٢٣ كانون الأول","icon":"mic"}""")))
         assertEquals("س", letterOf("أ. سالم التجريبي")); assertEquals("ف", letterOf("الشيخ فارس")); assertEquals("ه", letterOf("هاني سالم")); assertEquals("", letterOf(""))
