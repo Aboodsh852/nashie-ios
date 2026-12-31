@@ -82,7 +82,7 @@ internal val QUIET_DEPTH: Dp = 24.dp
 @Composable internal fun BoxScope.BackTo(room: Room, title: String, back: () -> Unit) { Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) { BarRow(room, title, Color.White, back, Color.White.copy(alpha = 0.15f), null) } }
 
 /* ——— The line with the halaqa ——— */
-/** What is said between the family and whoever teaches: theirs on the palest blue, one's own on the logo's; the new after a word that says so. Opening it is what reads it, as on the site. */
+/** What is said between the family and whoever teaches: theirs on the palest blue, one's own on the logo's; the new after a word that says so. Unfolding it is what reads it, as on the site. */
 @Composable private fun ThreadPage(room: Room, title: String, b: JsonObject, blocks: List<JsonObject>, gone: Boolean, back: (() -> Unit)?) {
     val p = LocalPalette.current; val air = airs(p); val run = LocalRunner.current; val toast = LocalToast.current; val reload = LocalReload.current; val scope = rememberCoroutineScope(); val girl = LocalShell.current?.b("girl") == true
     val messages = b.a("messages"); val list = rememberLazyListState(); var text by remember { mutableStateOf("") }

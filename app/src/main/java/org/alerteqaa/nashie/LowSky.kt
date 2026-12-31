@@ -124,15 +124,15 @@ private fun wayTo(key: String, value: String): JsonObject = JsonObject().apply {
 /** The stations as the choices of a switch, the first of them all of them. */
 private fun Life.Stations.words(): List<Way> = listOfNotNull(all?.let { Way(it, "الكلّ", 0, chosen == it, wayTo(key, it)) }) + list.map { o -> val v = o.s("value") ?: ""; Way(v, o.s("label") ?: "", o.i("badge") ?: 0, v == chosen, wayTo(key, v)) }
 
-/* ——— Opening: once for each time it is opened, never when it is read again ——— */
-@Stable internal class Opening(still: Boolean) {
+/* ——— Unfolding: once for each time it is opened, never when it is read again ——— */
+@Stable internal class Unfolding(still: Boolean) {
     private val time = Animatable(if (still) LONG else 0f)
     /** From 0 to 1, begun [from] milliseconds after the opening and [lasts] long. */
     fun share(from: Int, lasts: Int): Float = LinearOutSlowInEasing.transform(((time.value - from) / lasts).coerceIn(0f, 1f))
     suspend fun run() { if (time.value < LONG) time.animateTo(LONG, tween(LONG.toInt(), easing = LinearEasing)) }
     private companion object { const val LONG = 1800f }
 }
-@Composable internal fun rememberOpening(waits: Boolean = false): Opening { val still = rememberStill(); val opening = remember(waits) { Opening(still) }; LaunchedEffect(opening) { opening.run() }; return opening }
+@Composable internal fun rememberOpening(waits: Boolean = false): Unfolding { val still = rememberStill(); val opening = remember(waits) { Unfolding(still) }; LaunchedEffect(opening) { opening.run() }; return opening }
 
 /* ——— The hill's own height ——— */
 /** How far under its crest the hill is at [x] of its [width]. */
@@ -238,7 +238,7 @@ private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minO
 @Composable internal fun Away(ink: Color, modifier: Modifier = Modifier) { Row(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.CloudOff, null, tint = ink, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(7.dp)); Words(AWAY, color = ink, style = plex(15, 24, FontWeight.Medium)) } }
 
 /** The name (on a tab's own screen), the large line or the switch, the sentence, and the beads. */
-@Composable private fun BoxScope.LowWords(room: Room, low: Low, plan: LowPlan, root: Boolean, gone: Boolean, waits: Boolean, stale: Boolean, opening: Opening) {
+@Composable private fun BoxScope.LowWords(room: Room, low: Low, plan: LowPlan, root: Boolean, gone: Boolean, waits: Boolean, stale: Boolean, opening: Unfolding) {
     val run = LocalRunner.current; val quiet = low.form == Form.QUIET && !waits || low.life is Life.Self; val rises: Modifier = Modifier.risen({ opening.share(0, 260) })
     if (root && !quiet) Words(low.name, Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp, start = 24.dp).width(room.beside()).then(rises).semantics { heading() }, color = SkySecond, style = plex(15, 24, FontWeight.Medium))
     if (waits) { Box(Modifier.align(Alignment.TopStart).padding(top = plan.top + 5.dp, start = 24.dp).size(200.dp, 26.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clearAndSetSemantics { contentDescription = "لحظة…" }); return }
@@ -280,7 +280,7 @@ private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minO
 
 /* ——— Beads that count ——— */
 /** So many of so many, from the right: lit in their order when the screen opens. */
-@Composable private fun CountBeads(life: Life.Beads, opening: Opening) {
+@Composable private fun CountBeads(life: Life.Beads, opening: Unfolding) {
     Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val w = size.width; val y = size.height / 2; val n = life.of; val r = minOf((if (n > 10) 8.dp else 9.dp).toPx(), w / n * 0.38f); val each = minOf(30f, 600f / n)
         drawLine(Color.White.copy(alpha = 0.28f), Offset(r, y), Offset(w - r, y), 2.dp.toPx(), StrokeCap.Round)
@@ -288,7 +288,7 @@ private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minO
     }
 }
 /** The stages of an application: done with a tick, now white in its halo, next still pale. */
-@Composable private fun StepBeads(life: Life.Steps, opening: Opening, touch: Modifier) {
+@Composable private fun StepBeads(life: Life.Steps, opening: Unfolding, touch: Modifier) {
     val items = life.items; val said = "كلّ المراحل: " + items.joinToString(". ") { "${it.s("label")}، " + when (it.s("state")) { "done" -> "تمّت"; "now" -> "الآن"; else -> "بعدها" } }
     Canvas(Modifier.fillMaxSize().then(touch).semantics { contentDescription = said }) {
         val n = items.size.coerceAtLeast(1); val w = size.width; val y = size.height / 2; val r = minOf(13.dp.toPx(), w / n * 0.38f)
@@ -304,7 +304,7 @@ private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minO
     }
 }
 /** The prices, evenly set: those the fruits reach are green, and the green line goes on towards the next by its share of the way. */
-@Composable private fun PriceBeads(life: Life.Prices, labels: Boolean, opening: Opening) {
+@Composable private fun PriceBeads(life: Life.Prices, labels: Boolean, opening: Unfolding) {
     BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val n = life.list.size; val step = maxWidth / n; val reached = life.list.count { it <= life.wallet }
         Canvas(Modifier.fillMaxWidth().height(28.dp)) {
@@ -320,7 +320,7 @@ private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minO
     }
 }
 /** Where the applications stand: a touch on one shows its own, and a touch on it again shows them all. */
-@Composable private fun StationBeads(life: Life.Stations, opening: Opening) {
+@Composable private fun StationBeads(life: Life.Stations, opening: Unfolding) {
     val run = LocalRunner.current; val shares = life.list; val letters = LocalDensity.current.fontScale; val cap = minOf(letters, 1.1f) / letters
     Box(Modifier.fillMaxSize().risen({ opening.share(60, 300) })) {
         Canvas(Modifier.fillMaxWidth().height(40.dp)) { val s = size.width / shares.size.coerceAtLeast(1); drawLine(Color.White.copy(alpha = 0.3f), Offset(size.width - s / 2, size.height / 2), Offset(s / 2, size.height / 2), 2.5.dp.toPx()) }
@@ -356,7 +356,7 @@ private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minO
 /** The part of the frame what stands is drawn in begins [stands] and 12 more over the crest. */
 private fun foot(x: Float, wide: Float, stands: Float, depth: Float, over: Float): Float = over + stands + hillAt(x, wide, depth)
 /** A tree for each juz, from the right, and the next one growing. */
-@Composable private fun StandingTrees(life: Life.Trees, wide: Dp, stands: Dp, plan: LowPlan, opening: Opening) {
+@Composable private fun StandingTrees(life: Life.Trees, wide: Dp, stands: Dp, plan: LowPlan, opening: Unfolding) {
     val trees = rememberTrees() ?: return; val density = LocalDensity.current; val n = life.whole + if (life.part > 0f) 1 else 0; if (n == 0) return
     val high = treesHigh(n) * plan.size; val step = minOf(62.dp, (minOf(wide, 608.dp) - 70.dp) / n)
     Box(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = treesSaid(life.whole, life.part) }) {
@@ -368,7 +368,7 @@ private fun foot(x: Float, wide: Float, stands: Float, depth: Float, over: Float
 }
 private val RIGHT = listOf("b", "d", "f"); private val LEFT = listOf("a", "c", "e")
 /** The halaqa on the crest: whoever sits right of the middle looks to the left, and the other way round; under each his name, and on green who needs attention. */
-@Composable private fun StandingMates(life: Life.Mates, wide: Dp, stands: Dp, plan: LowPlan, opening: Opening) {
+@Composable private fun StandingMates(life: Life.Mates, wide: Dp, stands: Dp, plan: LowPlan, opening: Unfolding) {
     val p = LocalPalette.current; val run = LocalRunner.current; val n = life.list.size; val scale = matesScale(n) * plan.size; val step = minOf(84.dp, (minOf(wide, 608.dp) - 60.dp) / n); val density = LocalDensity.current; val cap = minOf(density.fontScale, 1.15f) / density.fontScale
     Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true; traversalIndex = 3f }) {
         life.list.forEachIndexed { i, mate ->
@@ -384,7 +384,7 @@ private val RIGHT = listOf("b", "d", "f"); private val LEFT = listOf("a", "c", "
     }
 }
 /** Whoever the account is of: a student sits on his rug; the others are a letter. */
-@Composable private fun StandingSelf(life: Life.Self, wide: Dp, stands: Dp, opening: Opening) {
+@Composable private fun StandingSelf(life: Life.Self, wide: Dp, stands: Dp, opening: Unfolding) {
     val shell = LocalShell.current; val student = roleOf(shell) == "student"; val rug = 188.dp; val crest = stands + 12.dp
     Box(Modifier.fillMaxSize().risen({ opening.share(60, 300) }, 14.dp).clearAndSetSemantics { }) {
         Rug(rug, at(wide / 2 - rug / 2, crest - 26.dp), alone = student)
