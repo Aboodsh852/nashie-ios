@@ -75,7 +75,7 @@ func groveOf(_ n: Int, wide: CGFloat, high: CGFloat) -> [GrovePlace] {
     for r in 0..<m {
         let count: Int = rows[r], far: CGFloat = m == 1 ? 1 : m == 2 ? 0.68 + 0.32 * CGFloat(r) : 0.5 + 0.5 * CGFloat(r) / CGFloat(m - 1)
         // Real crowns are wide: half a tree's height is kept clear at each edge.
-        let pad: CGFloat = front * far * 0.5 / wide + 0.012, left: CGFloat = r == m - 1 ? 0.35 : pad, span: CGFloat = 1 - left - pad
+        let pad: CGFloat = front * far * 0.5 / wide + 0.012, left: CGFloat = r == m - 1 ? max(pad, 0.17) : pad, span: CGFloat = 1 - left - pad
         for q in 0..<max(0, count) {
             let edge: Bool = q == 0 || q == count - 1, along: CGFloat = count == 1 ? 0.5 : CGFloat(q) / CGFloat(count - 1)
             let stray: CGFloat = CGFloat((i * 37) % 11 - 5) * (edge ? 0.3 : 1.2) * k
