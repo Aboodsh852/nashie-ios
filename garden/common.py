@@ -213,7 +213,7 @@ def leaf_mat(name, front, back, through, rough=0.45, gloss=0.5, share=0.32, youn
     x = n('ShaderNodeMixShader'); n.set(x, 'i0', share); n.set(x, 'i1', p); n.set(x, 'i2', n('ShaderNodeBsdfTranslucent', Color=t)); n.out(x, haze); return m
 
 
-def skin_mat(name, tex, tint=(1, 1, 1), tone=1.0, sat=1.0, bump=0.6, deep=0.02, rough=None, haze=False, size='2k', stain=0.35, coords=None, scale=1.0, vary=0.0):
+def skin_mat(name, tex, tint=(1, 1, 1), tone=1.0, sat=1.0, bump=0.6, deep=0.02, rough=None, haze=False, size='2k', stain=0.35, coords=None, scale=1.0, vary=0.0, gloss=0.3):
     """Bark, wood, stone or earth from a scanned picture, laid along the mesh."""
     m, n = material(name); uv = n('ShaderNodeUVMap', {'uv_map': 'UVMap'}).outputs[0] if coords is None else n('ShaderNodeTexCoord').outputs[coords]
     if scale != 1.0: uv = n('ShaderNodeMapping', Vector=uv, Scale=(scale, scale, scale)).outputs[0]
@@ -224,7 +224,7 @@ def skin_mat(name, tex, tint=(1, 1, 1), tone=1.0, sat=1.0, bump=0.6, deep=0.02, 
     c = pic('diff', False); h = n('ShaderNodeHueSaturation', Saturation=sat, Value=tone, Color=c); c = n.mix(1.0, h, tint, 'MULTIPLY')
     c = n.mix(1.0, c, n.ramp(n.noise(2.3, 4), [(0.32, (1 - stain,) * 3), (0.68, (1 + stain * 0.6,) * 3)]), 'MULTIPLY')
     if vary: c = n.mix(1.0, c, n.ramp(n.attr('rnd'), [(0, (1 - vary, 1 - vary * 1.05, 1 - vary * 1.1)), (1, (1 + vary, 1 + vary * 0.96, 1 + vary * 0.9))]), 'MULTIPLY')
-    b = n('ShaderNodeBump', Strength=bump, Distance=deep, Height=pic('disp', True)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Normal=b); n.set(p, 'Roughness', pic('rough', True) if rough is None else rough); p.inputs['Specular IOR Level'].default_value = 0.3
+    b = n('ShaderNodeBump', Strength=bump, Distance=deep, Height=pic('disp', True)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Normal=b); n.set(p, 'Roughness', pic('rough', True) if rough is None else rough); p.inputs['Specular IOR Level'].default_value = gloss
     n.out(p, haze); return m
 
 

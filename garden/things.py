@@ -12,7 +12,7 @@ ROSE_LEAF = blade([0.0, 0.26, 0.34, 0.24, 0.0], 0.22, 0.25)
 def timber(tone=1.0, tint=(1.0, 0.80, 0.58)): return skin_mat('timber', 'wood_planks_grey', tint=tint, tone=tone * 2.2, sat=0.8, bump=0.7, deep=0.005, stain=0.25, size='1k')
 
 
-def earth(): return bpy.data.materials.get('earth') or skin_mat('earth', 'brown_mud_dry', tint=(0.74, 0.52, 0.36), tone=0.50, sat=0.95, bump=1.0, deep=0.03, size='1k')
+def earth(): return bpy.data.materials.get('earth') or skin_mat('earth', 'brown_mud_dry', tint=(0.80, 0.52, 0.32), tone=0.46, sat=1.0, bump=1.0, deep=0.03, size='1k', rough=1.0, gloss=0.0)
 
 
 def weeds(rng, n, place, tall=(0.04, 0.15)): return grass_blades(rng, n, place, tall, dry=0.10).build('weeds', bpy.data.materials.get('grass') or grass_mat(dim=0.74))
