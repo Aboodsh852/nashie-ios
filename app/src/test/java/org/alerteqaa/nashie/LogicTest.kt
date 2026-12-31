@@ -475,8 +475,8 @@ class LogicTest {
         for ((w, h) in listOf(393f to 553f, 360f to 416f, 320f to 416f, 820f to 767f)) for (n in 1..30) {
             val all = gardenPlaces(n, w, h); assertEquals(n, all.size); assertEquals((0 until n).toList(), all.map { it.i })
             all.forEach { s -> assertTrue("$n in $w: ${s.i} at ${s.x} of ${s.high}", s.x - s.high * 0.42f > -3f && s.x + s.high * 0.42f < w + 3f && s.y < h * 0.93f && s.y - s.high * 1.04f > h * 0.28f) }
-            // The front row leaves the first third on the left open, and no tree hides more than a third of the one beside it.
-            all.filter { it.row == all.last().row }.forEach { assertTrue(it.x > w * 0.33f) }
+            // The front row keeps a little off the left edge, and no tree hides more than a third of the one beside it.
+            all.filter { it.row == all.last().row }.forEach { assertTrue(it.x > w * 0.15f) }
             all.groupBy { it.row }.values.forEach { row -> row.zipWithNext { a, b -> assertTrue("$n in $w: too near", a.x - b.x > (a.high + b.high) * 0.36f * 0.6f) } }
         }
         assertEquals("الجزء ٢٧ · نخلة", treeTag(3, 4, 0.47f)); assertEquals("الجزء ٢٦ · ٤٧٪", treeTag(4, 4, 0.47f))

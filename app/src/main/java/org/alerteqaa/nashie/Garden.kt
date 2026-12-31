@@ -57,12 +57,12 @@ internal fun gardenRows(n: Int): List<Int> {
 private val FEET = listOf(listOf(0.80f), listOf(0.545f, 0.86f), listOf(0.52f, 0.67f, 0.87f), listOf(0.47f, 0.57f, 0.70f, 0.88f))
 /** Against the design's own scene: how large everything in one of this size is. */
 internal fun gardenScale(w: Float, h: Float): Float = minOf(h / 548f, w / 390f)
-/** Where each tree stands in a scene of [w] by [h]: always the same for the same number, none cut by an edge, and the front row leaves the first third on the left open. */
+/** Where each tree stands in a scene of [w] by [h]: always the same for the same number, none cut by an edge. */
 internal fun gardenPlaces(n: Int, w: Float, h: Float): List<Stand> {
     if (n <= 0) return emptyList()
     val rows = gardenRows(n); val m = rows.size; val feet = FEET[m - 1]; val k = gardenScale(w, h); val front = (if (n <= 2) 196f else if (n == 3) 150f else if (n <= 7) 166f else if (n <= 14) 136f else 112f) * k; val out = mutableListOf<Stand>(); var i = 0
     rows.forEachIndexed { r, count ->
-        val far = if (m == 1) 1f else if (m == 2) 0.68f + 0.32f * r else 0.5f + 0.5f * r / (m - 1); val pad = front * far * 0.5f / w + 0.012f; val left = if (r == m - 1) 0.35f else pad; val span = 1f - left - pad
+        val far = if (m == 1) 1f else if (m == 2) 0.68f + 0.32f * r else 0.5f + 0.5f * r / (m - 1); val pad = front * far * 0.5f / w + 0.012f; val left = if (r == m - 1) maxOf(pad, 0.17f) else pad; val span = 1f - left - pad
         repeat(count) { q ->
             val edge = q == 0 || q == count - 1; val x = w * (1f - pad - span * if (count == 1) 0.5f else q / (count - 1f)) + ((i * 37) % 11 - 5) * (if (edge) 0.3f else 1.2f) * k
             out += Stand(i, x, h * feet[r] + ((i * 53) % 9 - 4) * 2.2f * far * k, front * far * (1f - ((i * 29) % 5) * 0.025f), r); i++
