@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -81,9 +82,9 @@ internal fun treeTag(i: Int, juz: Int, part: Float): String = "الجزء ${(30 
 private val GREENS = listOf(Color(0xFFE4F1D4), Color(0xFFD5EABC), Color(0xFFC6E2A4), Color(0xFFB4D98A)); private val DARKS = listOf(Color(0xFFADD480), Brand.green, Brand.green, Brand.greenLeaf)
 private val RIDGES = listOf(0.34f, 0.46f, 0.60f, 0.76f); private val VEILS = listOf(0.66f, 0.634f, 0.603f, 0.568f)
 private val WAVES = listOf(listOf(0.02f, -0.05f, 0.05f, -0.02f), listOf(-0.05f, 0.04f, -0.03f, 0.03f), listOf(0.03f, -0.04f, 0.04f, -0.01f), listOf(-0.02f, 0.05f, -0.03f, 0.02f))
-private fun DrawScope.ridge(at: Int, h: Float, night: Boolean) {
+private fun ridgeOf(at: Int, h: Float, size: Size): Path {
     val y = RIDGES[at]; val v = WAVES[at]; val w = size.width
-    drawPath(Path().apply { moveTo(0f, h * (y + v[0])); cubicTo(w * 0.3f, h * (y + v[1]), w * 0.66f, h * (y + v[2]), w, h * (y + v[3])); lineTo(w, size.height); lineTo(0f, size.height); close() }, if (night) lerp(DARKS[at], Brand.blueDeep, VEILS[at]) else GREENS[at])
+    return Path().apply { moveTo(0f, h * (y + v[0])); cubicTo(w * 0.3f, h * (y + v[1]), w * 0.66f, h * (y + v[2]), w, h * (y + v[3])); lineTo(w, size.height); lineTo(0f, size.height); close() }
 }
 
 /* ——— What he bought, each once, in the garden's own colours ——— */
@@ -115,21 +116,32 @@ private fun DrawScope.flower(at: Offset, k: Float) { drawLine(Brand.greenStrong,
  * tree has come out of the ground; [wind]: how far their crowns lean, in degrees.
  */
 @Composable private fun Scene(trees: Trees?, juz: Int, part: Float, decor: Set<String>, night: Boolean, high: Dp, modifier: Modifier, grown: (Int, Int, Int) -> Float, wind: () -> Float) {
-    Canvas(modifier) {
-        val h = high.toPx(); val n = juz + if (part > 0f) 1 else 0; val places = gardenPlaces(n, size.width, h); val k = gardenScale(size.width, h); val rows = (places.maxOfOrNull { it.row } ?: 0) + 1; val turn = wind()
-        ridge(0, h, night); ridge(1, h, night); farThings(decor, h, k); var middle = false
-        // A hill lies before the feet of the row behind it, and under the feet of its own.
-        if (rows == 1) { ridge(2, h, night); ridge(3, h, night); nearThings(decor, h, k); middle = true }
-        for (r in 0 until rows) {
-            if (!middle && r == maxOf(1, rows - 2)) { ridge(2, h, night); middle = true }
-            if (rows > 1 && r == rows - 1) { ridge(3, h, night); nearThings(decor, h, k) }
-            if (trees != null) places.filter { it.row == r }.sortedBy { it.y }.forEach { s -> tree(trees, s.i, if (s.i < juz) 1f else part, Offset(s.x, s.y), s.high, grown(s.i, r, rows), turn * (0.6f + 0.4f * (s.i % 3))) }
+    // Where everything stands is reckoned once for a size: while the trees grow and lean, only they are asked anew at each frame.
+    Spacer(modifier.drawWithCache {
+        val h = high.toPx(); val n = juz + if (part > 0f) 1 else 0; val places = gardenPlaces(n, size.width, h); val k = gardenScale(size.width, h); val rows = (places.maxOfOrNull { it.row } ?: 0) + 1
+        val ranks = List(rows) { r -> places.filter { it.row == r }.sortedBy { it.y } }; val hills = List(4) { ridgeOf(it, h, size) }; val inks = List(4) { if (night) lerp(DARKS[it], Brand.blueDeep, VEILS[it]) else GREENS[it] }
+        onDrawBehind {
+            val turn = wind(); drawPath(hills[0], inks[0]); drawPath(hills[1], inks[1]); farThings(decor, h, k); var middle = false
+            // A hill lies before the feet of the row behind it, and under the feet of its own.
+            if (rows == 1) { drawPath(hills[2], inks[2]); drawPath(hills[3], inks[3]); nearThings(decor, h, k); middle = true }
+            for (r in 0 until rows) {
+                if (!middle && r == maxOf(1, rows - 2)) { drawPath(hills[2], inks[2]); middle = true }
+                if (rows > 1 && r == rows - 1) { drawPath(hills[3], inks[3]); nearThings(decor, h, k) }
+                if (trees != null) ranks[r].forEach { s -> tree(trees, s.i, if (s.i < juz) 1f else part, Offset(s.x, s.y), s.high, grown(s.i, r, rows), turn * (0.6f + 0.4f * (s.i % 3))) }
+            }
+            lastThings(decor, h, k)
+            repeat(minOf(3, 30 - n)) { s -> seed(Offset(size.width * (0.9f - 0.17f * s), h * 0.965f - (s % 2) * 6 * k), 0.8f * k) }
         }
-        lastThings(decor, h, k)
-        repeat(minOf(3, 30 - n)) { s -> seed(Offset(size.width * (0.9f - 0.17f * s), h * 0.965f - (s % 2) * 6 * k), 0.8f * k) }
-    }
+    })
 }
 
+/** What he has that this scene does not show, for it has no sky and no gate: it is in the garden in three dimensions, and the page says so. */
+internal fun onlyThere(decor: Set<String>, girl: Boolean): String? {
+    val names = listOfNotNull(if ("sign" in decor) (if (girl) "لوحةٌ باسمكِ" else "لوحةٌ باسمك") else null, if ("moon" in decor) "هلالٌ في السماء" else null, if ("stars" in decor) "سماءٌ مرصّعة" else null)
+    if (names.isEmpty()) return null
+    val him = names.size == 1 && "moon" in decor
+    return names.joinToString("، و") + "، " + (if (girl) (if (him) "ترينه" else "ترينها") else if (him) "تراه" else "تراها") + if (girl) " في بستانكِ المجسّم" else " في بستانك المجسّم"
+}
 /** How many juz this phone last saw in the garden: only what has grown since then comes out of the ground slowly. */
 private object SeenGarden {
     fun last(context: Context, who: String): Int = Mine.prefs(context).getInt("garden:$who", -1)
@@ -182,9 +194,11 @@ private object SeenGarden {
         // The season and the challenge, and whatever else the server says, before what the phone opens by itself.
         low.page.filter { it.s("type") !in setOf("garden", "rows") }.forEach { b -> Column(Modifier.fillMaxWidth().padding(top = 24.dp)) { Block(b, 0.dp) } }
         Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            // Where the market is shut his fruits are still his, and are told here.
+            if (market == null) garden.s("wallet")?.takeIf { it.isNotBlank() }?.let { FactLine(if (girl) "ثماركِ" else "ثمارك", it, false) }
             rows.filter { it !== medals && it !== market }.forEach { PageRow(it, false) }
             remember(low.page) { harvestLine(null, low.page) }?.a("rows")?.forEach { PageRow(it, false) }
-            OpenLine("garden", if (girl) "تجوّلي في البستان" else "تجوّل في البستان", "يُدار ويُقرَّب، ولكلّ شجرةٍ جزؤها", "green") { nav.push(Route("walk", native = garden, kind = "walk")) }
+            OpenLine("garden", if (girl) "تجوّلي في البستان" else "تجوّل في البستان", onlyThere(decor, girl) ?: "يُدار ويُقرَّب، ولكلّ شجرةٍ جزؤها", "green") { nav.push(Route("walk", native = garden, kind = "walk")) }
         }
     }
 }

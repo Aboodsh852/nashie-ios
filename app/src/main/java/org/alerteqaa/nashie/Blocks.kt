@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 fun toneColor(p: Palette, tone: String?): Pair<Color, Color> = when (tone) {
@@ -94,6 +95,9 @@ fun substitute(element: com.google.gson.JsonElement, values: Map<String, Any?>):
     else -> element
 }
 
+/** The very same thing waits on this phone already to be sent, and nothing was done to the same one since: once is enough. */
+internal fun alreadyWaits(name: String?, args: com.google.gson.JsonArray?, waiting: List<JsonObject>): Boolean = args != null && waiting.lastOrNull { it.s("name") == name && it.getAsJsonArray("args")?.firstOrNull() == args.firstOrNull() }?.getAsJsonArray("args") == args
+
 @Composable fun rememberRunner(): Runner {
     val nav = LocalNav.current
     val toast = LocalToast.current
@@ -112,14 +116,20 @@ fun substitute(element: com.google.gson.JsonElement, values: Map<String, Any?>):
     }
     val spanOpen = remember { mutableStateOf<JsonObject?>(null) }
     val hush = LocalHush.current
+    // The same deed is not done again while the first is on its way, nor before its answer can be on the screen: a request moved on twice would skip a stage.
+    val flying = remember { mutableSetOf<String>() }
     val runCommand: (JsonObject) -> Unit = { action ->
-        hush(); val at = desk.value; at?.let { it.sent++ }
-        scope.launch { try { attempt(action) { Api.command(action.s("name")!!, action.getAsJsonArray("args")) }?.let { toast(it); at?.let { d -> d.refused++ }; reload() } } finally { at?.let { it.sent++ } } }
+        val args = action.getAsJsonArray("args"); val deed = "${action.s("name")} $args"
+        if (alreadyWaits(action.s("name"), args, Api.waiting())) { toast("محفوظٌ على هاتفك، ويُرسل حين يعود الاتصال."); reload() }
+        else if (flying.add(deed)) {
+            hush(); val at = desk.value; at?.let { it.sent++ }
+            scope.launch { try { attempt(action) { Api.command(action.s("name")!!, args) }?.let { toast(it); at?.let { d -> d.refused++ }; reload() } } finally { at?.let { it.sent++ }; delay(1200); flying -= deed } }
+        }
     }
     // One touch that stands for many: it goes on by itself if the screen is left meanwhile.
     val offer = LocalOffer.current
     val runMany: (JsonObject) -> Unit = { action -> Api.background.launch { sendAll(action, desk.value, toast, offer) } }
-    val runApi: (JsonObject, JsonObject) -> Unit = { action, body -> hush(); scope.launch { attempt(action) { Api.rest(action.s("method")!!, action.s("path")!!, body) }?.let(toast) } }
+    val runApi: (JsonObject, JsonObject) -> Unit = { action, body -> val deed = "${action.s("method")} ${action.s("path")} $body"; if (flying.add(deed)) { hush(); scope.launch { try { attempt(action) { Api.rest(action.s("method")!!, action.s("path")!!, body) }?.let(toast) } finally { delay(1200); flying -= deed } } } }
     val perform: (JsonObject?) -> Unit = { action ->
         when (action?.s("type")) {
             "open" -> {
@@ -165,7 +175,7 @@ fun substitute(element: com.google.gson.JsonElement, values: Map<String, Any?>):
     confirmOpen.value?.let { action ->
         val confirm = action.o("confirm")!!
         AlertDialog(onDismissRequest = { confirmOpen.value = null }, title = { Text(confirm.s("title") ?: "", style = MaterialTheme.typography.titleMedium) }, text = confirm.s("text")?.let { { Text(it) } },
-            confirmButton = { TextButton({ confirmOpen.value = null; when (action.s("type")) { "api" -> runApi(action, action.o("body") ?: JsonObject()); "everyone", "approveAll" -> runMany(action); else -> runCommand(action) } }) { Text(confirm.s("yes") ?: "نعم", color = if (confirm.b("destructive")) LocalPalette.current.warn else LocalPalette.current.accent) } },
+            confirmButton = { TextButton({ if (confirmOpen.value === action) { confirmOpen.value = null; when (action.s("type")) { "api" -> runApi(action, action.o("body") ?: JsonObject()); "everyone", "approveAll" -> runMany(action); else -> runCommand(action) } } }) { Text(confirm.s("yes") ?: "نعم", color = if (confirm.b("destructive")) LocalPalette.current.warn else LocalPalette.current.accent) } },
             dismissButton = { TextButton({ confirmOpen.value = null }) { Text("تراجع") } })
     }
     return remember { Runner(perform, formOpen, confirmOpen) }
@@ -181,7 +191,9 @@ fun substitute(element: com.google.gson.JsonElement, values: Map<String, Any?>):
 
 /** «أ. خالد الزعبي» is greeted «أ. خالد», not by the title alone that the first word gives. */
 fun calledBy(first: String?, full: String?): String? = if (first != null && full != null && first in TITLES && full.startsWith(first)) full.split(' ').filter { it.isNotBlank() }.take(2).joinToString(" ") else first
-private val TITLES = setOf("أ.", "أ", "د.", "د", "الشيخ", "الشيخة", "الأستاذ", "الأستاذة", "المعلّم", "المعلّمة")
+private val TITLES = setOf("أ.", "أ", "د.", "د", "م.", "الشيخ", "الشيخة", "الأستاذ", "الأستاذة", "الدكتور", "الدكتورة", "المهندس", "المهندسة", "المعلّم", "المعلّمة")
+/** A word that comes before a name and is no part of it. */
+internal fun titled(word: String): Boolean = word in TITLES
 
 /** A quality is kept as ٠ excellent, ١ good, ٢ needs care; an older server offers ١–٥, where ٥ would take the most off the day. */
 fun fairRating(segments: List<JsonObject>): List<JsonObject> {

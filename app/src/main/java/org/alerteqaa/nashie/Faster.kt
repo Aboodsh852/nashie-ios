@@ -52,6 +52,10 @@ fun takenBack(blocks: List<JsonObject>, ids: List<String>): List<Errand>? {
     return back.takeIf { it.isNotEmpty() && it.size == ids.size }
 }
 
+/** How many sittings one «اعتمد» approves; its row writes the portions of the first alone, so where they are more the page says it. */
+fun sittingsIn(command: JsonObject?): Int = if (command?.s("name") != "approvePlans") 1 else command?.getAsJsonArray("args")?.takeIf { it.size() > 1 }?.get(1)?.takeIf { it.isJsonArray }?.asJsonArray?.size() ?: 1
+internal const val MORE_DAYS = "ومعه مقرّر ما بعده من لقاءات"
+
 /** The screen as it will be once what was touched is done. */
 fun marked(blocks: List<JsonObject>, ahead: Set<String>): List<JsonObject> {
     if (ahead.isEmpty()) return blocks
@@ -92,7 +96,7 @@ fun faster(blocks: List<JsonObject>): List<JsonObject> {
             addProperty("label", if (roll) "حضر الكلّ" else "اعتمد الكلّ (${plans.size.ar()})")
             add("action", JsonObject().apply {
                 addProperty("type", if (roll) "everyone" else "approveAll")
-                if (!roll) add("confirm", JsonObject().apply { addProperty("title", "اعتماد مقرّر ${studentsSaid(plans)}؟"); addProperty("text", "يُعتمد كما أعدّه المساعد."); addProperty("yes", "اعتمد الكلّ") })
+                if (!roll) add("confirm", JsonObject().apply { addProperty("title", "اعتماد مقرّر ${studentsSaid(plans)}؟"); addProperty("text", if (plans.any { sittingsIn(it.command) > 1 }) "يُعتمد كما أعدّه المساعد، للقاء القادم وما بعده." else "يُعتمد كما أعدّه المساعد."); addProperty("yes", "اعتمد الكلّ") })
                 add("items", JsonArray().apply { waiting.forEach { errand -> add(JsonObject().apply { addProperty("id", errand.id); addProperty("title", errand.name); addProperty("girl", errand.girl); add("command", errand.command) }) } })
             })
         })

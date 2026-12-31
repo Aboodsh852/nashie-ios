@@ -160,7 +160,7 @@ private val AWAY_WORDS = setOf("إلغاء", "ألغِ", "احذف", "حذف")
     val beside = choices.size in 2..3 && face != null && choices.sumOf { (it.s("label") ?: "").length } <= 16 && screen.fontScale <= 1.15f && screen.screenWidthDp >= 360
     Column(Modifier.fillMaxWidth().then(if (action != null) Modifier.pressable { run.perform(action) } else Modifier).drawBehind { if (!last) drawRect(air.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 68.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (face != null) { Letter(face.s("letter") ?: "", face.b("girl")); Spacer(Modifier.width(14.dp)) }
+            if (face != null) { Letter(letterOf(row.s("title") ?: "").ifEmpty { face.s("letter") ?: "" }, face.b("girl")); Spacer(Modifier.width(14.dp)) }
             else if (row.s("icon") != null) { val green = row.s("tone") == "green"; Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(if (green) air.greenSoft else air.soft2), Alignment.Center) { Icon(iconOf(row.s("icon")), null, tint = if (green) p.head else p.accent, modifier = Modifier.size(22.dp)) }; Spacer(Modifier.width(14.dp)) }
             Column(Modifier.weight(1f)) {
                 Words(row.s("title") ?: "", color = p.head, style = plex(16, 25, FontWeight.Bold))

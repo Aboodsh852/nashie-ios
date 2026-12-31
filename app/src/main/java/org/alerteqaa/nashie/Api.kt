@@ -147,6 +147,8 @@ object Api {
         val asked = token
         return background.async {
             try {
+                // What was done before it goes before it: an older mark that waited here, sent after this one, would undo it.
+                if (waiting().isNotEmpty()) { flushOutbox(); val left = waiting(); if (left.isNotEmpty() && (!_online.value || left.any { it.s("name") == name && it.getAsJsonArray("args")?.firstOrNull() == args.firstOrNull() })) throw ApiError(0, "offline", "") }
                 send(payload)
             } catch (error: ApiError) {
                 // Whoever left meanwhile leaves nothing to be sent in the name of the next.

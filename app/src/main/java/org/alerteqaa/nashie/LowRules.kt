@@ -132,6 +132,11 @@ internal fun standingSaid(sub: String?): String? {
 /** The label under a figure, where the server's own is a word of the trade. */
 internal fun labelSaid(label: String, value: Int?): String = when (label) { "المتوسط" -> "المتوسّط"; "السلسلة" -> agree(value ?: 3, "لقاءٌ متّصل", "لقاءان متتاليان", "لقاءاتٌ متتالية", "لقاءً متتالياً"); else -> label }
 
+private val JOINED = setOf("عبد", "أبو", "أم", "ابن")
+private val JOINS = setOf("الدين", "الله", "الرحمن", "الإسلام", "الحق", "الهدى", "الزهراء")
+/** The name one is called by, whole: «عبد الرحمن» and «سيف الدين» are one name each, and «عبد» alone is no one's. */
+internal fun calledName(full: String): String { val words = full.split(' ').filter { it.isNotBlank() }; return if (words.size > 1 && (words[0] in JOINED || words[1] in JOINS)) "${words[0]} ${words[1]}" else words.firstOrNull() ?: "" }
+
 /** A choice just touched is the chosen one at once, before the answer that goes with it has come. */
 internal fun chosenBy(blocks: List<JsonObject>, params: Map<String, String>): List<JsonObject> = if (params.isEmpty()) blocks else blocks.map { b ->
     val key = b.s("key"); val want = if (type(b) == "filter") params[key ?: ""] else if (type(b) == "kids") params["student"] else null
@@ -157,6 +162,8 @@ internal fun lowOf(id: String, title: String, blocks: List<JsonObject>, shell: J
     // 1. The mushaf is its own screen; a conversation and what is set once say their name alone.
     if (native) return Low(Form.NONE, title)
     if (blocks.any { type(it) == "chat" }) return Low(Form.QUIET, title, page = blocks.filter { type(it) != "buttons" })
+    // Nothing was sent for this screen: it is said, for a bare page would look broken.
+    if (blocks.isEmpty()) return Low(Form.SAID, title, "لا شيء هنا بعد")
     if (blocks.any { type(it) == "garden" }) return gardenLow(title, blocks)
     if (root == "account") return accountLow(title, blocks)
 
@@ -211,12 +218,16 @@ internal fun lowOf(id: String, title: String, blocks: List<JsonObject>, shell: J
             val big = head!!.s("big"); val words = head.s("title"); if (big != null) { tell(big, words); great = switch.isEmpty() } else words?.let { tell(it) }
             head.s("eyebrow")?.takeIf { title in it }?.let { name = it }
             head.s("fruits")?.let { pill = Deed(it, "fruit", head.o("action")) }
+            // Where the family sees the band and not the mark, it comes in five beads, as on the first screen.
+            val stars = if (big == null) head.i("stars") else null
+            if (stars != null && words != null) { tell(words.substringBefore(" · "), words.substringAfter(" · ", "").ifBlank { null }); if (switch.isEmpty()) life = Life.Beads(5, stars.coerceIn(0, 5)) }
             val lines = head.a("lines").map { fact(it.s("label") ?: "", it.s("text") ?: "", it.s("tone") == "green") }
             if (lines.isEmpty()) walk.take(head) else walk.put(head, rowsBlock(lines))
         }
         // 7. What is counted.
         stats != null && stats === head -> {
-            val items = stats.a("items"); val juz = items.firstOrNull { it.s("label") == "الأجزاء" && it.has("of") }; val seats = items.firstOrNull { it.s("label") == "المقاعد" && it.has("of") }
+            // A dash is no figure: what has not come is not said.
+            val items = stats.a("items").filter { it.s("value") != "—" }; val juz = items.firstOrNull { it.s("label") == "الأجزاء" && it.has("of") }; val seats = items.firstOrNull { it.s("label") == "المقاعد" && it.has("of") }
             val one = juz ?: seats ?: items.firstOrNull(); val value = numberIn(one?.s("value")); val of = numberIn(one?.s("of")); var rest = items.filter { it !== one }
             if (juz != null && value != null) {
                 val meter = walk.after(stats)?.takeIf { type(it) == "meter" && it.s("label")?.startsWith("نحو الجزء") == true }
@@ -239,7 +250,7 @@ internal fun lowOf(id: String, title: String, blocks: List<JsonObject>, shell: J
                 else {
                     val large = if (value == 0 && noun != null) "لا ${noun.few}" else if (value != null && noun != null) said(value, noun) else "$label: ${one.s("value")}"
                     val small = rest.takeIf { it.size in 1..2 }?.joinToString("، ") { "${it.s("label")}: ${it.s("value")}" }
-                    if (items.size > 3) rest = items else { tell(large, small); rest = emptyList() }
+                    if (items.size > 3 || stationed) rest = items else { tell(large, small); rest = emptyList() }
                 }
             }
             if (rest.isEmpty()) walk.take(stats) else walk.put(stats, block("stats") { add("items", array(rest)) })
@@ -286,7 +297,9 @@ internal fun lowOf(id: String, title: String, blocks: List<JsonObject>, shell: J
                 tell(if (n == 1) "${said(1, PLAN, true)} ينتظر اعتمادك" else if (n == 2) "مقرّران ينتظران اعتمادك" else "${said(n, PLAN, true)} تنتظر اعتمادك", made)
                 val all = h.o("action")?.takeIf { it.o("action")?.s("type") == "approveAll" }
                 if (all != null) seam = Deed("اعتمد الكلّ", "check", all.o("action"))
-                walk.put(h, h.deepCopy().apply { if (all != null) remove("action"); if (made != null) remove("sub") })
+                // One «اعتمد» is for all the days the assistant prepared, and a row writes the first of them alone.
+                val more = body.a("rows").any { r -> r.a("segments").any { sittingsIn(it.o("action")) > 1 } }
+                walk.put(h, h.deepCopy().apply { if (all != null) remove("action"); if (made != null) remove("sub"); if (more) addProperty("sub", "المكتوب مقرّر أوّل لقاء، والاعتماد له ولما بعده") })
             } else if (needs != null) {
                 val who = needs.second.a("rows"); val n = who.size; val her = who.ladies(); val what = needs.first.s("title")!!.removePrefix("يحتاجون ")
                 tell(if (n == 1) "${who[0].s("title")} ${if (her) "تحتاج" else "يحتاج"} $what" else if (n == 2) (if (her) "اثنتان تحتاجان $what" else "اثنان يحتاجان $what") else if (n == NEEDS_CUT) "في الحلقة من يحتاج $what" else "${these(n, her)} ${if (her) "يحتجن" else "يحتاجون"} $what")
@@ -308,7 +321,7 @@ internal fun lowOf(id: String, title: String, blocks: List<JsonObject>, shell: J
     if (root == "halaqa" || root == "admin-halaqa") {
         val body = left.lastOrNull { type(it) == "rows" && it.a("rows").faces() && it.a("rows").none { r -> r.s("id")?.startsWith("risk-") == true } }; val all = body?.a("rows") ?: emptyList(); val h = walk.before(body)?.takeIf { type(it) == "section" }
         val risk = left.flatMap { it.a("rows") }.mapNotNull { it.s("id") }.filter { it.startsWith("risk-") }.map { it.removePrefix("risk-") }.toSet()
-        if (all.size in 1..8) life = Life.Mates(all.map { r -> Mate((r.s("title") ?: "").substringBefore(' '), r.s("id") in risk, r.o("action")) }, all.ladies())
+        if (all.size in 1..8) life = Life.Mates(all.map { r -> Mate(calledName(r.s("title") ?: ""), r.s("id") in risk, r.o("action")) }, all.ladies())
         else if (root == "halaqa") life = null
         if (h != null && root == "halaqa") {
             // Its name is the switch's already, or the screen's when it is the only one; its line is the sentence when no one needs anything.

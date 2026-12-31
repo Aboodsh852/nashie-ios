@@ -31,7 +31,7 @@ fun seatsOf(rows: List<JsonObject>, away: Set<String> = emptySet()): List<Seat>?
         val id = row.s("id") ?: ""; val mark = row.s("trailing")
         val word = if (attends(row)) row.a("segments").firstOrNull { it.b("selected") }?.s("label") else null
         val place = when { mark != null -> Place.HEARD; word == "حاضر" -> Place.PRESENT; word == "متأخّر" -> Place.LATE; word == "غائب" -> Place.ABSENT; id in away -> Place.AWAY; else -> Place.WAITING }
-        Seat(id, row.s("title") ?: "", row.o("avatar")!!.s("letter") ?: "", row.o("avatar")!!.b("girl"), place, mark = mark, action = row.o("action"))
+        Seat(id, row.s("title") ?: "", letterOf(row.s("title") ?: "").ifEmpty { row.o("avatar")!!.s("letter") ?: "" }, row.o("avatar")!!.b("girl"), place, mark = mark, action = row.o("action"))
     }
 }
 /** Girls or boys, by most of them; null when there is no one to tell: it is never guessed. */

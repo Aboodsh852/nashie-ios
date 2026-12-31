@@ -82,20 +82,39 @@ internal val QUIET_DEPTH: Dp = 24.dp
 @Composable internal fun BoxScope.BackTo(room: Room, title: String, back: () -> Unit) { Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) { BarRow(room, title, Color.White, back, Color.White.copy(alpha = 0.15f), null) } }
 
 /* ——— The line with the halaqa ——— */
+/** What was written and not sent: left and come back to, it is still there, until its account is left (Mine.forget). */
+internal object Unsent {
+    val words = mutableStateMapOf<String, String>()
+    fun lineOf(send: JsonObject?): String = send?.getAsJsonArray("args")?.toString() ?: ""
+    /** What was said on this line and waits on the phone for the network. */
+    fun waiting(all: List<JsonObject>, send: JsonObject?): List<String> {
+        fun whose(one: JsonObject?): JsonObject? = one?.getAsJsonArray("args")?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+        val here = whose(send) ?: return emptyList()
+        return all.filter { it.s("name") == send?.s("name") }.mapNotNull(::whose).filter { it.s("studentId") == here.s("studentId") && it.s("from") == here.s("from") }.mapNotNull { it.s("text") }
+    }
+}
+private val LINK = Regex("https?://\\S+")
 /** What is said between the family and whoever teaches: theirs on the palest blue, one's own on the logo's; the new after a word that says so. Unfolding it is what reads it, as on the site. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun ThreadPage(room: Room, title: String, b: JsonObject, blocks: List<JsonObject>, gone: Boolean, back: (() -> Unit)?) {
-    val p = LocalPalette.current; val air = airs(p); val run = LocalRunner.current; val toast = LocalToast.current; val reload = LocalReload.current; val scope = rememberCoroutineScope(); val girl = LocalShell.current?.b("girl") == true
-    val messages = b.a("messages"); val list = rememberLazyListState(); var text by remember { mutableStateOf("") }
+    val p = LocalPalette.current; val air = airs(p); val run = LocalRunner.current; val toast = LocalToast.current; val reload = LocalReload.current; val girl = LocalShell.current?.b("girl") == true
+    val messages = b.a("messages"); val list = rememberLazyListState(); val send = b.o("send"); val line = remember(send) { Unsent.lineOf(send) }; val text = Unsent.words[line] ?: ""
+    // Said, and not arrived yet: it is seen in its place at once, with a word that says so, and waits on the phone when there is no network.
+    val going = remember { mutableStateListOf<String>() }; val held = (remember(b, going.size, gone) { Unsent.waiting(Api.waiting(), send) } + going).distinct().filter { said -> messages.none { it.b("mine") && it.s("text") == said } }
+    // Whatever else the server puts on this screen stands over the messages.
+    val more = blocks.mapNotNull { other -> if (other.s("type") == "chat") null else if (other.s("type") != "buttons") other else { val left = other.a("items").filter { it.o("action")?.s("name") != "readMessages" }; if (left.isEmpty()) null else other.deepCopy().apply { add("items", com.google.gson.JsonArray().apply { left.forEach { add(it) } }) } } }
+    val lastly = (if (gone) 1 else 0) + (if (more.isNotEmpty()) 1 else 0) + messages.size + held.size - 1; val typing = WindowInsets.isImeVisible
     val read = blocks.flatMap { it.a("items") }.mapNotNull { it.o("action") }.firstOrNull { it.s("name") == "readMessages" }
     // Which of them were not read when it was opened: the line stands before the first of them, and stays while the screen does.
     var fresh by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(read?.toString()) { if (read != null) { fresh = fresh + (read.getAsJsonArray("args")?.firstOrNull()?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString } ?: emptyList()); delay(1500); runCatching { Api.command("readMessages", read.getAsJsonArray("args")) }.onSuccess { reload() } } }
-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - if (gone) 0 else 1) }
+    LaunchedEffect(read?.toString()) { if (read != null) { fresh = fresh + (read.getAsJsonArray("args")?.firstOrNull()?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asString } ?: emptyList()); delay(1500); if (!alreadyWaits("readMessages", read.getAsJsonArray("args"), Api.waiting())) runCatching { Api.command("readMessages", read.getAsJsonArray("args")) }.onSuccess { reload() } } }
+    LaunchedEffect(messages.size, held.size, typing) { if (messages.size + held.size > 0) list.animateScrollToItem(lastly) }
     val first = messages.indexOfFirst { it.s("id") in fresh }
-    SkyOver(room, room.top + 65.dp, QUIET_DEPTH, { BackTo(room, title) { back?.invoke() } }) {
+    SkyOver(room, room.top + 65.dp, QUIET_DEPTH, { if (back != null) BackTo(room, title, back) else Box(Modifier.align(Alignment.TopStart).fillMaxWidth()) { BarRow(room, title, Color.White, null, Color.Transparent, null) } }) {
         Column(Modifier.fillMaxSize().padding(top = QUIET_DEPTH).then(if (LocalDock.current > 0.dp) Modifier.padding(bottom = LocalDock.current) else Modifier.navigationBarsPadding()).imePadding()) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp)) {
                 if (gone) item { Away(p.muted, Modifier.padding(bottom = 12.dp)) }
+                if (more.isNotEmpty()) item { Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) { more.forEach { Block(it, 0.dp) } } }
                 itemsIndexed(messages, key = { i, m -> m.s("id") ?: "$i" }) { i, m ->
                     val mine = m.b("mine"); val by = m.s("by") ?: ""; val runs = i > 0 && messages[i - 1].b("mine") == mine && messages[i - 1].s("by") == by && i != first
                     Column(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else if (runs) 4.dp else 14.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -105,23 +124,33 @@ internal val QUIET_DEPTH: Dp = 24.dp
                         val report = m.o("report"); val when_ = m.s("when") ?: ""
                         Row(Modifier.padding(horizontal = 6.dp).heightIn(min = if (report != null) 44.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
                             Words(when_, color = p.muted, style = plex(14, 22, FontWeight.Medium))
+                            LINK.find(m.s("text") ?: "")?.value?.trimEnd('.', '،', ',', ')', '؟', '!')?.let { url -> Words(" · ", color = p.muted, style = plex(14, 22)); val touch = once { run.perform(JsonObject().apply { addProperty("type", "link"); addProperty("url", url) }) }; Box(Modifier.semantics { role = Role.Button }.pressable(onClick = touch).heightIn(min = 44.dp), Alignment.CenterStart) { Words("افتح الرابط", color = p.accent, style = plex(14, 22, FontWeight.SemiBold)) } }
                             if (report != null) { Words(" · ", color = p.muted, style = plex(14, 22)); val touch = once { run.perform(report) }; Box(Modifier.semantics { role = Role.Button }.pressable(onClick = touch).heightIn(min = 44.dp).widthIn(min = 44.dp), Alignment.CenterStart) { Words("إبلاغ", color = p.muted, style = plex(14, 22, FontWeight.SemiBold)) } }
                         }
                     }
                 }
-                if (messages.isEmpty()) item { Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) { Cut("mushaf-stand", Modifier.size(150.dp, 121.dp)); Words("لا رسائل بعد", Modifier.padding(top = 16.dp), color = p.head, style = plex(20, 30, FontWeight.Bold)); Words(if (girl) "اكتبي ما تحبّين أن يصل." else "اكتب ما تحبّ أن يصل.", color = p.muted, style = plex(16, 27), textAlign = TextAlign.Center) } }
+                itemsIndexed(held, key = { i, _ -> "held-$i" }) { i, said ->
+                    Column(Modifier.fillMaxWidth().padding(top = if (i == 0) 14.dp else 4.dp), horizontalAlignment = Alignment.End) {
+                        Words(said, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(24.dp, 6.dp, 24.dp, 24.dp)).background(Brand.blue).padding(horizontal = 18.dp, vertical = 12.dp), color = Color.White, style = plex(16, 27, FontWeight.Medium))
+                        Words(if (gone) "تنتظر الاتصال" else "في الطريق…", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), color = p.muted, style = plex(14, 22, FontWeight.Medium))
+                    }
+                }
+                if (messages.isEmpty() && held.isEmpty()) item { Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) { Cut("mushaf-stand", Modifier.size(150.dp, 121.dp)); Words("لا رسائل بعد", Modifier.padding(top = 16.dp), color = p.head, style = plex(20, 30, FontWeight.Bold)); Words(if (girl) "اكتبي ما تحبّين أن يصل." else "اكتب ما تحبّ أن يصل.", color = p.muted, style = plex(16, 27), textAlign = TextAlign.Center) } }
             }
-            b.o("send")?.let { send ->
+            if (send != null) {
                 val hint = send.s("placeholder") ?: "اكتب رسالتك…"; val style = plex(16, 26); val ready = text.isNotBlank()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
-                    BasicTextField(text, { text = it }, Modifier.weight(1f).semantics { contentDescription = hint }, textStyle = style.copy(color = p.head, textAlign = TextAlign.Start), maxLines = 5, cursorBrush = SolidColor(p.accent)) { field ->
+                    BasicTextField(text, { Unsent.words[line] = it }, Modifier.weight(1f).semantics { contentDescription = hint }, textStyle = style.copy(color = p.head, textAlign = TextAlign.Start), maxLines = 5, cursorBrush = SolidColor(p.accent)) { field ->
                         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp)).background(air.soft).heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 13.dp), Alignment.CenterStart) { if (text.isEmpty()) Words(hint, Modifier.clearAndSetSemantics { }, color = p.muted, style = style); field() }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Box(Modifier.semantics { role = Role.Button }.clip(CircleShape).background(if (ready) Brand.green else air.soft2).pressable(ready) {
-                        val body = text.trim(); text = ""
-                        scope.launch { try { Api.command(send.s("name") ?: "", substitute(send.getAsJsonArray("args"), mapOf("text" to body)).asJsonArray); reload() } catch (e: ApiError) { toast(e.message ?: ""); if (e.code != "queued" && text.isBlank()) text = body } }
-                    }.size(54.dp), Alignment.Center) { Icon(Icons.AutoMirrored.Filled.Send, "إرسال", tint = if (ready) Brand.navy else p.muted, modifier = Modifier.size(23.dp).graphicsLayer { scaleX = -1f }) }
+                    // Refused, it goes back to the field, even when its screen was left meanwhile; and two quick touches say it once.
+                    val say = once {
+                        val body = (Unsent.words[line] ?: "").trim()
+                        if (body.isNotEmpty()) { Unsent.words.remove(line); going += body
+                            Api.background.launch { try { Api.command(send.s("name") ?: "", substitute(send.getAsJsonArray("args"), mapOf("text" to body)).asJsonArray); reload(); delay(8000); going -= body } catch (e: ApiError) { toast(e.message ?: ""); going -= body; if (e.code != "queued" && Unsent.words[line].isNullOrBlank()) Unsent.words[line] = body } } }
+                    }
+                    Box(Modifier.semantics { role = Role.Button }.clip(CircleShape).background(if (ready) Brand.green else air.soft2).pressable(ready, say).size(54.dp), Alignment.Center) { Icon(Icons.AutoMirrored.Filled.Send, "إرسال", tint = if (ready) Brand.navy else p.muted, modifier = Modifier.size(23.dp).graphicsLayer { scaleX = -1f }) }
                 }
             }
         }

@@ -47,7 +47,7 @@ object Mine {
     fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences("mine", 0)
     fun start(context: Context) { Marks.load(context); Sound.load(context); ReadDays.load(context); Turn.load(context) }
     fun forget(context: Context) {
-        Remind.forget(context); Takes.forget(context); Reading.forget()
+        Remind.forget(context); Takes.forget(context); Reading.forget(); Unsent.words.clear()
         prefs(context).edit().clear().apply()
         start(context)
         File(context.cacheDir, "share").deleteRecursively()

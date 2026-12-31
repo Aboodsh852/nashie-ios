@@ -614,7 +614,14 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
     DisposableEffect(Unit) { onDispose { player.release() } }
     val span = remember { JsonObject().apply { addProperty("kind", "quran"); addProperty("from", from); addProperty("to", to) } }
     var codes by remember { mutableStateOf<List<Int>>(emptyList()) }
-    LaunchedEffect(Unit) { runCatching { (firstPage..lastPage).flatMap { wordsOf(MushafStore.load(context, it)) }.map { codeOf(it.key!!) }.distinct().filter { it in from..to } }.onSuccess { codes = it }.onFailure { toast("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.") } }
+    // Without its ayahs no step can be finished: they are asked for again until they come, and it is said once.
+    LaunchedEffect(Unit) {
+        for (turn in 0 until 60) {
+            runCatching { (firstPage..lastPage).flatMap { wordsOf(MushafStore.load(context, it)) }.map { codeOf(it.key!!) }.distinct().filter { it in from..to } }.onSuccess { codes = it }.onFailure { if (turn == 0 && it !is CancellationException) toast("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.") }
+            if (codes.isNotEmpty()) break
+            delay(4000)
+        }
+    }
     // The page turns with the reciter.
     LaunchedEffect(player.active) { player.active?.let { key -> (firstPage..lastPage).firstOrNull { n -> MushafStore.cached(n)?.let(::wordsOf)?.any { it.key == key } == true }?.let { if (it - firstPage != pager.currentPage) pager.animateScrollToPage(it - firstPage) } } }
     // A step finished here is a day he read on, for the week on his first screen.
@@ -640,7 +647,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
             else -> g("سمّع من حفظك، ثم المس كلّ آيةٍ لتكشفها.", "سمّعي من حفظكِ، ثم المسي كلّ آيةٍ لتكشفيها.")
         }) {
             when (step) {
-                0 -> { FootButton(if (player.playing) g("أوقفه", "أوقفيه") else g("شغّل بصوت القارئ ثلاث مرّات", "شغّلي بصوت القارئ ثلاث مرّات"), if (player.playing) "stop" else "listen") { if (player.playing) player.stop() else scope.launch { if (player.play(reciter, codes.drop(codes.indexOf(player.last).coerceAtLeast(0)), 3)) listens += 3 } }
+                0 -> { FootButton(if (player.playing) g("أوقفه", "أوقفيه") else g("شغّل بصوت القارئ ثلاث مرّات", "شغّلي بصوت القارئ ثلاث مرّات"), if (player.playing) "stop" else "listen") { if (player.playing) player.stop() else if (codes.isEmpty()) toast("لم تصل الآيات بعد؛ يلزمها اتصالٌ بالشبكة.") else scope.launch { if (player.play(reciter, codes.drop(codes.indexOf(player.last).coerceAtLeast(0)), 3)) listens += 3 } }
                     QuietTouch(g("التالي: كرّر", "التالي: كرّري")) { player.stop(); advance(1) } }
                 1 -> if (veil < 3) { FootButton(g("أخفِ أكثر", "أخفي أكثر"), "veil") { veil++ }; QuietTouch(g("التالي: سمّع", "التالي: سمّعي")) { advance(2) } } else FootButton(g("التالي: سمّع", "التالي: سمّعي"), "mic") { advance(2) }
                 else -> FootButton(if (all) g("أتممت، بارك الله فيك", "أتممتِ، بارك الله فيكِ") else "${revealed.size.let { if (it == 0) "صفر" else it.ar() }} من ${codes.size.ar()}", if (all) "check" else null, all) {
@@ -690,14 +697,20 @@ internal fun heardWith(n: Int): String = "سُمّع " + when { n == 0 -> "بل�
     val span = t.o("span")!!
     val isMatn = span.s("kind") == "matn"
     val scoped = kinds.filter { val s = it.s("scope"); s == null || s == (if (isMatn) "mutun" else "quran") }
-    val marks = remember { mutableStateMapOf<String, JsonObject>() }
+    // What was marked and not saved yet is kept on the phone as it is made: a call, or the phone closing the app, loses none of it.
+    val place = remember { Drafts.placeOf(t) }; val kept = remember { Drafts.read(Mine.prefs(context).getString(place, null), System.currentTimeMillis()) }
+    val marks = remember { mutableStateMapOf<String, JsonObject>().apply { kept?.a("marks")?.forEach { m -> m.s("key")?.let { put(it, m) } } } }
     val began = remember { System.currentTimeMillis() }
-    var note by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf(kept?.s("note") ?: "") }
+    val drop: () -> Unit = { Mine.prefs(context).edit().remove(place).apply() }
+    val keep: () -> Unit = { if (marks.isEmpty() && note.isBlank()) drop() else Mine.prefs(context).edit().putString(place, Drafts.write(marks.values, note, System.currentTimeMillis())).apply() }
+    LaunchedEffect(Unit) { if (kept != null) toast("أُعيد ما لم يُحفظ من هذا التسميع") }
+    LaunchedEffect(marks.toMap(), note) { keep() }
     var saving by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }; var writing by remember { mutableStateOf(false) }
     BackHandler((marks.isNotEmpty() || note.isNotBlank()) && !saving) { leaving = true }
     if (leaving) AlertDialog({ leaving = false }, title = { Text("الخروج بلا حفظ؟", style = MaterialTheme.typography.titleMedium) }, text = { Text("ما علّمته على هذا التسميع لم يُحفظ بعد.") },
-        confirmButton = { TextButton({ leaving = false; close() }) { Text("اخرج", color = p.warn) } }, dismissButton = { TextButton({ leaving = false }) { Text("أكمل التسميع") } })
+        confirmButton = { TextButton({ leaving = false; drop(); close() }) { Text("اخرج", color = p.warn) } }, dismissButton = { TextButton({ leaving = false }) { Text("أكمل التسميع") } })
     val toggle: (String, String, Int?) -> Unit = { key, text, page ->
         val current = marks[key]?.s("kind")
         val at = scoped.indexOfFirst { it.s("id") == current }
@@ -708,14 +721,16 @@ internal fun heardWith(n: Int): String = "سُمّع " + when { n == 0 -> "بل�
     val save: () -> Unit = {
         if (!saving) { saving = true
             scope.launch {
-                val words = if (isMatn) t.a("matn").sumOf { it.a("words").size } else { val from = span.i("from")!!; val to = span.i("to")!!; ((t.i("page") ?: 1)..(t.i("lastPage") ?: t.i("page") ?: 1)).flatMap { wordsOf(MushafStore.load(context, it)) }.count { codeOf(it.key!!) in from..to } }
+                val words = if (isMatn) t.a("matn").sumOf { it.a("words").size } else { val from = span.i("from")!!; val to = span.i("to")!!; // A page of it that was never opened, and no network to bring it: its words are counted in the book the phone has.
+                    runCatching { ((t.i("page") ?: 1)..(t.i("lastPage") ?: t.i("page") ?: 1)).flatMap { wordsOf(MushafStore.load(context, it)) }.count { codeOf(it.key!!) in from..to } }.getOrElse { if (it is CancellationException) throw it; wordsBetween(withContext(Dispatchers.IO) { Finder.book(context) }, from, to) } }
+                drop()
                 val list = JsonArray().apply { marks.values.forEach { add(it) } }
                 try {
                     if (t.b("home")) Api.command("homeCheck", JsonArray().apply { add(JsonObject().apply { addProperty("studentId", t.s("studentId")); addProperty("by", t.s("by")); add("span", span); add("marks", JsonObject().apply { marks.values.groupBy { it.s("kind") }.forEach { (k, v) -> addProperty(k, v.size) } }); addProperty("words", words) }) })
                     else Api.command("recite", JsonArray().apply { add(JsonObject().apply { addProperty("studentId", t.s("studentId")); addProperty("type", t.s("portionType")); t.s("kind")?.let { addProperty("kind", it) }; if (t.b("far")) addProperty("far", true); add("span", span); add("marks", list); addProperty("words", words); addProperty("seconds", ((System.currentTimeMillis() - began) / 1000).toInt()); if (note.isNotBlank()) addProperty("note", note); addProperty("by", t.s("by")) }) })
                     toast(if (marks.isEmpty()) "حُفظ التسميع بلا علامة، ما شاء الله" else "حُفظ التسميع")
                     close()
-                } catch (e: ApiError) { toast(e.message ?: ""); saving = false; if (e.code == "queued") close() }
+                } catch (e: ApiError) { toast(e.message ?: ""); saving = false; if (e.code == "queued") close() else keep() }
             }
         }
     }
@@ -746,6 +761,15 @@ internal fun heardWith(n: Int): String = "سُمّع " + when { n == 0 -> "بل�
     }
     if (writing) NoteSheet(note, { writing = false }) { note = it }
 }
+/** How many words there are from one ayah to another, in the book of all the ayahs. */
+internal fun wordsBetween(book: List<List<String>>, from: Int, to: Int): Int { val a = Games.lineOf(from).coerceIn(0, book.size); return book.subList(a, (Games.lineOf(to) + 1).coerceIn(a, book.size)).sumOf { it.size } }
+/** A recitation that was marked and is not saved, as the phone keeps it: for half a day, and only for the same portion of the same student. */
+internal object Drafts {
+    private const val LASTS = 12 * 3600_000L
+    fun placeOf(t: JsonObject): String = "recite:${t.s("studentId")}:${t.s("portionType")}:${t.o("span")}"
+    fun write(marks: Collection<JsonObject>, note: String, now: Long): String = JsonObject().apply { add("marks", JsonArray().apply { marks.forEach { add(it) } }); addProperty("note", note); addProperty("at", now) }.toString()
+    fun read(text: String?, now: Long): JsonObject? = text?.let { runCatching { JsonParser.parseString(it).asJsonObject }.getOrNull() }?.takeIf { now - (it.d("at") ?: 0.0).toLong() in 0L..LASTS }
+}
 /** Whoever hears him in the house may be his mother; of the staff nothing tells, and they are spoken to as the site does. */
 private fun girlHears(t: JsonObject) = t.b("home") && t.s("by") == "الأم"
 /** A word on this recitation, for the report. */
@@ -755,7 +779,7 @@ private fun girlHears(t: JsonObject) = t.b("home") && t.s("by") == "الأم"
     ModalBottomSheet(close, containerColor = air.page) {
         Column(Modifier.fillMaxWidth().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             Head("ملاحظةٌ على التسميع", "تصل مع التقرير، وليست لازمة", 0.dp)
-            BasicTextField(note, { if (it.length <= 600) set(it) }, Modifier.padding(top = 12.dp).fillMaxWidth().focusRequester(focus).semantics { contentDescription = "نصّ الملاحظة" }, textStyle = style.copy(color = p.head, textAlign = TextAlign.Start), minLines = 3, cursorBrush = SolidColor(p.accent)) { field -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(air.soft).padding(horizontal = 16.dp, vertical = 12.dp)) { if (note.isEmpty()) Words("اكتب ما تلاحظه…", Modifier.clearAndSetSemantics { }, color = p.muted, style = style); field() } }
+            BasicTextField(note, { set(it.take(600)) }, Modifier.padding(top = 12.dp).fillMaxWidth().focusRequester(focus).semantics { contentDescription = "نصّ الملاحظة" }, textStyle = style.copy(color = p.head, textAlign = TextAlign.Start), minLines = 3, cursorBrush = SolidColor(p.accent)) { field -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(air.soft).padding(horizontal = 16.dp, vertical = 12.dp)) { if (note.isEmpty()) Words("اكتب ما تلاحظه…", Modifier.clearAndSetSemantics { }, color = p.muted, style = style); field() } }
             SoftButton("تمّ", Modifier.padding(top = 14.dp), "check") { close() }
         }
     }

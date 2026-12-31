@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -156,7 +158,7 @@ internal fun Modifier.lowSky(air: Airs): Modifier = drawWithCache {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun LowPage(room: Room, low: Low, plan: LowPlan, back: (() -> Unit)?, gone: Boolean = false, waits: Boolean = false, refreshing: Boolean = false, onRefresh: (() -> Unit)? = null, onAct: (() -> Unit)? = null, stale: Boolean = false, page: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current; val air = airs(p); val still = rememberStill(); val density = LocalDensity.current; val run = LocalRunner.current; val opening = rememberOpening(waits); val scroll = rememberScrollState()
-    val seam = low.seam; val act = seam?.let { d -> Act(d.label, d.icon) { if (onAct != null) onAct() else run.perform(d.action) } }; val tap = once { act?.go?.invoke() }; val stands = plan.stands
+    val seam = low.seam; val act = seam?.let { d -> Act(d.label, d.icon) { if (onAct != null) onAct() else run.perform(d.action) } }; val left by rememberUpdatedState(stale); val tap = once { if (!left) act?.go?.invoke() }; val stands = plan.stands
     val crest by animateDpAsState(plan.crest, if (still) snap() else tween(240), label = "crest"); val t = room.top; val bar = t + 57.dp; val high = if (room.large) 64.dp else 56.dp
     // Over what stands on the hill the button would hide their feet: then it is under them, the first thing on the page.
     val seat = if (stands > 0.dp) crest + plan.depth + 10.dp + high / 2 else crest
@@ -166,7 +168,7 @@ internal fun Modifier.lowSky(air: Airs): Modifier = drawWithCache {
     val seen by remember(meets, ramp, still) { derivedStateOf { shown(scroll.value) > 0f } }; val over by remember(meets, ramp, still) { derivedStateOf { shown(scroll.value) >= 0.5f } }
     val solid by remember(meets, ramp, still) { derivedStateOf { shown(scroll.value) >= 1f } }; val inBar by remember(meets, act == null, still) { derivedStateOf { docked(scroll.value) >= 0.5f } }
     SkySigns(dark = over && !p.dark)
-    val foot = LocalDock.current.let { if (it > 0.dp) it else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() }
+    val foot = maxOf(LocalDock.current.let { if (it > 0.dp) it else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() }, WindowInsets.ime.asPaddingValues().calculateBottomPadding())
     val fades = with(density) { 70.dp.toPx() }; val gap = with(density) { (crest - bar).toPx() }
     val body: @Composable () -> Unit = {
         Layout({
@@ -184,8 +186,10 @@ internal fun Modifier.lowSky(air: Airs): Modifier = drawWithCache {
             Column(Modifier.padding(horizontal = 24.dp).semantics { isTraversalGroup = true; traversalIndex = 4f }) {
                 Spacer(Modifier.height(if (act != null) (if (low.under.isNotEmpty()) 12.dp else 20.dp) else if (stands > 0.dp && low.life is Life.Mates) 44.dp else if (stands > 0.dp && low.life is Life.Trees) 34.dp else if (stands > 0.dp) 46.dp else 30.dp))
                 if (low.under.isNotEmpty()) Beneath(low.under)
-                if (plan.aside) { if (gone) Away(p.muted, Modifier.padding(bottom = 14.dp)) else low.line?.let { Words(it, Modifier.fillMaxWidth().padding(bottom = 14.dp), color = p.muted, style = plex(15, 24, FontWeight.Medium)) } }
-                Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (stale) 0.45f else 1f }, content = page); Spacer(Modifier.height(24.dp + foot))
+                if (plan.aside) { if (gone) Away(p.muted, Modifier.padding(bottom = 14.dp)) else low.line?.let { Words(it, Modifier.fillMaxWidth().padding(bottom = 14.dp), color = p.muted, style = plex(15, 24, FontWeight.Medium)) }
+                    // Where large letters left the stages' beads no room, their names are written here: they open nowhere else.
+                    val steps = low.life as? Life.Steps; if (steps != null) { StageRows(steps.items); Spacer(Modifier.height(22.dp)) } }
+                Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (stale) 0.45f else 1f }.then(if (stale) Modifier.untouched() else Modifier), content = page); Spacer(Modifier.height(24.dp + foot))
             }
             if (act != null) Go(act, !inBar, room, Modifier.graphicsLayer { alpha = 1f - docked(scroll.value); compositingStrategy = CompositingStrategy.ModulateAlpha }, high, tap) else Spacer(Modifier)
         }, Modifier.fillMaxSize().verticalScroll(scroll)) { parts, limits ->
@@ -217,6 +221,8 @@ internal fun Modifier.lowSky(air: Airs): Modifier = drawWithCache {
         }
     }
 }
+/** What is still of the choice that was left is seen, and scrolled, but a touch on it does nothing: it would be done to the one that was left. */
+private fun Modifier.untouched(): Modifier = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.changedToUp()) it.consume() } } }.clearAndSetSemantics { }
 private fun barStyle(room: Room, weight: FontWeight): TextStyle { val cap = minOf(room.letters, 1.3f) / room.letters; return plex(18 * cap, 44 * cap, weight) }
 /** The way back, the name beside it, and what stands at the end of the bar. */
 @Composable internal fun BarRow(room: Room, name: String, ink: Color, back: (() -> Unit)?, ground: Color, pill: Deed?, foot: Dp = 0.dp, more: @Composable () -> Unit = {}) {
@@ -393,7 +399,7 @@ private val RIGHT = listOf("b", "d", "f"); private val LEFT = listOf("a", "c", "
     }
 }
 /** The first letter of the name itself, and not of «أ.» or «الشيخ» before it. */
-internal fun letterOf(name: String): String { val words = name.split(' ').filter { it.isNotBlank() }; return (if (words.size > 1 && calledBy(words[0], name) != words[0]) words[1] else words.firstOrNull() ?: "").take(1) }
+internal fun letterOf(name: String): String { val words = name.replace(".", ". ").split(' ').filter { it.isNotBlank() }; return (words.firstOrNull { !titled(it) } ?: words.firstOrNull() ?: "").take(1) }
 
 /* ——— Under the seam, and at the page's end ——— */
 /** What goes with the deed: the first of them wider, side by side when they fit. */

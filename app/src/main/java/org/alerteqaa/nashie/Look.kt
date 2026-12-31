@@ -74,6 +74,10 @@ private fun figureIn(text: String?) = numberIn(text)?.takeIf { text!!.trim().len
 /** «٠» alone reads as a dot. */
 private fun Int.said() = if (this == 0) "صفر" else ar()
 private val SWITCH = setOf("مفعّل", "موقوف")
+/** A command that carries the whole of what it changes a part of: all the settings, or all of a list. */
+internal fun whole(action: JsonObject?): Boolean = action?.s("name")?.startsWith("set") == true && action.getAsJsonArray("args")?.firstOrNull()?.let { it.isJsonObject || it.isJsonArray } == true
+/** Screens whose lists are of students. */
+private val PEOPLE = setOf("halaqa", "admin-halaqa", "activity", "students", "section")
 
 /** What he may spend, so that a reward says how much is still missing; and which screen this page is of. */
 val LocalWallet = compositionLocalOf<Int?> { null }
@@ -138,6 +142,7 @@ private fun rowsOf(vararg rows: JsonObject): JsonObject = JsonObject().apply { a
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { b.s("eyebrow")?.let { Words(it, color = p.muted, style = plex(14, 22)) }; Words(b.s("title") ?: "", color = p.head, style = plex(20, 30, FontWeight.Bold)) }; b.s("big")?.let { Words(it, Modifier.padding(start = 12.dp), color = p.head, style = plex(30, 40, FontWeight.Bold), softWrap = false) } }
+        if (b.s("big") == null) b.i("stars")?.let { stars -> Row(Modifier.padding(top = 8.dp).clearAndSetSemantics { contentDescription = "${stars.ar()} من ٥" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(5) { Box(Modifier.size(12.dp).clip(CircleShape).background(if (it < stars) Brand.green else airs(p).soft2)) } } }
         val lines = b.a("lines"); lines.forEachIndexed { i, l -> FactLine(l.s("label") ?: "", l.s("text") ?: "", i == lines.lastIndex) }
     }
 }
@@ -146,7 +151,7 @@ private fun rowsOf(vararg rows: JsonObject): JsonObject = JsonObject().apply { a
     val p = LocalPalette.current; val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         b.a("options").forEach { o -> val on = o.s("value") == b.s("value")
-            Box(Modifier.semantics { selected = on; role = Role.Tab }.pressable { nav.replaceParam(b.s("key") ?: "", o.s("value") ?: "") }.heightIn(min = 44.dp), Alignment.Center) { Words(o.s("label") ?: "", color = if (on) p.head else p.muted, style = if (on) plex(20, 30, FontWeight.Bold) else plex(16, 26, FontWeight.SemiBold), softWrap = false) } }
+            Box(Modifier.semantics { selected = on; role = Role.Tab }.pressable { nav.replaceParam(b.s("key") ?: "", o.s("value") ?: "") }.heightIn(min = 44.dp), Alignment.Center) { Row(verticalAlignment = Alignment.CenterVertically) { Words(o.s("label") ?: "", color = if (on) p.head else p.muted, style = if (on) plex(20, 30, FontWeight.Bold) else plex(16, 26, FontWeight.SemiBold), softWrap = false); (o.i("badge") ?: 0).takeIf { it > 0 }?.let { Spacer(Modifier.width(6.dp)); CountBadge(it) } } } }
     }
 }
 
@@ -174,13 +179,15 @@ internal fun tells(row: JsonObject): Boolean = row.o("action") == null && row.a(
     LaunchedEffect(desk?.refused) { touched.clear() }
     var answered by remember { mutableStateOf(b) }
     LaunchedEffect(b) { if (answered !== b) { answered = b; touched.clear() } }
-    val choose: (JsonObject, JsonObject) -> Unit = { row, choice -> if (choice.o("action")?.o("confirm") == null) touched[row.s("id") ?: ""] = choice.s("label") ?: ""; run.perform(choice.o("action")) }
+    // A setting is sent with all the others beside it as this page knows them: a second one touched before the answer to the first would undo it.
+    val choose: (JsonObject, JsonObject) -> Unit = { row, choice -> if (touched.isNotEmpty() && whole(choice.o("action"))) Unit else { if (choice.o("action")?.o("confirm") == null) touched[row.s("id") ?: ""] = choice.s("label") ?: ""; run.perform(choice.o("action")) } }
     when (b.s("shape")) { "tracks" -> { Tracks(rows, touched, choose); return }; "tools" -> { Tools(rows); return }; "meets" -> { MeetBeads(rows); return } }
     if (rows.isNotEmpty() && rows.all { it.s("icon") == "medal" && it.o("action") == null }) { MedalRows(rows); return }
-    val hint = b.s("searchable")?.takeIf { rows.size > 8 }
+    // Whatever the server lets be searched is searched, however few they are: a name is found by its number too.
+    val hint = b.s("searchable")?.takeIf { rows.isNotEmpty() }
     val found = if (query.isBlank()) rows else rows.filter { (it.s("title") + " " + it.s("sub")).contains(query.trim()) }
-    // The long lists open in parts, so that the page under them is within reach.
-    val shown = if (all || query.isNotBlank() || found.size <= 24) found else found.take(20)
+    // The long lists open in parts, so that the page under them is within reach; but no one is asked to approve what is not on the page.
+    val shown = if (all || query.isNotBlank() || found.size <= 24 || approvable(found).isNotEmpty()) found else found.take(20)
     Column(Modifier.fillMaxWidth()) {
         if (hint != null) SearchField(query, hint, Modifier.padding(bottom = 6.dp)) { query = it }
         val dated = place == "notebook" && shown.isNotEmpty() && shown.all { it.s("id")?.matches(DATED) == true }
@@ -196,7 +203,7 @@ internal fun tells(row: JsonObject): Boolean = row.o("action") == null && row.a(
             }
         }
         if (shown.size < found.size) SoftButton(restSaid(found.size - shown.size), Modifier.padding(top = 14.dp)) { all = true }
-        if (found.isEmpty()) Words("لا نتائج", Modifier.fillMaxWidth().padding(20.dp), color = p.muted, style = plex(15, 26), textAlign = TextAlign.Center)
+        if (found.isEmpty()) Words(if (rows.isNotEmpty()) "لا نتائج" else if (place in PEOPLE) "لا طلاب بعد" else "لا شيء هنا بعد", Modifier.fillMaxWidth().padding(20.dp), color = p.muted, style = plex(15, 26), textAlign = TextAlign.Center)
     }
 }
 
@@ -243,14 +250,17 @@ internal fun tells(row: JsonObject): Boolean = row.o("action") == null && row.a(
     val beside = choices.size in 2..3 && face != null && choices.sumOf { (it.s("label") ?: "").length } <= 16 && screen.fontScale <= 1.15f && screen.screenWidthDp >= 360
     val title = (row.s("title") ?: "").let { if (date != null) it.substringBefore(' ') else it }
     val sub = when { scored != null -> scored.groupValues[2]; logged -> listOfNotNull(row.s("sub")?.takeIf { it.isNotBlank() }, trailing).joinToString(" · "); date != null && date == today && row.s("sub").isNullOrBlank() -> "لا شيء بعد"; face != null -> standingSaid(row.s("sub")); else -> row.s("sub") }?.takeIf { it.isNotBlank() }
-    val subs = if (sub == null) emptyList() else if (tone == "warn" || place == "plan" || place == "file") partsOf(sub) else listOf(sub)
+    // What is approved is written whole; elsewhere two of its parts are enough, and the rest is a touch away.
+    val approves = choices.any { it.o("action")?.s("name") == "approvePlans" }
+    val subs = if (sub == null) emptyList() else if (approves) sub.split("، ").filter { it.isNotBlank() } else if (tone == "warn" || place == "plan" || place == "file") partsOf(sub) else listOf(sub)
     val bare = logged || place == "words" || icon == "settings" && choices.isNotEmpty() || icon == null
     val open = once { run.perform(action) }
     Column(Modifier.fillMaxWidth().then(if (action != null) Modifier.pressable(onClick = open) else Modifier).drawBehind { if (!last) drawRect(air.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 68.dp).padding(vertical = 10.dp), verticalArrangement = Arrangement.Center) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val lead: (@Composable () -> Unit)? = when {
-                face != null -> { { Letter(face.s("letter") ?: "", face.b("girl")) } }
-                date != null -> { { Box(Modifier.width(46.dp), Alignment.Center) { Words(date.dayOfMonth.ar(), color = p.head, style = plex(21, 26, FontWeight.Bold), softWrap = false) } } }
+                face != null -> { { Letter(letterOf(row.s("title") ?: "").ifEmpty { face.s("letter") ?: "" }, face.b("girl")) } }
+                // A day of another month says which: «الأربعاء ٢٣» alone could be of any of them.
+                date != null -> { { Column(Modifier.widthIn(min = 46.dp), horizontalAlignment = Alignment.CenterHorizontally) { Words(date.dayOfMonth.ar(), color = p.head, style = plex(21, 26, FontWeight.Bold), softWrap = false); if (today != null && (date.month != today.month || date.year != today.year)) Words(monthShort(date.monthValue), color = p.muted, style = plex(13, 18), softWrap = false) } } }
                 places != null -> { { SmallMat(places.first, places.second) } }
                 due != null -> { { Column(Modifier.widthIn(min = 50.dp), horizontalAlignment = Alignment.CenterHorizontally) { Words(due.first.ar(), color = if (faint) p.muted else p.head, style = plex(23, 27, FontWeight.Bold), softWrap = false); Words(monthShort(due.second), color = p.muted, style = plex(13, 18), softWrap = false) } } }
                 scored != null -> { { Box(Modifier.size(46.dp).clip(CircleShape).background(air.greenSoft), Alignment.Center) { Words(scored.groupValues[1], color = p.head, style = plex(17, 24, FontWeight.Bold), softWrap = false) } } }
@@ -301,18 +311,18 @@ internal fun tells(row: JsonObject): Boolean = row.o("action") == null && row.a(
 
 /** A reward: what it costs and the pill that asks for it, or how much is still missing. */
 @Composable private fun StoreRow(row: JsonObject, price: Int, wallet: Int, last: Boolean) {
-    val p = LocalPalette.current; val air = airs(p); val run = LocalRunner.current; val action = row.o("action"); val owned = row.s("tone") == "muted"; val touch = once { run.perform(action) }
+    val p = LocalPalette.current; val air = airs(p); val run = LocalRunner.current; val action = row.o("action"); val owned = row.s("tone") == "muted"; val touch = once { run.perform(action) }; val girl = LocalShell.current?.b("girl") == true
     Row(Modifier.fillMaxWidth().drawBehind { if (!last) drawRect(air.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 82.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile(row.s("icon"), if (owned) "muted" else if (action != null) "green" else "blue"); Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) { Words(row.s("title") ?: "", color = if (owned) p.muted else p.head, style = plex(16, 25, FontWeight.Bold)); row.s("sub")?.takeIf { it.isNotBlank() }?.let { Words(it, color = p.muted, style = plex(14, 22)) } }
         Spacer(Modifier.width(10.dp))
         if (action != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.semantics { role = Role.Button; contentDescription = "اطلب: ${row.s("title")}" }.pressable(onClick = touch).padding(vertical = 2.dp).clip(CircleShape).background(air.soft2).heightIn(min = 40.dp).padding(horizontal = 16.dp), Alignment.Center) { Words("اطلبها", color = p.accent, style = plex(14, 22, FontWeight.Bold), softWrap = false) }
+            Box(Modifier.semantics { role = Role.Button; contentDescription = "${if (girl) "اطلبي" else "اطلب"}: ${row.s("title")}" }.pressable(onClick = touch).padding(vertical = 2.dp).clip(CircleShape).background(air.soft2).heightIn(min = 40.dp).padding(horizontal = 16.dp), Alignment.Center) { Words(if (girl) "اطلبيها" else "اطلبها", color = p.accent, style = plex(14, 22, FontWeight.Bold), softWrap = false) }
             Words(counted(price, "ثمرةٌ واحدة", "ثمرتان", "ثمرات", "ثمرة"), color = p.muted, style = plex(13, 18, FontWeight.Medium), softWrap = false)
         } else if (!owned) Column(Modifier.width(78.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)).semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
             Words(price.ar(), color = p.head, style = plex(16, 22, FontWeight.Bold), softWrap = false)
             Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(air.soft2)) { Box(Modifier.fillMaxWidth((wallet / price.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(Brand.green)) }
-            Words("ينقصك ${(price - wallet).coerceAtLeast(0).ar()}", color = p.muted, style = plex(12.5f, 16), softWrap = false)
+            Words("ينقص${if (girl) "كِ" else "ك"} ${(price - wallet).coerceAtLeast(0).ar()}", color = p.muted, style = plex(12.5f, 16), softWrap = false)
         } else Icon(iconOf("check"), null, tint = p.muted, modifier = Modifier.size(20.dp))
     }
 }
@@ -346,7 +356,7 @@ private val USES = setOf("ما ليس في مقرّر اليوم", "ضعه بن�
                 } }
             repeat(most - line.size) { Spacer(Modifier.weight(1f)) }
         } }
-        rows.firstOrNull { it.s("id") == "plan" }?.let { plan -> val way = plan.o("action"); PageRow(if (way == null) plan else plan.deepCopy().apply { remove("action"); add("segments", com.google.gson.JsonArray().apply { add(JsonObject().apply { addProperty("label", "اعتمد"); add("action", way) }) }) }, true, "plan") { run.perform(it.o("action")) } }
+        rows.firstOrNull { it.s("id") == "plan" }?.let { plan -> val way = plan.o("action"); PageRow(if (way == null) plan else plan.deepCopy().apply { remove("action"); add("segments", com.google.gson.JsonArray().apply { add(JsonObject().apply { addProperty("label", "اعتمد"); add("action", way) }) }); if (sittingsIn(way) > 1) addProperty("sub", plan.s("sub").orEmpty() + "، " + MORE_DAYS) }, true, "plan") { run.perform(it.o("action")) } }
         // The word written for today, and the name behind the telephone.
         val told = rows.filter { it.s("id") != "plan" && (it.o("action") == null || !it.s("sub").isNullOrBlank() && it.s("sub") !in USES) }
         told.forEachIndexed { i, row -> FactLine(if (row.s("id") == "call") "وليّ الأمر" else row.s("title") ?: "", row.s("sub") ?: row.s("trailing") ?: "", i == told.lastIndex) }

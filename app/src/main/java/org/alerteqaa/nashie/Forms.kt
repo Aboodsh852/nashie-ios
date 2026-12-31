@@ -69,8 +69,9 @@ fun latinDigits(text: String) = text.map { c -> val at = "٠١٢٣٤٥٦٧٨٩".
     val last = part == parts.lastIndex
     val missing = lacking(parts[part].second, values)
     val long = parts.size > 1
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !long || part == 0 })
-    ModalBottomSheet({ if (long && part > 0) leaving = true else open.value = null }, sheetState = sheet, containerColor = p.paper) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !busy && (!long || part == 0) })
+    // While it is on its way it is not closed: what became of it could not be said.
+    ModalBottomSheet({ if (busy) Unit else if (long && part > 0) leaving = true else open.value = null }, sheetState = sheet, containerColor = p.paper) {
         BackHandler(long && part > 0) { part--; told = false }
         if (leaving) AlertDialog({ leaving = false }, title = { Text("ترك الطلب؟", style = MaterialTheme.typography.titleMedium) }, text = { Text("يضيع ما كتبته في هذه الخطوات.") }, confirmButton = { TextButton({ leaving = false; open.value = null }) { Text("اتركه") } }, dismissButton = { TextButton({ leaving = false }) { Text("أكمل") } })
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState(), enabled = true).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -87,11 +88,14 @@ fun latinDigits(text: String) = text.map { c -> val at = "٠١٢٣٤٥٦٧٨٩".
             refused?.let { Notice(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (part > 0) BrandButton("السابق", Modifier.weight(0.6f), style = "ghost", enabled = !busy) { part--; told = false }
-                BrandButton(if (busy) "لحظة…" else if (last) action.s("submitLabel") ?: "احفظ" else "التالي", Modifier.weight(1f), enabled = !busy) {
-                    if (missing != null) told = true
+                // Two quick touches would pass over a part no one has seen, or send it twice.
+                val onward = once {
+                    if (busy) Unit
+                    else if (missing != null) told = true
                     else if (!last) { part++; told = false }
                     else { busy = true; refused = null; scope.launch { refused = onSubmit(action, formValues(fields, values)); busy = false; if (refused == null) open.value = null } }
                 }
+                BrandButton(if (busy) "لحظة…" else if (last) action.s("submitLabel") ?: "احفظ" else "التالي", Modifier.weight(1f), enabled = !busy, onClick = onward)
             }
         }
     }

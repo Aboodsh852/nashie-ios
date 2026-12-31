@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /*
@@ -66,11 +67,15 @@ fun juzStanding(juz: Int, held: Int, part: Double, girl: Boolean): String = when
     val pick: (Int) -> Unit = { juz -> picked = juz; web?.evaluateJavascript("window.gardenPick && window.gardenPick($juz)", null) }
     BackHandler(picked > 0) { pick(0) }
     val held = garden.i("juz") ?: 0; val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 7.dp; val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
-    SkySigns(dark = !p.dark)
+    // The crescent and the stars are over the first sight of the garden: how they are found is said for a while, until a tree is touched.
+    val decor = garden.strings("decor"); val girl = garden.b("girl"); val sky = if ("moon" in decor) (if (girl) "ارفعي البستان بإصبعكِ وأديريه، ترَي الهلال" else "ارفع البستان بإصبعك وأدِره، ترَ الهلال") else if ("stars" in decor) (if (girl) "ارفعي البستان بإصبعكِ، ترَي النجوم" else "ارفع البستان بإصبعك، ترَ النجوم") else null
+    var tells by remember { mutableStateOf(sky != null) }; LaunchedEffect(picked) { if (picked > 0) tells = false else { delay(12000); tells = false } }
+    SkySigns(dark = !p.dark); val leave = once { nav.pop() }
     Box(Modifier.fillMaxSize().clipToBounds()) {
         GardenScene(garden, { web = it }, { picked = it })
-        Box(Modifier.padding(top = top, start = 18.dp).semantics { role = Role.Button }.clip(CircleShape).background(p.card).pressable { nav.pop() }.size(44.dp), Alignment.Center) { BackSign(p.head) }
+        Box(Modifier.padding(top = top, start = 18.dp).semantics { role = Role.Button }.clip(CircleShape).background(p.card).pressable(onClick = leave).size(48.dp), Alignment.Center) { BackSign(p.head) }
         Box(Modifier.align(Alignment.TopEnd).padding(top = top, end = 18.dp).clip(CircleShape).background(p.card).heightIn(min = 44.dp).padding(horizontal = 16.dp), Alignment.Center) { Words(if (held == 0) "أوّل الغرس" else "${held.ar()} من ٣٠ جزءاً", color = p.head, style = plex(15, 24, FontWeight.Bold)) }
+        AnimatedVisibility(tells && picked == 0, Modifier.align(Alignment.BottomCenter).padding(start = 18.dp, end = 18.dp, bottom = foot), enter = fadeIn(), exit = fadeOut()) { Words(sky ?: "", Modifier.clip(RoundedCornerShape(24.dp)).background(p.card).padding(horizontal = 18.dp, vertical = 10.dp), color = p.head, style = plex(15, 24, FontWeight.Medium)) }
         AnimatedVisibility(picked > 0, Modifier.align(Alignment.BottomCenter).padding(start = 18.dp, end = 18.dp, bottom = foot), enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
             val juz = remember { mutableIntStateOf(picked) }; if (picked > 0) juz.intValue = picked
             Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -112,13 +117,16 @@ fun juzStanding(juz: Int, held: Int, part: Double, girl: Boolean): String = when
                     } }
                 }, "Garden")
                 // The scene never leaves the app.
-                webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true }
+                webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                    // The phone took back the memory the scene is drawn in: the drawn garden stands in its place, and the app stays.
+                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { failed = true; return true }
+                }
                 // A finger on the garden turns it; the page around it does not take the gesture.
                 setOnTouchListener { v, event -> v.parent?.requestDisallowInterceptTouchEvent(event.actionMasked != android.view.MotionEvent.ACTION_UP); false }
                 loadUrl("file:///android_asset/garden.html")
                 view = this; onView(this)
             }
-        }, Modifier.fillMaxSize().semantics { contentDescription = "بستانٌ ثلاثيّ الأبعاد فيه ${(b.i("juz") ?: 0).ar()} من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها." }, onRelease = { onView(null); it.removeJavascriptInterface("Garden"); it.destroy() })
+        }, Modifier.fillMaxSize().semantics { contentDescription = "بستانٌ ثلاثيّ الأبعاد فيه ${(b.i("juz") ?: 0).ar()} من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها." }, onRelease = { onView(null); view = null; it.removeJavascriptInterface("Garden"); it.destroy() })
         // Until the first frame is drawn, and on a phone that cannot draw it, the drawn garden.
         AnimatedVisibility(!drawn || failed, enter = fadeIn(), exit = fadeOut(tween(700))) { StillGarden(b, Modifier.fillMaxSize()) }
     }
