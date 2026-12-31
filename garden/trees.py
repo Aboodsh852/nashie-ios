@@ -19,8 +19,8 @@ def lobed(lobes, points=34, floor=0.30, stalk=0.32, tooth=0.0, cup=0.10, droop=0
 
 OLIVE_LEAF = blade([0.0, 0.085, 0.112, 0.082, 0.0], 0.22, 0.10)
 POME_LEAF = blade([0.0, 0.10, 0.165, 0.15, 0.0], 0.30, 0.22)
-FIG_LEAF = lobed([(0, 1.0, 21), (-52, 0.86, 20), (52, 0.86, 20), (-104, 0.56, 24), (104, 0.56, 24)], 41, 0.30, 0.42)
-VINE_LEAF = lobed([(0, 0.95, 32), (-58, 0.84, 30), (58, 0.84, 30), (-116, 0.66, 32), (116, 0.66, 32)], 45, 0.36, 0.50, tooth=0.055, cup=0.13, droop=0.26)
+FIG_LEAF = lobed([(0, 0.98, 27), (-54, 0.88, 25), (54, 0.88, 25), (-108, 0.64, 28), (108, 0.64, 28)], 41, 0.50, 0.42, cup=0.12)
+VINE_LEAF = lobed([(0, 0.92, 36), (-58, 0.84, 33), (58, 0.84, 33), (-114, 0.70, 34), (114, 0.70, 34)], 45, 0.60, 0.50, tooth=0.05, cup=0.12, droop=0.28)
 
 
 def grown(T, rng):
@@ -47,7 +47,7 @@ def outermost(P, mid, size, n, rng, front=0.10):
 
 
 def seedling(tmpl, size, rng, W, L, high=0.40, count=8, long=(0.05, 0.13), pair=True, face=0.4):
-    P = spline([(0, 0, -0.02), (0.012, 0, 0.3 * high), (-0.006, 0.008, 0.65 * high), (0.01, 0, high)], 0.03); tube(W, P, np.linspace(0.006, 0.002, len(P)), 8, 0.1); at = P[3:]; m = len(at); d = unit(np.stack([np.cos(np.arange(m) * 2.4), np.sin(np.arange(m) * 2.4), np.full(m, 0.9)], -1)); shoots(L, W, tmpl, at, d, rng, long, count, size, pair=pair, face=face, tipped=0.8); foot(0.24, rng, 0.8, (0.025, 0.07))
+    P = spline([(0, 0, -0.02), (0.012, 0, 0.3 * high), (-0.006, 0.008, 0.65 * high), (0.01, 0, high)], 0.03); tube(W, P, np.linspace(0.006, 0.002, len(P)), 8, 0.1); at = P[3:]; m = len(at); d = unit(np.stack([np.cos(np.arange(m) * 2.4), np.sin(np.arange(m) * 2.4), np.full(m, 0.9)], -1)); shoots(L, W, tmpl, at, d, rng, long, count, size, pair=pair, face=face, tipped=0.8); foot(0.16, rng, 0.6, (0.02, 0.055))
 
 
 # ——— olive ———
@@ -69,8 +69,8 @@ def olive(state, who, rng):
 
 # ——— fig ———
 def fig(state, who, rng):
-    leaf_m = leaf_mat('fig-leaf', [(0.040, 0.085, 0.018), (0.062, 0.120, 0.024), (0.092, 0.160, 0.034), (0.135, 0.205, 0.050)], (0.17, 0.235, 0.105), (0.30, 0.46, 0.05), rough=0.55, gloss=0.35, share=0.33, young=(0.16, 0.25, 0.06), rib=0.4)
-    bark_m = skin_mat('fig-bark', 'japanese_hackberry_bark', tint=(1.0, 0.97, 0.90), tone=1.15, sat=0.45, bump=0.45, deep=0.015); fruit_m = plain_mat('fig-fruit', None, 0.42, 0.45, vary=[(0.030, 0.010, 0.035), (0.055, 0.014, 0.055), (0.095, 0.022, 0.070), (0.13, 0.055, 0.060)], coat=0.1, bumpy=0.15); W, L, F = Geo(), Geo(), Geo(); b = who == 'b'
+    leaf_m = leaf_mat('fig-leaf', [(0.032, 0.070, 0.014), (0.050, 0.100, 0.018), (0.076, 0.136, 0.024), (0.115, 0.178, 0.036)], (0.13, 0.19, 0.07), (0.26, 0.42, 0.03), rough=0.62, gloss=0.22, share=0.33, young=(0.16, 0.25, 0.06), rib=0.4)
+    bark_m = skin_mat('fig-bark', 'japanese_hackberry_bark', tint=(1.0, 0.97, 0.90), tone=1.15, sat=0.45, bump=0.45, deep=0.015); fruit_m = plain_mat('fig-fruit', None, 0.42, 0.45, vary=[(0.030, 0.008, 0.040), (0.060, 0.012, 0.065), (0.115, 0.020, 0.085), (0.16, 0.045, 0.075)], coat=0.1, bumpy=0.15); W, L, F = Geo(), Geo(), Geo(); b = who == 'b'
     if state == 1: seedling(FIG_LEAF, 0.105, rng, W, L, 0.34, 2, (0.03, 0.06), False, 0.8)
     else:
         if state == 2: T = dict(h=1.7, base=0.034, stems=[[(0, 0, -0.05), (0.02, 0, 0.25), (-0.02, 0, 0.5)]], lit=260, blobs=[((0.05, 0, 1.05), (0.50, 0.46, 0.42)), ((-0.25, -0.1, 0.85), (0.32, 0.3, 0.26)), ((0.2, 0.1, 1.35), (0.3, 0.3, 0.24))], limbs=3, step=0.06, near=0.15)
@@ -79,7 +79,7 @@ def fig(state, who, rng):
         else: T = dict(h=3.8, base=0.10, stems=[[(-0.02, 0, -0.05), (-0.03, 0, 0.35), (-0.16, 0.05, 0.9)], [(0.08, 0.0, -0.05), (0.24, 0.02, 0.32), (0.58, 0.05, 0.75)]], lit=1250, blobs=[((-1.05, -0.1, 2.2), (0.86, 0.78, 0.68)), ((-0.15, 0.1, 3.0), (0.86, 0.80, 0.60)), ((0.85, -0.05, 2.6), (0.80, 0.76, 0.62)), ((1.35, 0, 1.75), (0.70, 0.70, 0.55)), ((-0.35, -0.75, 1.7), (0.85, 0.52, 0.5)), ((0.1, 0.8, 2.1), (1.0, 0.55, 0.65)), ((-1.5, 0.1, 1.45), (0.46, 0.5, 0.36))], limbs=5, step=0.085, near=0.19, rise=0.14)
         k = T['h'] / 3.8; T['tip'] = 0.0042; mid = np.mean([c for c, _ in T['blobs']], 0); pos, par, r = grown(T, rng); wood(W, pos, par, r, gnarl(6, 0.10, 0.4, 0.45, 0.06, 0.16 * k), 0.022, 0.6)
         P, way = twigs(T, pos, par, r, {2: 85, 3: 330}.get(state, 720), rng, mid, 0.25, 0.6, 0.012); q, _, _ = shoots(L, W, FIG_LEAF, P, way, rng, (0.10, 0.26), 6, 0.158, spread=1.25, bend=-0.2, face=1.15, stem=0.0042, tipped=0.5, curl=(0.5, 1.7), first=0.2)
-        if state == 5: pick = outermost(P, mid, (2.0, 1.4, 1.2), 150, rng, 0.35); m = 2; a = np.repeat(q[pick, 1], m, 0) + rng.normal(size=(len(pick) * m, 3)) * [0.045, 0.045, 0.02]; a[:, 1] -= 0.03; scatter(F, ball(12, 14, lambda t: 0.10 * math.sin(math.pi * min(1, t * 1.5)) * (t < 0.3) + (0.415 * math.sin(math.pi * np.clip((t - 0.10) / 0.90, 0, 1) ** 1.75) ** 0.72 if t > 0.1 else 0.0) * min(1, 0.35 + t * 1.2)), a, np.array([0, -0.25, -0.9]) + rng.normal(size=a.shape) * 0.30, rng.normal(size=a.shape), rng.uniform(0.068, 0.088, len(a)), rng.random(len(a)))
+        if state == 5: pick = outermost(P, mid, (2.0, 1.4, 1.2), 210, rng, 0.75); m = 2; a = np.repeat(q[pick, 1], m, 0) + rng.normal(size=(len(pick) * m, 3)) * [0.045, 0.045, 0.02]; a[:, 1] -= 0.08; scatter(F, ball(12, 14, lambda t: 0.10 * math.sin(math.pi * min(1, t * 1.5)) * (t < 0.3) + (0.415 * math.sin(math.pi * np.clip((t - 0.10) / 0.90, 0, 1) ** 1.75) ** 0.72 if t > 0.1 else 0.0) * min(1, 0.35 + t * 1.2)), a, np.array([0, -0.25, -0.9]) + rng.normal(size=a.shape) * 0.30, rng.normal(size=a.shape), rng.uniform(0.080, 0.105, len(a)), rng.random(len(a)))
         foot(0.34 + 0.40 * k, rng, 1.25)
     W.build('wood', bark_m); L.build('leaves', leaf_m); F.build('fruit', fruit_m)
 
@@ -93,7 +93,7 @@ def pome_fruit():
 def pomegranate(state, who, rng):
     leaf_m = leaf_mat('pome-leaf', [(0.034, 0.075, 0.014), (0.056, 0.112, 0.018), (0.085, 0.150, 0.026), (0.13, 0.20, 0.036)], (0.10, 0.16, 0.05), (0.30, 0.46, 0.04), rough=0.26, gloss=0.65, share=0.28, young=(0.24, 0.20, 0.055))
     bark_m = skin_mat('pome-bark', 'bark_brown_02', tint=(0.95, 0.90, 0.82), tone=0.95, sat=0.6, bump=0.8, deep=0.02)
-    fruit_m, n = material('pome-fruit'); c = n.ramp(n.attr('rnd'), [(0, (0.30, 0.012, 0.014)), (0.5, (0.44, 0.028, 0.018)), (0.85, (0.52, 0.075, 0.030)), (1, (0.55, 0.16, 0.05))]); c = n.mix(n.ramp(n.noise(26, 4), [(0.46, (0, 0, 0)), (0.75, (0.55, 0.55, 0.55))]), c, (0.56, 0.24, 0.075)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=0.30); p.inputs['Specular IOR Level'].default_value = 0.55; p.inputs['Coat Weight'].default_value = 0.15; n.out(p); W, L, F = Geo(), Geo(), Geo(); b = who == 'b'
+    fruit_m, n = material('pome-fruit'); c = n.ramp(n.attr('rnd'), [(0, (0.25, 0.006, 0.010)), (0.5, (0.38, 0.012, 0.012)), (0.85, (0.46, 0.035, 0.016)), (1, (0.50, 0.095, 0.025))]); c = n.mix(n.ramp(n.noise(26, 4), [(0.46, (0, 0, 0)), (0.75, (0.55, 0.55, 0.55))]), c, (0.50, 0.13, 0.035)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=0.30); p.inputs['Specular IOR Level'].default_value = 0.55; p.inputs['Coat Weight'].default_value = 0.15; n.out(p); W, L, F = Geo(), Geo(), Geo(); b = who == 'b'
     if state == 1: seedling(POME_LEAF, 0.052, rng, W, L)
     else:
         if state == 2: T = dict(h=1.6, base=0.022, stems=[[(-0.01, 0, -0.05), (-0.03, 0, 0.25), (-0.08, 0, 0.45)], [(0.02, 0, -0.05), (0.05, 0, 0.25), (0.10, 0, 0.5)]], lit=620, blobs=[((0, 0, 0.98), (0.42, 0.40, 0.46)), ((0.16, -0.05, 1.28), (0.26, 0.26, 0.28)), ((-0.18, 0.05, 1.12), (0.26, 0.26, 0.30))], limbs=3, step=0.05, near=0.10, rise=0.25)
@@ -102,11 +102,11 @@ def pomegranate(state, who, rng):
         else: T = dict(h=3.6, base=0.078, stems=[[(-0.05, 0, -0.05), (-0.16, 0, 0.35), (-0.42, 0.03, 0.8)], [(0.04, 0.03, -0.05), (0.10, 0.04, 0.4), (0.18, 0.06, 1.0)]], lit=3700, blobs=[((-0.92, -0.05, 2.0), (0.70, 0.66, 0.72)), ((-0.25, 0.1, 2.9), (0.70, 0.66, 0.62)), ((0.55, -0.1, 2.55), (0.70, 0.66, 0.66)), ((0.95, 0, 1.75), (0.58, 0.60, 0.58)), ((-0.15, -0.6, 1.75), (0.70, 0.46, 0.60)), ((0, 0.6, 2.1), (0.8, 0.5, 0.7)), ((-1.15, 0, 1.3), (0.40, 0.45, 0.36))], limbs=5, step=0.065, near=0.135, rise=0.2)
         k = T['h'] / 3.6; mid = np.mean([c for c, _ in T['blobs']], 0); pos, par, r = grown(T, rng); wood(W, pos, par, r, gnarl(12, 0.16, 1.4, 0.4, 0.16, 0.14 * k), 0.02, 0.4)
         P, way = twigs(T, pos, par, r, {2: 850, 3: 2700}.get(state, 6200), rng, mid, 0.18, 0.55); q, _, _ = shoots(L, W, POME_LEAF, P, way, rng, (0.12, 0.30), 14, 0.060, spread=0.9, pair=True, bend=-0.25, face=0.45, tipped=0.3)
-        if state == 5: pick = outermost(P, mid, (1.4, 1.1, 1.2), 420, rng, 0.45); far = [];
+        if state == 5: pick = rng.permutation(outermost(P, mid, (1.4, 1.1, 1.25), 1300, rng, 0.75)); far = [];
         if state == 5:
             for i in pick:
-                if len(far) < 40 and all(np.linalg.norm(q[i, 9] - x) > 0.17 for x in far): far.append(q[i, 9])
-            a = np.array(far) + [0, -0.05, -0.02]; scatter(F, pome_fruit(), a, np.array([0, -0.12, -1.0]) + rng.normal(size=a.shape) * 0.22, rng.normal(size=a.shape), rng.uniform(0.105, 0.135, len(a)), rng.random(len(a)))
+                if len(far) < 46 and all(np.linalg.norm(q[i, 9] - x) > 0.24 for x in far): far.append(q[i, 9])
+            a = np.array(far) + [0, -0.09, -0.02]; scatter(F, pome_fruit(), a, np.array([0, -0.12, -1.0]) + rng.normal(size=a.shape) * 0.22, rng.normal(size=a.shape), rng.uniform(0.105, 0.135, len(a)), rng.random(len(a)))
         foot(0.32 + 0.40 * k, rng, 1.25)
     W.build('wood', bark_m); L.build('leaves', leaf_m); F.build('fruit', fruit_m)
 
@@ -129,20 +129,20 @@ def palm(state, who, rng):
     boot_m = skin_mat('palm-boot', 'palm_tree_bark', tint=(0.92, 0.80, 0.66), tone=0.9, sat=0.75, bump=0.9, deep=0.02, size='1k'); W, L, S, F, K = Geo(), Geo(), Geo(), Geo(), Geo(); b = who == 'b'
     if state == 1:
         for j in range(7): a = j * 2.4; e = 1.35 - 0.10 * j; s = 0.40 - 0.02 * j; scatter(L, blade([0.02, 0.045, 0.055, 0.04, 0.0], 0.5, 0.45), np.zeros((1, 3)), np.array([[math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)]]), np.array([[math.cos(a) * -1, math.sin(a) * -1, 0.5]]) * -1, s, 0.4 + 0.08 * j, 0.0, 1.0)
-        foot(0.24, rng, 0.8, (0.025, 0.07))
+        foot(0.16, rng, 0.6, (0.02, 0.055))
     else:
         H, n, long, leaf, pairs = {2: (0.14, 24, 1.30, 0.30, 44), 3: (1.05, 40, 1.95, 0.36, 54)}.get(state, (3.05 if not b else 2.75, 62, 2.50, 0.42, 64)); R = {2: 0.10, 3: 0.19}.get(state, 0.205); lean = {2: 0.0, 3: 0.03}.get(state, 0.10 if not b else -0.16)
         core = spline([(0, 0, -0.05), (lean * 0.35, 0, H * 0.4), (lean, 0, H * 0.8), (lean * 1.05, 0, H + 0.12)], 0.05); tube(W, core, R * (0.86 + 0.28 * np.exp(-core[:, 2] / 0.22)) * np.clip((H + 0.22 - core[:, 2]) / 0.2, 0.3, 1), 24, 0.6); top = core[-1]
         m = int(H / 0.0118) if state > 2 else 16; boot = np.array([(-0.5, 0, 0.0), (0.5, 0, 0.0), (0.40, 0.55, 0.26), (-0.40, 0.55, 0.26), (-0.30, 1.0, 0.52), (0.30, 1.0, 0.52), (-0.36, 0.0, -0.22), (0.36, 0.0, -0.22), (0.26, 0.98, 0.30), (-0.26, 0.98, 0.30)]); bf = [np.array([(0, 1, 2, 3), (3, 2, 5, 4), (4, 5, 8, 9), (7, 6, 9, 8), (1, 7, 8, 5), (6, 0, 4, 9)])]; z = np.linspace(0.02, H + 0.06, m); a = np.arange(m) * 2.39996; o = np.stack([np.cos(a), np.sin(a), np.zeros(m)], -1); c = np.stack([np.interp(z, core[:, 2], core[:, i]) for i in range(3)], -1); up = np.clip((z - H + 0.7) / 0.7, 0, 1); rr = R * (0.86 + 0.22 * np.exp(-z / 0.22)); s = (0.15 + 0.10 * up) * (R / 0.205) ** 0.5
         scatter(W, (boot, bf, boot[:, :2] * 0.9), c + o * (rr * 0.90)[:, None], np.array([0, 0, 1.0]) + o * (0.10 + 0.30 * up)[:, None] + rng.normal(size=(m, 3)) * 0.07, o, s * rng.uniform(0.8, 1.15, m), rng.random(m), 0, 1.0, wide=0.95)
-        for j in range(n): q = (j + 0.5) / n; el = math.radians(86 - 118 * q ** 1.02 + rng.normal(0, 4)); frond(L, S, top + np.array([0, 0, -0.10 - 0.26 * q * min(1, H)]) + 0.07 * np.array([math.cos(j * 2.39996), math.sin(j * 2.39996), 0]), j * 2.39996 + rng.normal(0, 0.12), max(el, math.radians(-30 if state > 3 else -8)), long * rng.uniform(0.88, 1.06) * (0.72 + 0.28 * min(1, q * 4)), rng, pairs, leaf, 0.95 if state > 2 else 0.75)
+        for j in range(n): q = (j + 0.5) / n; el = math.radians(87 - (118 if state < 4 else 92) * q ** 1.05 + rng.normal(0, 4)); frond(L, S, top + np.array([0, 0, -0.10 - 0.26 * q * min(1, H)]) + 0.07 * np.array([math.cos(j * 2.39996), math.sin(j * 2.39996), 0]), j * 2.39996 + rng.normal(0, 0.12), max(el, math.radians(-30 if state > 3 else -8)), long * rng.uniform(0.88, 1.06) * (0.72 + 0.28 * min(1, q * 4)), rng, pairs, leaf, (0.95 if state == 3 else 0.86) if state > 2 else 0.75)
         if state == 5:
             g = [-1.95, -1.25, -0.55, -2.6, 0.25, 2.9, 1.0, 2.0, -1.6, -0.9]
             for j, a in enumerate(g):
-                a += rng.normal(0, 0.12); o = np.array([math.cos(a), math.sin(a), 0]); out = rng.uniform(0.50, 0.66); drop = rng.uniform(0.42, 0.66) + 0.12 * (j > 7); st = top + np.array([0, 0, -0.12]); e = st + o * out + np.array([0, 0, -drop]); arm = spline([st, st + o * out * 0.55 + np.array([0, 0, 0.13]), st + o * out * 0.92 + np.array([0, 0, -drop * 0.35]), e], 0.04); tube(K, arm, np.linspace(0.024, 0.014, len(arm)), 8, 0.1, rnd=0.8); ripe = rng.uniform(0.05, 0.95)
-                for y in range(46):
+                a += rng.normal(0, 0.12); o = np.array([math.cos(a), math.sin(a), 0]); out = rng.uniform(0.46, 0.62); drop = rng.uniform(0.62, 0.88) + 0.14 * (j > 7); st = top + np.array([0, 0, -0.12]); e = st + o * out + np.array([0, 0, -drop]); arm = spline([st, st + o * out * 0.55 + np.array([0, 0, 0.13]), st + o * out * 0.92 + np.array([0, 0, -drop * 0.35]), e], 0.04); tube(K, arm, np.linspace(0.024, 0.014, len(arm)), 8, 0.1, rnd=0.8); ripe = rng.uniform(0.05, 0.95)
+                for y in range(54):
                     f = arm[-1] + np.array([0, 0, rng.uniform(0, 0.20)]); w = unit(rng.normal(size=3) * [1, 1, 0.2] + o * 0.25); l = rng.uniform(0.30, 0.50); r0 = rng.uniform(0.04, 0.17); u = np.linspace(0, 1, 9)[:, None]; line = f + w * r0 * np.sin(u * 1.6) + np.array([0, 0, -1.0]) * l * u ** 1.25; tube(K, line, 0.0035, 4, 0.05, rnd=0.9); v = np.linspace(0.16, 1, 13); at = np.stack([np.interp(v, u[:, 0], line[:, i]) for i in range(3)], -1); turn = v * 40 + rng.uniform(0, 6); off = np.stack([np.cos(turn), np.sin(turn), np.zeros(13)], -1)
-                    scatter(F, ball(7, 9, lambda t: 0.33 * math.sin(math.pi * t) ** 0.55), at + off * 0.004, off * 0.8 + np.array([0, 0, -0.8]) + rng.normal(size=(13, 3)) * 0.25, rng.normal(size=(13, 3)), rng.uniform(0.038, 0.047, 13), np.clip(ripe + rng.normal(0, 0.16, 13) + 0.12 * (v - 0.5), 0, 1))
+                    scatter(F, ball(7, 9, lambda t: 0.33 * math.sin(math.pi * t) ** 0.55), at + off * 0.004, off * 0.8 + np.array([0, 0, -0.8]) + rng.normal(size=(13, 3)) * 0.25, rng.normal(size=(13, 3)), rng.uniform(0.042, 0.052, 13), np.clip(ripe + rng.normal(0, 0.16, 13) + 0.12 * (v - 0.5), 0, 1))
         foot({2: 0.44, 3: 0.52}.get(state, 0.62), rng, 1.25)
     W.build('trunk', boot_m); L.build('leaves', leaf_m); S.build('ribs', rib_m); K.build('stalks', plain_mat('stalk', None, 0.5, 0.4, vary=[(0.3, 0.2, 0.05), (0.52, 0.27, 0.045)])); F.build('fruit', plain_mat('date', None, 0.30, 0.55, vary=[(0.62, 0.33, 0.045), (0.55, 0.22, 0.030), (0.30, 0.085, 0.020), (0.115, 0.034, 0.014)], coat=0.2))
 
@@ -152,8 +152,8 @@ def beam(g, a, b, w, h, up=(0, 0, 1), rng=None, over=0.0, soft=0.12):
     """A squared timber, its edges worn."""
     a, b = np.asarray(a, float), np.asarray(b, float); d = unit(b - a); a, b = a - d * over, b + d * over; s = np.cross(d, up); s = unit(s if np.linalg.norm(s) > 1e-3 else np.cross(d, [1, 0, 0])); u = np.cross(s, d); c = soft * min(w, h); n = max(3, int(np.linalg.norm(b - a) / 0.12)); t = np.linspace(0, 1, n); X = np.array([-w / 2, -w / 2 + c, w / 2 - c, w / 2, w / 2, w / 2 - c, -w / 2 + c, -w / 2]); Y = np.array([-h / 2 + c, -h / 2, -h / 2, -h / 2 + c, h / 2 - c, h / 2, h / 2, h / 2 - c]); ph = rng.uniform(0, 99) if rng is not None else 0
     P = a + (b - a) * t[:, None]; wob = 0.05 * min(w, h) * np.stack([noise(np.stack([t * n * 0.35 + ph, np.full(n, k * 7.7), np.zeros(n)], -1), 3) for k in range(8)], -1); V = P[:, None] + (X + wob)[..., None] * s + (Y + wob)[..., None] * u; V = np.concatenate([V, V[:, :1]], 1); per = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.r_[X, X[0]]), np.diff(np.r_[Y, Y[0]])))]); L = np.linalg.norm(b - a)
-    uv = np.stack([np.broadcast_to(per[None], (n, 9)) + ph, np.broadcast_to((t * L)[:, None], (n, 9)) + ph * 0.37], -1); i = np.arange(n - 1)[:, None] * 9 + np.arange(8)[None]; g.add(V.reshape(-1, 3), np.stack([i, i + 1, i + 10, i + 9], -1).reshape(-1, 4), uv.reshape(-1, 2), 0.5)
-    for e, flip in ((0, 1), (n - 1, -1)): g.add(V[e, :8], np.arange(8)[None][:, ::flip * -1] if flip == 1 else np.arange(8)[None], np.stack([X, Y], -1) + ph, 0.5)
+    uv = np.stack([np.broadcast_to(per[None] / per[-1] * min(0.18, per[-1] / 2.0), (n, 9)) + 0.01 + 0.2 * (int(ph * 7) % 5), np.broadcast_to((t * L)[:, None], (n, 9)) / 2.0 + ph * 0.37], -1); i = np.arange(n - 1)[:, None] * 9 + np.arange(8)[None]; g.add(V.reshape(-1, 3), np.stack([i, i + 1, i + 10, i + 9], -1).reshape(-1, 4), uv.reshape(-1, 2), 0.5)
+    for e, flip in ((0, 1), (n - 1, -1)): g.add(V[e, :8], np.arange(8)[None][:, ::flip * -1] if flip == 1 else np.arange(8)[None], np.stack([X, Y], -1) * 0.3 + 0.1, 0.5)
 
 
 def turned(g, deg):
@@ -161,16 +161,16 @@ def turned(g, deg):
 
 
 def bunch(F, K, at, rng, long=0.27, wide=0.085):
-    n = 88; t = rng.random(n) ** 0.72; a = rng.uniform(0, 6.283, n); r = wide * (1 - 0.72 * t ** 1.3) * rng.uniform(0.62, 1.0, n) * np.where(t < 0.12, 0.75, 1); P = at + np.stack([np.cos(a) * r, np.sin(a) * r, -0.05 - t * long], -1); shade = rng.random()
+    n = 125; t = rng.random(n) ** 0.72; a = rng.uniform(0, 6.283, n); r = wide * (1 - 0.72 * t ** 1.3) * rng.uniform(0.62, 1.0, n) * np.where(t < 0.12, 0.75, 1); P = at + np.stack([np.cos(a) * r, np.sin(a) * r, -0.05 - t * long], -1); shade = rng.random()
     for _ in range(12):
         d = P[:, None] - P[None]; q = np.linalg.norm(d, axis=2) + np.eye(n); P = P + ((d / q[..., None]) * np.clip(0.0225 - q, 0, None)[..., None]).sum(1) * 0.35
     scatter(F, ball(8, 10, lambda t: 0.48 * math.sin(math.pi * t) ** 0.55), P, rng.normal(size=(n, 3)), rng.normal(size=(n, 3)), rng.uniform(0.022, 0.027, n), np.clip(shade * 0.6 + rng.random(n) * 0.4, 0, 1)); tube(K, spline([at + np.array([0, 0, 0.10]), at + np.array([0.01, 0, 0.0]), at + np.array([0, 0, -long * 0.8])], 0.03), 0.004, 5, 0.05, rnd=0.6)
 
 
 def vine(state, who, rng):
-    leaf_m = leaf_mat('vine-leaf', [(0.045, 0.092, 0.016), (0.075, 0.135, 0.022), (0.115, 0.185, 0.032), (0.17, 0.235, 0.048)], (0.16, 0.22, 0.09), (0.38, 0.54, 0.05), rough=0.48, gloss=0.4, share=0.36, young=(0.22, 0.29, 0.07), rib=0.35)
-    bark_m = skin_mat('vine-bark', 'japanese_cedar_bark', tint=(0.86, 0.74, 0.62), tone=0.80, sat=0.7, bump=1.0, deep=0.03, size='1k'); post_m = skin_mat('timber', 'weathered_brown_planks', tint=(1.0, 0.93, 0.84), tone=1.0, sat=0.8, bump=0.8, deep=0.01, stain=0.25)
-    fruit_m, n = material('grape'); c = n.ramp(n.attr('rnd'), [(0, (0.022, 0.008, 0.045)), (0.5, (0.045, 0.012, 0.070)), (0.85, (0.085, 0.018, 0.085)), (1, (0.15, 0.03, 0.08))]); c = n.mix(n.ramp(n.noise(42, 3), [(0.42, (0.04, 0.04, 0.04)), (0.72, (0.34, 0.34, 0.34))]), c, (0.20, 0.20, 0.34)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=0.36); p.inputs['Specular IOR Level'].default_value = 0.5; p.inputs['Subsurface Weight'].default_value = 0.15; p.inputs['Subsurface Scale'].default_value = 0.01; p.inputs['Subsurface Radius'].default_value = (0.6, 0.1, 0.5); n.out(p)
+    leaf_m = leaf_mat('vine-leaf', [(0.030, 0.066, 0.010), (0.050, 0.098, 0.014), (0.080, 0.140, 0.020), (0.125, 0.190, 0.030)], (0.115, 0.17, 0.055), (0.30, 0.46, 0.025), rough=0.60, gloss=0.22, share=0.36, young=(0.22, 0.29, 0.07), rib=0.35)
+    bark_m = skin_mat('vine-bark', 'japanese_cedar_bark', tint=(1.0, 0.93, 0.84), tone=2.1, sat=0.55, bump=1.0, deep=0.03, size='1k'); post_m = skin_mat('timber', 'wood_planks_grey', tint=(1.0, 0.86, 0.68), tone=2.1, sat=0.8, bump=0.8, deep=0.006, stain=0.25, size='1k')
+    fruit_m, n = material('grape'); c = n.ramp(n.attr('rnd'), [(0, (0.022, 0.008, 0.045)), (0.5, (0.045, 0.012, 0.070)), (0.85, (0.085, 0.018, 0.085)), (1, (0.15, 0.03, 0.08))]); c = n.mix(n.ramp(n.noise(42, 3), [(0.42, (0.04, 0.04, 0.04)), (0.72, (0.20, 0.20, 0.20))]), c, (0.17, 0.15, 0.30)); p = n('ShaderNodeBsdfPrincipled', Base_Color=c, Roughness=0.36); p.inputs['Specular IOR Level'].default_value = 0.5; p.inputs['Subsurface Weight'].default_value = 0.15; p.inputs['Subsurface Scale'].default_value = 0.01; p.inputs['Subsurface Radius'].default_value = (0.6, 0.1, 0.5); n.out(p)
     W, L, F, K, B = Geo(), Geo(), Geo(), Geo(), Geo(); b = who == 'b'; spin = -17 if not b else 14
     if state == 1:
         beam(B, (0.03, 0.02, -0.03), (0.02, 0.03, 0.52), 0.022, 0.022, (0, 1, 0), rng); seedling(VINE_LEAF, 0.082, rng, W, L, 0.36, 2, (0.03, 0.06), False, 0.8)
@@ -187,13 +187,13 @@ def vine(state, who, rng):
         for x in (-X, X):
             for y in (-Y, Y): s = -np.sign(x); beam(B, (x + s * 0.03, y, Z - 0.42), (x + s * 0.40, y, Z + 0.02), 0.055, 0.06, (0, 1, 0), rng)
         w = 1 if not b else -1; stem = lambda x0, y0, s: [(x0 + s * 0.24, y0 - 0.10, -0.06), (x0 + s * 0.20, y0 - 0.13, 0.3), (x0 + s * 0.02, y0 - 0.14, 0.8), (x0 - s * 0.12, y0 - 0.02, 1.25), (x0 + s * 0.0, y0 + 0.11, 1.65), (x0 + s * 0.12, y0 - 0.02, 2.05), (x0 + s * 0.24, y0 - 0.02, 2.36)]; stems = [stem(-X * w, -Y, w)] + ([stem(X * w, Y, -w)] if state > 3 else [])
-        roof = [((x, y, Z + 0.32), (0.46, 0.44, 0.13)) for x in (-1.2, -0.6, 0, 0.6, 1.2) for y in (-0.72, 0, 0.72)] + [((x, -1.12, Z + 0.10), (0.36, 0.14, 0.24)) for x in (-1.3, -0.7, 0.55, 1.25)] + [((-1.52, y, Z + 0.05), (0.14, 0.34, 0.26)) for y in (-0.7, 0.3)] + [((1.52, y, Z + 0.10), (0.14, 0.34, 0.20)) for y in (-0.5, 0.5)]
+        roof = [((x, y, Z + 0.32), (0.46, 0.44, 0.13)) for x in (-1.2, -0.6, 0, 0.6, 1.2) for y in (-0.72, 0, 0.72)] + [((x, -1.12, Z + 0.10), (0.36, 0.14, 0.24)) for x in (-1.35, 1.35)] + [((-1.52, y, Z + 0.05), (0.14, 0.34, 0.26)) for y in (-0.7, 0.3)] + [((1.52, y, Z + 0.10), (0.14, 0.34, 0.20)) for y in (-0.5, 0.5)]
         if state == 3: roof = [q for q in roof if q[0][0] * w < 0.35]
         T = dict(h=2.7, base=0.052 if state > 3 else 0.036, stems=stems, lit=1500 if state > 3 else 700, blobs=roof, limbs=8 if state > 3 else 5, step=0.075, near=0.17, tip=0.0030, rise=-0.02, go=0.9, hollow=0.1); pos, par, r = grown(T, rng); wood(W, pos, par, r, gnarl(9 if not b else 15, 0.20, 5, 0.5, 0.24, 0.12), 0.016, 0.3); mid = np.array([0, 0.3, 1.9]); P, way = twigs(T, pos, par, r, 640 if state > 3 else 300, rng, mid, 0.22, 0.45, 0.013)
-        shoots(L, W, VINE_LEAF, P, way, rng, (0.18, 0.52), 8, 0.098, spread=1.25, bend=-0.75, face=0.95, stem=0.0028, tipped=0.45, first=0.12); hang = 26 if state > 3 else 9; a = np.stack([rng.uniform(-1.5, 1.5 if state > 3 else 0.2, hang) * 1.0, rng.choice([-1.10, -1.14, -1.06, 1.1], hang), rng.uniform(Z + 0.02, Z + 0.2, hang)], -1); a[:, 0] *= 1 if state > 3 else w; shoots(L, W, VINE_LEAF, a, np.stack([rng.normal(0, 0.3, hang), np.sign(a[:, 1]) * 0.35, np.full(hang, -0.7)], -1), rng, (0.35, 0.75), 11, 0.090, spread=1.1, bend=-0.5, face=0.25, stem=0.0026, tipped=0.9, first=0.05)
+        shoots(L, W, VINE_LEAF, P, way, rng, (0.18, 0.52), 8, 0.098, spread=1.25, bend=-0.75, face=0.95, stem=0.0028, tipped=0.45, first=0.12); hang = 13 if state > 3 else 6; a = np.stack([rng.uniform(-1.5, 1.5 if state > 3 else 0.2, hang) * 1.0, rng.choice([-1.10, -1.14, -1.06, 1.1], hang), rng.uniform(Z + 0.02, Z + 0.2, hang)], -1); a[:, 0] *= 1 if state > 3 else w; shoots(L, W, VINE_LEAF, a, np.stack([rng.normal(0, 0.3, hang), np.sign(a[:, 1]) * 0.35, np.full(hang, -0.7)], -1), rng, (0.35, 0.75), 11, 0.090, spread=1.1, bend=-0.5, face=0.25, stem=0.0026, tipped=0.9, first=0.05)
         if state == 5:
-            spots = [(x + rng.normal(0, 0.05), y, Z + 0.02 - rng.uniform(0, 0.10)) for y in (-0.93, -0.52, 0.05, 0.55) for x in np.linspace(-1.2, 1.2, 9)]; rng.shuffle(spots); spots = [q for q in spots if q[1] < -0.8] + [q for q in spots if q[1] >= -0.8][:17]
-            for q in spots: bunch(F, K, np.array(q) + [0, rng.normal(0, 0.04), 0], rng, rng.uniform(0.24, 0.34), rng.uniform(0.078, 0.10))
+            spots = [(x + rng.normal(0, 0.05), y, Z - 0.02 - rng.uniform(0, 0.14)) for y in (-0.93, -0.52, 0.05, 0.55) for x in np.linspace(-1.25, 1.25, 11)]; rng.shuffle(spots); spots = [q for q in spots if q[1] < -0.8] + [q for q in spots if q[1] >= -0.8][:20]
+            for q in spots: bunch(F, K, np.array(q) + [0, rng.normal(0, 0.04), 0], rng, rng.uniform(0.28, 0.38), rng.uniform(0.080, 0.10))
         for g in (W, L, F, K, B): turned(g, spin)
         foot(0.30, rng, 1.3); base = np.array([stems[0][0][0], stems[0][0][1], 0]); c, s = math.cos(math.radians(spin)), math.sin(math.radians(spin)); base = base @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
         for o in ('earth', 'clods', 'grass'): bpy.data.objects[o].location = base
@@ -205,7 +205,7 @@ def vine(state, who, rng):
 
 def seed(state, who, rng):
     """What waits: a small mound of turned earth and two leaves."""
-    L, W = Geo(), Geo(); foot(0.30, rng, 1.0, (0.04, 0.10), squash=0.9); P = spline([(0, 0, 0.02), (0.004, 0, 0.09), (-0.002, 0, 0.155)], 0.02); tube(W, P, np.linspace(0.0065, 0.004, len(P)), 8, 0.1, rnd=0.7); t = blade([0.0, 0.16, 0.235, 0.17, 0.0], 0.28, 0.30); scatter(L, t, np.repeat(P[-1:], 2, 0), np.array([[-0.93, -0.12, 0.42], [0.95, -0.05, 0.36]]), np.array([[0.2, -0.35, 1.0], [-0.2, -0.35, 1.0]]), np.array([0.115, 0.105]), np.array([0.7, 0.9]), 0.0, 1.0); scatter(L, t, np.repeat(P[-1:], 2, 0), np.array([[-0.1, -0.5, 0.9], [0.15, 0.5, 0.9]]), np.array([[0, -1, 0.3], [0, 1, 0.3]]), np.array([0.045, 0.04]), 0.9, 1.0, 1.0)
+    L, W = Geo(), Geo(); foot(0.17, rng, 0.5, (0.018, 0.045), squash=0.9); P = spline([(0, 0, 0.02), (0.004, 0, 0.09), (-0.002, 0, 0.155)], 0.02); tube(W, P, np.linspace(0.0065, 0.004, len(P)), 8, 0.1, rnd=0.7); t = blade([0.0, 0.16, 0.235, 0.17, 0.0], 0.28, 0.30); scatter(L, t, np.repeat(P[-1:], 2, 0), np.array([[-0.93, -0.12, 0.42], [0.95, -0.05, 0.36]]), np.array([[0.2, -0.35, 1.0], [-0.2, -0.35, 1.0]]), np.array([0.135, 0.125]), np.array([0.7, 0.9]), 0.0, 1.0); scatter(L, t, np.repeat(P[-1:], 2, 0), np.array([[-0.1, -0.5, 0.9], [0.15, 0.5, 0.9]]), np.array([[0, -1, 0.3], [0, 1, 0.3]]), np.array([0.045, 0.04]), 0.9, 1.0, 1.0)
     W.build('stem', plain_mat('sprout', (0.22, 0.30, 0.08), 0.5)); L.build('leaves', leaf_mat('sprout-leaf', [(0.09, 0.17, 0.02), (0.14, 0.24, 0.03)], (0.17, 0.26, 0.07), (0.4, 0.6, 0.05), rough=0.4, share=0.35, young=(0.22, 0.32, 0.05)))
 
 

@@ -4,23 +4,47 @@
 "args": "meadow --scale 0.5 --spp 48"
 },
 {
+"name": "sky",
+"args": "sky-kloofendal_48d_partly_cloudy_puresky_4k-0 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-60 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-120 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-200 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-260 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-310 --scale 0.5 --spp 4;sky-autumn_field_puresky_4k-90 --scale 0.5 --spp 4;sky-wasteland_clouds_puresky_4k-30 --scale 0.5 --spp 4;sky-wasteland_clouds_puresky_4k-60 --scale 0.5 --spp 4"
+},
+{
 "name": "olive",
-"args": "olive-5a --scale 0.7 --spp 64;olive-3 --scale 0.45 --spp 48;olive-2 --scale 0.4 --spp 48;olive-1 --scale 0.3 --spp 48;seed-1 --scale 0.3 --spp 48"
+"args": "olive-5a --scale 0.7 --spp 64;olive-5b --scale 0.7 --spp 64;seed-1 --scale 0.3 --spp 48"
 },
 {
 "name": "fig",
-"args": "fig-5a --scale 0.7 --spp 64;fig-3 --scale 0.45 --spp 48;fig-2 --scale 0.4 --spp 48;fig-1 --scale 0.3 --spp 48"
+"args": "fig-5a --scale 0.7 --spp 64;fig-5b --scale 0.7 --spp 64"
 },
 {
 "name": "pomegranate",
-"args": "pomegranate-5a --scale 0.7 --spp 64;pomegranate-3 --scale 0.45 --spp 48;pomegranate-2 --scale 0.4 --spp 48;pomegranate-1 --scale 0.3 --spp 48"
+"args": "pomegranate-5a --scale 0.7 --spp 64;pomegranate-5b --scale 0.7 --spp 64"
 },
 {
 "name": "palm",
-"args": "palm-5a --scale 0.7 --spp 64;palm-3 --scale 0.45 --spp 48;palm-2 --scale 0.4 --spp 48;palm-1 --scale 0.3 --spp 48"
+"args": "palm-5a --scale 0.7 --spp 64;palm-5b --scale 0.7 --spp 64"
 },
 {
 "name": "vine",
-"args": "vine-5a --scale 0.7 --spp 64;vine-3 --scale 0.45 --spp 48;vine-2 --scale 0.4 --spp 48;vine-1 --scale 0.3 --spp 48"
+"args": "vine-5a --scale 0.7 --spp 64;vine-5b --scale 0.7 --spp 64"
+},
+{
+"name": "flowers",
+"args": "flowers --scale 0.6 --spp 64;arch --scale 0.6 --spp 64"
+},
+{
+"name": "well",
+"args": "well --scale 0.6 --spp 64;bench --scale 0.6 --spp 64"
+},
+{
+"name": "fountain",
+"args": "fountain --scale 0.6 --spp 64"
+},
+{
+"name": "lantern",
+"args": "lantern --scale 0.6 --spp 64;lantern_lit --scale 0.6 --spp 64;potpalm --scale 0.6 --spp 64"
+},
+{
+"name": "birds",
+"args": "birds --scale 0.6 --spp 64;kite --scale 0.6 --spp 64;sign --scale 0.6 --spp 64"
 }
 ]
