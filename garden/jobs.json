@@ -4,47 +4,79 @@
 "args": "meadow --scale 0.5 --spp 48"
 },
 {
+"name": "stream",
+"args": "meadow-stream --scale 0.5 --spp 48"
+},
+{
 "name": "sky",
-"args": "sky-kloofendal_48d_partly_cloudy_puresky_4k-0 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-60 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-120 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-200 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-260 --scale 0.5 --spp 4;sky-kloofendal_48d_partly_cloudy_puresky_4k-310 --scale 0.5 --spp 4;sky-autumn_field_puresky_4k-90 --scale 0.5 --spp 4;sky-wasteland_clouds_puresky_4k-30 --scale 0.5 --spp 4;sky-wasteland_clouds_puresky_4k-60 --scale 0.5 --spp 4"
+"args": "sky-kloofendal_48d_partly_cloudy_puresky_8k-260 --scale 1 --spp 8;sign --scale 1 --tall 320 --spp 160;birds --scale 1 --tall 130 --spp 200;kite --scale 1 --tall 400 --spp 160;bench --scale 1 --tall 240 --spp 160"
 },
 {
-"name": "olive",
-"args": "olive-5a --scale 0.7 --spp 64;olive-5b --scale 0.7 --spp 64;seed-1 --scale 0.3 --spp 48"
+"name": "olive-a",
+"args": "olive-5a --scale 1 --spp 200;olive-1 --scale 1 --tall 220 --spp 128;olive-2 --scale 1 --tall 340 --spp 128"
 },
 {
-"name": "fig",
-"args": "fig-5a --scale 0.7 --spp 64;fig-5b --scale 0.7 --spp 64"
+"name": "olive-b",
+"args": "olive-5b --scale 1 --spp 200;olive-3 --scale 1 --tall 460 --spp 160"
 },
 {
-"name": "pomegranate",
-"args": "pomegranate-5a --scale 0.7 --spp 64;pomegranate-5b --scale 0.7 --spp 64"
+"name": "olive-c",
+"args": "olive-4a --scale 1 --spp 200"
 },
 {
-"name": "palm",
-"args": "palm-5a --scale 0.7 --spp 64;palm-5b --scale 0.7 --spp 64"
+"name": "fig-a",
+"args": "fig-5a --scale 1 --spp 200;fig-1 --scale 1 --tall 220 --spp 128;fig-2 --scale 1 --tall 340 --spp 128"
 },
 {
-"name": "vine",
-"args": "vine-5a --scale 0.7 --spp 64;vine-5b --scale 0.7 --spp 64"
+"name": "fig-b",
+"args": "fig-5b --scale 1 --spp 200;fig-3 --scale 1 --tall 460 --spp 160"
 },
 {
-"name": "flowers",
-"args": "flowers --scale 0.6 --spp 64;arch --scale 0.6 --spp 64"
+"name": "fig-c",
+"args": "fig-4a --scale 1 --spp 200"
 },
 {
-"name": "well",
-"args": "well --scale 0.6 --spp 64;bench --scale 0.6 --spp 64"
+"name": "pomegranate-a",
+"args": "pomegranate-5a --scale 1 --spp 200;pomegranate-1 --scale 1 --tall 220 --spp 128;pomegranate-2 --scale 1 --tall 340 --spp 128"
 },
 {
-"name": "fountain",
-"args": "fountain --scale 0.6 --spp 64"
+"name": "pomegranate-b",
+"args": "pomegranate-5b --scale 1 --spp 200;pomegranate-3 --scale 1 --tall 460 --spp 160"
 },
 {
-"name": "lantern",
-"args": "lantern --scale 0.6 --spp 64;lantern_lit --scale 0.6 --spp 64;potpalm --scale 0.6 --spp 64"
+"name": "pomegranate-c",
+"args": "pomegranate-4a --scale 1 --spp 200"
 },
 {
-"name": "birds",
-"args": "birds --scale 0.6 --spp 64;kite --scale 0.6 --spp 64;sign --scale 0.6 --spp 64"
+"name": "palm-a",
+"args": "palm-5a --scale 1 --spp 200;palm-1 --scale 1 --tall 220 --spp 128;palm-2 --scale 1 --tall 340 --spp 128"
+},
+{
+"name": "palm-b",
+"args": "palm-5b --scale 1 --spp 200;palm-3 --scale 1 --tall 460 --spp 160"
+},
+{
+"name": "palm-c",
+"args": "palm-4a --scale 1 --spp 200"
+},
+{
+"name": "vine-a",
+"args": "vine-5a --scale 1 --spp 200;vine-1 --scale 1 --tall 220 --spp 128;vine-2 --scale 1 --tall 340 --spp 128"
+},
+{
+"name": "vine-b",
+"args": "vine-5b --scale 1 --spp 200;vine-3 --scale 1 --tall 460 --spp 160"
+},
+{
+"name": "vine-c",
+"args": "vine-4a --scale 1 --spp 200"
+},
+{
+"name": "stones",
+"args": "seed-1 --scale 1 --tall 170 --spp 128;well --scale 1 --tall 320 --spp 160;fountain --scale 1 --tall 320 --spp 200;arch --scale 1 --tall 360 --spp 160"
+},
+{
+"name": "lamps",
+"args": "lantern --scale 1 --tall 400 --spp 128;lantern_lit --scale 1 --tall 400 --spp 128;potpalm --scale 1 --tall 380 --spp 160;flowers --scale 1 --tall 210 --spp 160"
 }
 ]

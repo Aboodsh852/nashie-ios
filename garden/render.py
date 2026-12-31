@@ -13,11 +13,16 @@ if kind == 'sky':
     file, turn = rest.rsplit('-', 1); s.render.film_transparent = False; s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'; s.view_settings.exposure = 0; n = common.Nodes(s.world); m = n('ShaderNodeMapping'); m.inputs['Rotation'].default_value[2] = np.radians(float(turn)); n.set(m, 'Vector', n('ShaderNodeTexCoord').outputs['Generated']); e = n('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(os.path.join(common.TEX, file + '.hdr')); n.set(e, 'Vector', m); w = n('ShaderNodeBackground', Color=e, Strength=float(os.environ.get('SKY', 1))); q = n('ShaderNodeOutputWorld'); n.set(q, 'Surface', w); bpy.data.objects['sun'].hide_render = True
     W = int(1290 * o.scale); s.render.resolution_x, s.render.resolution_y = W, int(W * 0.46); c = bpy.data.cameras.new('eye'); c.sensor_width = 36; c.lens = 18 / np.tan(np.radians(21)); c.shift_y = 0.225; ob = bpy.data.objects.new('eye', c); s.collection.objects.link(ob); s.camera = ob; ob.rotation_euler = (np.pi / 2, 0, 0); info = {}
 elif kind == 'meadow':
-    W = int(1290 * o.scale); meadow.meadow(rng, W, int(round(W * meadow.RATIO)), o.dense); info = dict(size=[s.render.resolution_x, s.render.resolution_y])
+    W = int(1290 * o.scale)
+    if rest == 'stream': meadow.open_stream()
+    meadow.meadow(rng, W, int(round(W * meadow.RATIO)), o.dense); info = dict(size=[s.render.resolution_x, s.render.resolution_y])
+    if rest == 'stream': info['strip'] = meadow.shore_line(*info['size'])
 else:
     trees.KINDS[kind](int(rest[0]), rest[1:], rng) if kind in trees.KINDS else things.KINDS[kind](rng)
-    if kind != 'kite': common.ground(); bpy.context.view_layer.update(); pts = []
+    pts = []
+    if kind != 'kite': common.ground()
+    bpy.context.view_layer.update()
     for ob in bpy.data.objects:
         if ob.type == 'MESH' and ob.name != 'ground': v = np.zeros(len(ob.data.vertices) * 3, np.float32); ob.data.vertices.foreach_get('co', v); pts.append(v.reshape(-1, 3))
     info = common.frame(np.concatenate(pts), shadow=kind != 'kite', tall=o.tall, scale=o.scale)
-print('built', round(time.time() - t0), 's'); s.render.filepath = os.path.join(os.path.abspath(o.out), o.name + '.png'); bpy.ops.render.render(write_still=True); info['name'] = o.name; info['seconds'] = round(time.time() - t0); json.dump(info, open(os.path.join(o.out, o.name + '.json'), 'w')); print(info)
+print('built', round(time.time() - t0), 's'); o.name = 'sky' if kind == 'sky' else o.name; s.render.filepath = os.path.join(os.path.abspath(o.out), o.name + '.png'); bpy.ops.render.render(write_still=True); info['name'] = o.name; info['seconds'] = round(time.time() - t0); json.dump(info, open(os.path.join(o.out, o.name + '.json'), 'w')); print(info)

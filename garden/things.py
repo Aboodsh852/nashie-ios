@@ -9,13 +9,13 @@ from trees import frond, beam, turned, VINE_LEAF, blade
 ROSE_LEAF = blade([0.0, 0.26, 0.34, 0.24, 0.0], 0.22, 0.25)
 
 
-def timber(tone=1.0, tint=(1.0, 0.86, 0.68)): return skin_mat('timber', 'wood_planks_grey', tint=tint, tone=tone * 2.2, sat=0.8, bump=0.7, deep=0.005, stain=0.25, size='1k')
+def timber(tone=1.0, tint=(1.0, 0.80, 0.58)): return skin_mat('timber', 'wood_planks_grey', tint=tint, tone=tone * 2.2, sat=0.8, bump=0.7, deep=0.005, stain=0.25, size='1k')
 
 
-def earth(): return bpy.data.materials.get('earth') or skin_mat('earth', 'brown_mud_dry', tint=(0.66, 0.52, 0.40), tone=0.46, sat=0.9, bump=1.0, deep=0.03, size='1k')
+def earth(): return bpy.data.materials.get('earth') or skin_mat('earth', 'brown_mud_dry', tint=(0.70, 0.50, 0.35), tone=0.32, sat=0.95, bump=1.0, deep=0.03, size='1k')
 
 
-def weeds(rng, n, place, tall=(0.04, 0.15)): return grass_blades(rng, n, place, tall, dry=0.10).build('weeds', bpy.data.materials.get('grass') or grass_mat())
+def weeds(rng, n, place, tall=(0.04, 0.15)): return grass_blades(rng, n, place, tall, dry=0.10).build('weeds', bpy.data.materials.get('grass') or grass_mat(dim=0.74))
 
 
 def around(rng, r, wide=0.16, squash=1.0):
@@ -129,9 +129,14 @@ def well(rng):
 def fountain(rng):
     """A round basin of pale stone, a bowl above it, and the water that falls between."""
     S, W, J = Geo(), Geo(), Geo(); lathe(S, [(1.02, -0.05), (1.02, 0.06), (0.98, 0.08), (0.95, 0.11), (0.94, 0.30), (0.96, 0.33), (1.03, 0.36), (1.05, 0.40), (1.04, 0.44), (0.99, 0.455), (0.88, 0.45), (0.86, 0.43), (0.85, 0.20), (0.001, 0.18)]); lathe(S, [(0.24, 0.15), (0.24, 0.42), (0.20, 0.46), (0.13, 0.52), (0.10, 0.62), (0.115, 0.74), (0.15, 0.80), (0.12, 0.84), (0.18, 0.90), (0.34, 0.96), (0.46, 1.03), (0.50, 1.09), (0.50, 1.115), (0.475, 1.12), (0.45, 1.08), (0.001, 1.02)]); lathe(S, [(0.07, 1.0), (0.055, 1.14), (0.075, 1.20), (0.05, 1.26), (0.035, 1.28), (0.001, 1.285)])
-    S.build('stones', skin_mat('stone', 'rock_boulder_dry', tint=(1.0, 0.97, 0.90), tone=1.3, sat=0.6, bump=0.35, deep=0.008, size='1k', coords='Object', scale=0.9, stain=0.3)); lathe(W, [(0.855, 0.385), (0.001, 0.385)], 96); lathe(W, [(0.478, 1.108), (0.001, 1.108)], 72); W.build('water', water_mat('water', (0.03, 0.10, 0.12), 0.5, 11.0)); d = ball(5, 7)
-    n = 5200; a = rng.uniform(0, 6.283, n); a = np.round(a / 6.283 * 22) / 22 * 6.283 + rng.normal(0, 0.016, n); t = rng.random(n); v = 0.30 + rng.normal(0, 0.03, n); z = 1.115 - 0.72 * t ** 2; r = 0.49 + v * t * 0.62; P = np.stack([np.cos(a) * r, np.sin(a) * r, z], -1); D = np.stack([np.cos(a) * v * 0.62, np.sin(a) * v * 0.62, -1.44 * t], -1); scatter(J, d, P, D, rng.normal(size=(n, 3)), rng.uniform(0.012, 0.045, n), rng.random(n), wide=0.42)
-    n = 2600; t = rng.random(n); a = rng.uniform(0, 6.283, n); v = np.abs(rng.normal(0.10, 0.05, n)); z = 1.28 + 1.9 * t - 2.6 * t ** 2; P = np.stack([np.cos(a) * v * t * 2.2, np.sin(a) * v * t * 2.2, np.maximum(z, 1.10)], -1); D = np.stack([np.cos(a) * v * 2.2, np.sin(a) * v * 2.2, 1.9 - 5.2 * t], -1); scatter(J, d, P, D, rng.normal(size=(n, 3)), rng.uniform(0.012, 0.042, n), rng.random(n), wide=0.5); n = 1500; a = rng.uniform(0, 6.283, n); r = 0.675 + rng.normal(0, 0.05, n); scatter(J, d, np.stack([np.cos(a) * r, np.sin(a) * r, 0.385 + np.abs(rng.normal(0, 0.030, n))], -1), rng.normal(size=(n, 3)), rng.normal(size=(n, 3)), rng.uniform(0.006, 0.022, n), 0.5)
+    S.build('stones', skin_mat('stone', 'rock_boulder_dry', tint=(1.0, 0.94, 0.84), tone=0.82, sat=0.8, bump=0.3, deep=0.006, size='1k', coords='Object', scale=0.5, stain=0.18)); lathe(W, [(0.855, 0.385), (0.001, 0.385)], 96); lathe(W, [(0.478, 1.108), (0.001, 1.108)], 72); W.build('water', water_mat('water', (0.03, 0.10, 0.12), 0.5, 11.0)); d = ball(5, 7)
+    # Thin unbroken threads that fall from the bowl's lip, and rise and fall in its middle; only their ends break into drops.
+    def drops(t, a, path, size, spread): P = path(t, a) + rng.normal(size=(len(t), 3)) * spread * t[:, None]; D = path(t + 0.02, a) - path(t, a); scatter(J, d, P, D, rng.normal(size=P.shape), size, rng.random(len(t)), wide=0.5)
+    fall = lambda t, a, v=0.19: np.stack([np.cos(a) * (0.492 + v * t), np.sin(a) * (0.492 + v * t), 1.118 - 0.73 * t ** 2], -1); u = np.linspace(0, 1, 26)
+    for a in np.arange(26) / 26 * 6.283: a = a + rng.normal(0, 0.03); wob = noise(np.stack([u * 5, np.full(26, a * 9), u * 0], -1), 4); tube(J, fall(u, a + 0.012 * wob * u), 0.0085 * (1 - 0.45 * u) * (1 + 0.35 * wob), 7, 0.1)
+    n = 1500; drops(0.35 + 0.65 * rng.random(n) ** 0.6, np.round(rng.uniform(0, 26, n)) / 26 * 6.283 + rng.normal(0, 0.012, n), fall, rng.uniform(0.006, 0.018, n), 0.012)
+    for a in np.arange(14) / 14 * 6.283: v = 0.24 + rng.normal(0, 0.03); top = 1.62 + rng.normal(0, 0.03); jet = lambda t, a: np.stack([np.cos(a) * v * t, np.sin(a) * v * t, 1.28 + 4 * (top - 1.28) * 0.72 * t - (4 * (top - 1.28) * 0.72 + 0.17) * t ** 2], -1); tube(J, jet(u, a + rng.normal(0, 0.05)), 0.0060 * (1 - 0.4 * u), 6, 0.1); q = 90; drops(0.45 + 0.55 * rng.random(q), np.full(q, a), jet, rng.uniform(0.005, 0.015, q), 0.016)
+    n = 1300; a = rng.uniform(0, 6.283, n); r = 0.685 + rng.normal(0, 0.035, n); scatter(J, d, np.stack([np.cos(a) * r, np.sin(a) * r, 0.385 + np.abs(rng.normal(0, 0.022, n))], -1), rng.normal(size=(n, 3)), rng.normal(size=(n, 3)), rng.uniform(0.004, 0.014, n), 0.5)
     m, n = material('drops'); p = n('ShaderNodeBsdfPrincipled', Base_Color=(0.86, 0.92, 0.96), Roughness=0.10); p.inputs['Transmission Weight'].default_value = 0.55; p.inputs['IOR'].default_value = 1.33; x = n('ShaderNodeMixShader'); n.set(x, 'i0', 0.42); n.set(x, 'i1', p); n.set(x, 'i2', n('ShaderNodeBsdfTransparent')); n.out(x); J.build('drops', m); weeds(rng, 5200, around(rng, 1.03))
 
 
@@ -191,7 +196,7 @@ def bird(rng, at, way, kind, peck=0.0):
 def birds(rng):
     bird(rng, (-0.24, 0.03, 0), math.radians(-28), 'sparrow'); bird(rng, (0.02, -0.07, 0), math.radians(204), 'blue', 0.55); bird(rng, (0.25, 0.05, 0), math.radians(222), 'robin')
     def bits(n): c = np.array([(-0.24, 0.03), (0.02, -0.07), (0.25, 0.05)])[rng.integers(0, 3, n)]; return np.concatenate([c + rng.normal(size=(n, 2)) * [0.09, 0.05], np.zeros((n, 1))], 1)
-    grass_blades(rng, 420, bits, (0.012, 0.035), (0.002, 0.0035)).build('grass', grass_mat())
+    grass_blades(rng, 420, bits, (0.012, 0.035), (0.002, 0.0035)).build('grass', grass_mat(dim=0.8))
 
 
 def kite(rng):
@@ -224,7 +229,7 @@ def sign(rng):
     for x in (-0.44, 0.44): beam(P, (x, 0.05, -0.05), (x, 0.05, 1.32), 0.075, 0.06, (0, 1, 0), rng)
     h = 0.50 / 3
     for j in range(3): z = 0.72 + h * (j + 0.5); beam(B, (-0.58 - 0.01 * (j % 2), 0, z), (0.58 + 0.012 * ((j + 1) % 2), 0, z), 0.030, h - 0.006, rng=rng, soft=0.10)
-    P.build('timber', timber(0.85, (1.0, 0.82, 0.62))); B.build('board', skin_mat('board', 'wood_planks_grey', tint=(1.0, 0.88, 0.70), tone=4.2, sat=0.5, bump=0.4, deep=0.003, stain=0.10, size='1k', rough=0.7))
+    P.build('timber', timber(0.85, (1.0, 0.82, 0.62))); B.build('board', skin_mat('board', 'wood_planks_grey', tint=(1.0, 0.84, 0.62), tone=4.4, sat=0.5, bump=0.4, deep=0.003, stain=0.10, size='1k', rough=0.7))
     def feet(n): return np.stack([rng.choice([-0.44, 0.44], n) + rng.normal(0, 0.09, n), 0.05 + rng.normal(0, 0.08, n), np.zeros(n)], -1)
     weeds(rng, 1400, feet, (0.04, 0.14))
 
