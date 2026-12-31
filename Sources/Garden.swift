@@ -147,6 +147,14 @@ struct GardenScene: View {
                 .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
+    /// Everything he bought, by the shop's own names, for who hears the garden and does not see it: as Android says it.
+    private static let shop: [(String, String)] = [("flowers", "أحواض الورد"), ("lantern", "فانوسٌ مضيء"), ("bench", "مقعدٌ للمراجعة"), ("birds", "سربُ عصافير"), ("palm", "نخلةٌ باسقة"), ("fountain", "نافورة"), ("stream", "ساقية ماء"), ("arch", "قوسُ الياسمين"), ("well", "بئرٌ عذبة"), ("kite", "طائرةٌ ورقية"), ("moon", "هلالٌ في السماء"), ("stars", "سماءٌ مرصّعة")]
+    private var bought: String? {
+        let girl: Bool = garden.b("girl"), night: Bool = p.dark, decor: Set<String> = Set(garden.strings("decor"))
+        var names: [String] = Self.shop.filter { one in decor.contains(one.0) && (night || (one.0 != "moon" && one.0 != "stars")) }.map { one in one.1 }
+        if decor.contains("sign") { names.append(girl ? "لوحةٌ باسمكِ" : "لوحةٌ باسمك") }
+        return names.isEmpty ? nil : (girl ? "وفي بستانكِ: " : "وفي بستانك: ") + names.joined(separator: "، و")
+    }
     /// The garden in words, as Android says it.
     private var said: String {
         let juz: Int = min(30, max(0, garden.i("juz") ?? 0)), part: Int = Int((min(1, max(0, garden.d("part") ?? 0)) * 100).rounded())
@@ -154,6 +162,7 @@ struct GardenScene: View {
         if juz > 0 { out.append(manyOf(juz, Noun(one: "شجرةٌ واحدة", two: "شجرتان", few: "أشجار", joined: "أشجارٍ", many: "شجرةً", her: true)) + "، لكلّ جزءٍ شجرة") }
         if juz < 30 && part > 0 { out.append((juz > 0 ? "و" : "") + "شجرةٌ تنمو، " + ar(part) + "٪ من جزئها") }
         if juz < 30 { out.append("وما بعدها بذورٌ تنتظر") }
+        if let bought { out.append(bought) }
         return out.isEmpty ? "بستاني" : out.joined(separator: "، ")
     }
 }
