@@ -514,12 +514,14 @@ class LogicTest {
     }
     /** The same deed is kept once; another one on the same student since makes it a new one. */
     @Test fun whatWaitsIsNotKeptTwice() {
-        fun mark(value: String) = json("""{"name":"setAttendance","args":["s1","2026-12-27",$value,"by"]}"""); val here = mark("\"present\"").getAsJsonArray("args")
+        fun mark(value: String) = json("""{"name":"setAttendance","args":["s1","2026-12-27",$value,"by"]}""")
+        val here = mark("\"present\"").getAsJsonArray("args")
         assertTrue(alreadyWaits("setAttendance", here, listOf(mark("\"present\"")))); assertFalse(alreadyWaits("setAttendance", here, listOf(mark("\"present\""), mark("null")))); assertFalse(alreadyWaits("rate", here, listOf(mark("\"present\"")))); assertFalse(alreadyWaits("setAttendance", here, emptyList())); assertFalse(alreadyWaits("signOut", null, emptyList()))
         assertTrue(whole(json("""{"name":"setEconomy","args":[{"enabled":true}]}"""))); assertTrue(whole(json("""{"name":"setChallenges","args":[[1]]}"""))); assertFalse(whole(json("""{"name":"setAttendance","args":["s"]}"""))); assertFalse(whole(json("""{"name":"recite","args":[{}]}"""))); assertFalse(whole(null))
     }
     @Test fun whatWasSaidAndWaitsIsSeenInItsLine() {
-        fun said(who: String, from: String, text: String) = json("""{"name":"sendMessage","args":[{"studentId":"$who","from":"$from","text":"$text"}]}"""); val send = said("s1", "parent", "\$text")
+        fun said(who: String, from: String, text: String) = json("""{"name":"sendMessage","args":[{"studentId":"$who","from":"$from","text":"$text"}]}""")
+        val send = said("s1", "parent", "\$text")
         assertEquals(listOf("أ", "ب"), Unsent.waiting(listOf(said("s1", "parent", "أ"), said("s2", "parent", "ج"), said("s1", "staff", "د"), json("""{"name":"readMessages","args":[["m"]]}"""), said("s1", "parent", "ب")), send)); assertTrue(Unsent.waiting(listOf(said("s1", "parent", "أ")), null).isEmpty())
     }
     /** Marks made and not saved come back with their note, for half a day, and only on the same portion of the same student. */
@@ -527,7 +529,8 @@ class LogicTest {
         val kept = Drafts.write(listOf(json("""{"key":"59:23:1","kind":"error","text":"هُوَ"}""")), "قراءة طيّبة", 1_000_000L)
         val back = Drafts.read(kept, 1_000_000L + 3600_000L)!!; assertEquals("59:23:1", back.a("marks").single().s("key")); assertEquals("قراءة طيّبة", back.s("note"))
         assertNull(Drafts.read(kept, 1_000_000L + 13 * 3600_000L)); assertNull(Drafts.read(null, 0L)); assertNull(Drafts.read("[", 0L))
-        fun target(who: String, to: Int) = json("""{"studentId":"$who","portionType":"hifz","span":{"kind":"quran","from":59023,"to":$to}}"""); assertEquals(Drafts.placeOf(target("a", 59024)), Drafts.placeOf(target("a", 59024))); assertTrue(Drafts.placeOf(target("a", 59024)) != Drafts.placeOf(target("b", 59024)) && Drafts.placeOf(target("a", 59024)) != Drafts.placeOf(target("a", 59022)))
+        fun target(who: String, to: Int) = json("""{"studentId":"$who","portionType":"hifz","span":{"kind":"quran","from":59023,"to":$to}}""")
+        assertEquals(Drafts.placeOf(target("a", 59024)), Drafts.placeOf(target("a", 59024))); assertTrue(Drafts.placeOf(target("a", 59024)) != Drafts.placeOf(target("b", 59024)) && Drafts.placeOf(target("a", 59024)) != Drafts.placeOf(target("a", 59022)))
         // The words of a page that could not be brought are counted in the phone's own book.
         val book = List(7) { i -> List(i + 1) { "كلمة" } }; assertEquals(2 + 3 + 4, wordsBetween(book, 1002, 1004)); assertEquals(1, wordsBetween(book, 1001, 1001)); assertEquals(0, wordsBetween(book, 114001, 114006))
     }
