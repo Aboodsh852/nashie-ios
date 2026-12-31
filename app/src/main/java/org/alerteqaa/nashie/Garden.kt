@@ -80,6 +80,12 @@ internal fun byNight(decor: Set<String>, girl: Boolean, night: Boolean): String?
     val see = if (names.size == 2) (if (girl) "ترينهما" else "تراهما") else if ("moon" in decor) (if (girl) "ترينه" else "تراه") else if (girl) "ترينها" else "تراها"
     return names.joinToString("، و") + "، " + see + (if (girl) " في بستانكِ ليلاً" else " في بستانك ليلاً")
 }
+/** Everything he bought, by the shop's own names, for who hears the garden and does not see it. */
+private val SHOP = listOf("flowers" to "أحواض الورد", "lantern" to "فانوسٌ مضيء", "bench" to "مقعدٌ للمراجعة", "birds" to "سربُ عصافير", "palm" to "نخلةٌ باسقة", "fountain" to "نافورة", "stream" to "ساقية ماء", "arch" to "قوسُ الياسمين", "well" to "بئرٌ عذبة", "kite" to "طائرةٌ ورقية", "moon" to "هلالٌ في السماء", "stars" to "سماءٌ مرصّعة")
+internal fun boughtSaid(decor: Set<String>, girl: Boolean, night: Boolean): String? {
+    val names = SHOP.filter { it.first in decor && (night || it.first != "moon" && it.first != "stars") }.map { it.second } + listOfNotNull(if ("sign" !in decor) null else if (girl) "لوحةٌ باسمكِ" else "لوحةٌ باسمك")
+    return if (names.isEmpty()) null else (if (girl) "وفي بستانكِ: " else "وفي بستانك: ") + names.joinToString("، و")
+}
 /** How many juz this phone last saw in the garden: only what has grown since then comes out of the ground slowly. */
 private object SeenGarden {
     fun last(context: Context, who: String): Int = Mine.prefs(context).getInt("garden:$who", -1)
@@ -103,7 +109,7 @@ private object SeenGarden {
     var picked by remember(juz) { mutableIntStateOf(-1) }; var there by remember { mutableStateOf(Gardens.kept(scene) != null) }
     val act = low.seam?.let { d -> Act(d.label, d.icon) { run.perform(d.action) } }
     SkyPage("garden", room, crest, act, null, low.name, refreshing = refreshing, onRefresh = onRefresh, full = true, sky = { entrance ->
-        RealGarden(scene, Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = listOfNotNull(treesSaid(juz, part).ifEmpty { null }, if (n < 30) "وما بعدها بذورٌ تنتظر" else null).joinToString("، ") }, fresh) { before = juz; there = true; SeenGarden.keep(context, name, juz) }
+        RealGarden(scene, Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = listOfNotNull(treesSaid(juz, part).ifEmpty { null }, if (n < 30) "وما بعدها بذورٌ تنتظر" else null, boughtSaid(decor, girl, p.dark)).joinToString("، ") }, fresh) { before = juz; there = true; SeenGarden.keep(context, name, juz) }
         // Behind the words the sky is deeper, and grows light again under them: they are read, and no box is seen.
         if (shade > 0f) Box(Modifier.fillMaxWidth().height(wordsFoot + 60.dp).drawWithCache {
             val foot = wordsFoot.toPx() / size.height; val brush = Brush.verticalGradient(0f to Brand.blueStrong.copy(alpha = shade), foot to Brand.blueStrong.copy(alpha = shade), foot + (1f - foot) * 0.5f to Brand.blueStrong.copy(alpha = shade * 0.4f), 1f to Brand.blueStrong.copy(alpha = 0f))

@@ -508,6 +508,9 @@ class LogicTest {
         assertNull(byNight(all, girl = false, night = true)); assertNull(byNight(all - "moon" - "stars", girl = true, night = false))
         for (night in listOf(false, true)) { val there = meadow.laid(4, 0.47f, all, night, 390f, 548f).filter { it.tree < 0 }.map { it.picture.name }; assertEquals(listOf("arch", "bench", "birds", "fountain", "kite", if (night) "lantern-lit" else "lantern", "palm-pot", "roses", "roses", "seed", "seed", "seed", "sign", "well"), there.sorted()) }
         assertTrue(meadow.laid(4, 0.47f, emptySet(), false, 390f, 548f).none { it.tree < 0 && it.picture.name != "seed" })
+        // And it is heard, for who does not see it: each thing once, the crescent and the stars by night.
+        assertNull(boughtSaid(emptySet(), girl = false, night = true)); assertEquals("وفي بستانك: مقعدٌ للمراجعة، وبئرٌ عذبة", boughtSaid(setOf("well", "bench", "moon"), girl = false, night = false)); assertEquals("وفي بستانكِ: هلالٌ في السماء، ولوحةٌ باسمكِ", boughtSaid(setOf("sign", "moon"), girl = true, night = true))
+        assertEquals(all.size, boughtSaid(all, girl = false, night = true)!!.split("، و").size)
     }
     /* ——— The real garden: its pictures and their places ——— */
     private val folder = java.io.File("src/main/assets/garden")
