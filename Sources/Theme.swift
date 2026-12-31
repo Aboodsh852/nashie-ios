@@ -36,9 +36,17 @@ struct Press: ButtonStyle { func makeBody(configuration: Configuration) -> some 
 struct BrandButton: View {
     @Environment(\.palette) private var p
     let label: String; var icon: String? = nil; var style = "primary"; var enabled = true; let action: () -> Void
+    @State private var last = Date.distantPast
+    /// Two quick touches are one: the second would pass over a part no one has seen, or do the thing twice.
+    private func touch() {
+        let now = Date()
+        guard now.timeIntervalSince(last) > 0.4 else { return }
+        last = now
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(); action()
+    }
     var body: some View {
         let (bg, fg): (Color, Color) = { switch style { case "green": return (Brand.green, Brand.navy); case "soft": return (p.accentSoft, p.accent); case "ghost": return (p.card, p.accent); case "danger": return (.clear, p.muted); case "light": return (.white, Brand.blue); default: return (Brand.blue, .white) } }()
-        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); action() } label: {
+        Button(action: touch) {
             HStack(spacing: 7) { if let icon { Image(systemName: symbol(icon)).font(.system(size: 16, weight: .semibold)) }; Text(label).font(.plex(15, .bold)).lineLimit(2).multilineTextAlignment(.center) }
                 .foregroundStyle(fg).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 52).background(bg, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay { if style == "ghost" { RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(p.line) } }

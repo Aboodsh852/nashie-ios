@@ -47,7 +47,7 @@ func sittersOf(_ rows: [J], away: Set<String> = []) -> [Sitter] {
             default: standing = away.contains(id) ? .excused : .waiting
             }
         }
-        out.append(Sitter(id: id, name: name, letter: avatar.s("letter") ?? String(name.prefix(1)), girl: girl, standing: standing, mark: mark, action: row.o("action")))
+        out.append(Sitter(id: id, name: name, letter: name.isEmpty ? avatar.s("letter") ?? "" : letterOf(name), girl: girl, standing: standing, mark: mark, action: row.o("action")))
     }
     return out
 }

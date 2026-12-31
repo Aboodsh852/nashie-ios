@@ -11,6 +11,12 @@ enum Seeker {
         guard let url = Bundle.main.url(forResource: "words", withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.split(whereSeparator: \.isNewline).map { line in line.split(separator: " ").map { $0.split(separator: "|") } }
     }()
+    /// How many words there are from one ayah to another, in the phone's own book of all the ayahs.
+    static func words(from: Int, to: Int) -> Int {
+        var sum: Int = 0
+        for (at, code) in codes.enumerated() where code >= from && code <= to && at < book.count { sum += book[at].count }
+        return sum
+    }
     /// What is typed, folded as the words of the file were.
     static func fold(_ text: String) -> String {
         var out = ""

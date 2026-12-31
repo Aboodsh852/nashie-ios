@@ -9,7 +9,8 @@ struct GrovePlace: Identifiable { let id: Int; let row: Int; let x: CGFloat; let
 /// The first third on the left of the front is his. `ground` is where the land begins, as a share of the height.
 func groveOf(_ juz: Int, _ part: Double, wide: CGFloat, high: CGFloat, ground: CGFloat = 0.34) -> [GrovePlace] {
     let grows: Bool = juz < 30 && (part > 0 || juz == 0), all: Int = min(30, juz + (grows ? 1 : 0))
-    if all == 0 { return [] }
+    // Before a screen is laid out its room is nothing, and nothing can be divided by it.
+    if all == 0 || wide < 60 || high < 60 { return [] }
     let k: CGFloat = min(1, high / 548) * between(wide / 390, 1, 1.25)
     let front: CGFloat = (all <= 2 ? 196 : all <= 7 ? 166 : all <= 14 ? 136 : 112) * k
     func share(_ part: Double) -> Int { Int((Double(all) * part).rounded()) }
@@ -290,10 +291,21 @@ struct GardenHome: View {
             }
         }
     }
+    /// What he has that this scene does not show, for it has no sky and no gate: it is in the garden one walks in, and that is said.
+    private var onlyThere: String? {
+        let own = Set(garden.strings("decor")), her: Bool = garden.b("girl")
+        var names: [String] = []
+        if own.contains("sign") { names.append(her ? "لوحةٌ باسمكِ" : "لوحةٌ باسمك") }
+        if own.contains("moon") { names.append("هلالٌ في السماء") }
+        if own.contains("stars") { names.append("سماءٌ مرصّعة") }
+        if names.isEmpty { return nil }
+        let him: Bool = names.count == 1 && own.contains("moon"), see: String = her ? (him ? "ترينه" : "ترينها") : (him ? "تراه" : "تراها")
+        return names.joined(separator: "، و") + "، " + see + (her ? " في بستانكِ المجسّم" : " في بستانك المجسّم")
+    }
     /// The rows that have no tile, and after them the garden one walks in.
     private var others: [J] {
         let way: [String: Any] = ["type": "walk"]
-        let walk: [String: Any] = ["id": "walk", "title": speak("تجوّل في البستان", "تجوّلي في البستان"), "sub": "بستانٌ تدور فيه، شجرةً شجرة", "icon": "garden", "tone": "green", "action": way]
+        let walk: [String: Any] = ["id": "walk", "title": speak("تجوّل في البستان", "تجوّلي في البستان"), "sub": onlyThere ?? "يُدار ويُقرَّب، ولكلّ شجرةٍ جزؤها", "icon": "garden", "tone": "green", "action": way]
         var out: [J] = []
         for block in low.page {
             guard block.type == "rows" else { out.append(block); continue }

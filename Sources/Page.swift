@@ -10,6 +10,8 @@ struct PageBlocks: View {
     var under: [J] = []
     var end: [J] = []
     var wallet: Int? = nil
+    /// The screen's own name, for what is said where a list is empty.
+    var place = ""
     let perform: (J?) -> Void
     var setParam: (String, String) -> Void = { _, _ in }
     /// Lists that follow one another with nothing between them are one list.
@@ -25,14 +27,15 @@ struct PageBlocks: View {
         return out
     }
     var body: some View {
-        let list: [J] = joined
+        // What is not there is alone on its page though a button stands under it.
+        let list: [J] = joined, alone: Bool = list.filter { !["add", "pills"].contains($0.type) }.count == 1
         VStack(alignment: .leading, spacing: 0) {
             if !under.isEmpty { Pills(items: under, perform: perform) }
             ForEach(Array(list.enumerated()), id: \.offset) { at, block in
-                BlockView(block: block, before: at > 0 ? list[at - 1].type : under.isEmpty ? "" : "pills", alone: list.count == 1, perform: perform, setParam: setParam)
+                BlockView(block: block, before: at > 0 ? list[at - 1].type : under.isEmpty ? "" : "pills", alone: alone, perform: perform, setParam: setParam)
             }
             if !end.isEmpty { LastWords(items: end, perform: perform) }
-        }.environment(\.wallet, wallet)
+        }.environment(\.wallet, wallet).environment(\.place, place)
     }
 }
 struct BlockView: View {
@@ -81,10 +84,14 @@ struct BlockView: View {
     }
 }
 
+struct PlaceKey: EnvironmentKey { static let defaultValue = "" }
+extension EnvironmentValues { var place: String { get { self[PlaceKey.self] } set { self[PlaceKey.self] = newValue } } }
+
 /* ——— Rows ——— */
 struct PageRows: View {
     @Environment(\.palette) private var p
     @Environment(\.wallet) private var wallet
+    @Environment(\.place) private var place
     let block: J; let perform: (J?) -> Void
     @State private var query = ""; @State private var all = false
     private var today: Int { let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date()); return (c.year ?? 0) * 10_000 + (c.month ?? 0) * 100 + (c.day ?? 0) }
@@ -94,9 +101,11 @@ struct PageRows: View {
     }
     var body: some View {
         let rows: [J] = found, every: Int = block.a("rows").count
-        let shown: [J] = all || !query.isEmpty || rows.count <= 24 ? rows : Array(rows.prefix(20))
+        // A long list opens in parts, so that the page under it is within reach; but no one is asked to approve what is not on the page.
+        let whole: Bool = all || !query.isEmpty || rows.count <= 24 || !unapproved([block]).isEmpty
+        let shown: [J] = whole ? rows : Array(rows.prefix(20))
         VStack(alignment: .leading, spacing: 0) {
-            if let hint = block.s("searchable"), every > 8 { SearchBox(hint: hint, text: $query).padding(.bottom, 8) }
+            if let hint = block.s("searchable"), every > 0 { SearchBox(hint: hint, text: $query).padding(.bottom, 8) }
             if !rows.isEmpty && rows.allSatisfy({ $0.s("icon") == "medal" && $0.o("action") == nil }) { MedalPage(rows: rows) }
             else if let weeks = weeksOf(shown, today: today) {
                 ForEach(Array(weeks.enumerated()), id: \.offset) { at, week in
@@ -105,7 +114,7 @@ struct PageRows: View {
                 }
             } else { list(shown) }
             if shown.count < rows.count { SoftButton(label: "اعرض الباقي (\(ar(rows.count - shown.count)))") { all = true }.padding(.top, 14) }
-            if rows.isEmpty { Said("لا نتائج", 15, 24).foregroundStyle(p.muted).padding(.vertical, 18) }
+            if rows.isEmpty { Said(every > 0 ? "لا نتائج" : ["halaqa", "admin-halaqa", "activity", "students", "section"].contains(place) ? "لا طلاب بعد" : "لا شيء هنا بعد", 15, 24).foregroundStyle(p.muted).padding(.vertical, 18) }
         }
     }
     private func list(_ rows: [J]) -> some View {
@@ -146,6 +155,8 @@ struct PageRow: View {
     @State private var touchedAt = Date.distantPast
     private func isOn(_ s: J) -> Bool { guard let touched else { return s.b("selected") }; return touched == s.s("label") && !s.b("selected") }
     private func touch(_ s: J) {
+        // A setting is sent with all the others beside it as this page knows them: a second one, before the answer to the first, would undo it.
+        if Flight.whole && Flight.isWhole(s.o("action")) { return }
         // Two quick touches are one deed, and what was done is not undone by the second.
         let now = Date()
         guard now.timeIntervalSince(touchedAt) > 0.5 else { return }
@@ -157,7 +168,11 @@ struct PageRow: View {
     private var parts: [J] { fairRating(row.a("segments")) }
     private var look: RowLook {
         var look = lookOf(row)
-        if look.lines.isEmpty && look.circle.isEmpty && today > 0 && dateId(row.s("id")) == today && row.s("icon") != "activity" { look.lines = ["لا شيء بعد"] }
+        if let stamp = dateId(row.s("id")), today > 0, case .day(let day, _) = look.lead {
+            if look.lines.isEmpty && look.circle.isEmpty && look.told.isEmpty { look.lines = ["لا شيء بعد"] }
+            // A day of another month says which: «الأربعاء ٢٣» alone could be of any of them.
+            if stamp / 100 == today / 100 { look.lead = .day(day, "") }
+        }
         return look
     }
     private var isSwitch: Bool { ["مفعّل", "موقوف"].contains(parts.first?.s("label") ?? "") }
@@ -170,17 +185,19 @@ struct PageRow: View {
     private static let undoing: Set<String> = ["إلغاء", "ألغِ", "أغلقه", "أخرِجه", "أخرِجها", "احذف", "حذف"]
 
     var body: some View {
-        let look: RowLook = self.look, one: J? = parts.count == 1 ? parts[0] : nil
+        let look: RowLook = self.look, one: J? = parts.count == 1 ? parts[0] : nil, under: Bool = type.isAccessibilitySize && !isSwitch
         Group {
             if look.fact { FactLine(label: look.title, value: look.told, last: last) }
             else {
                 VStack(alignment: .leading, spacing: 8) {
                     // A choice of its own is not part of the row's touch: each stays within reach, by hand and by VoiceOver.
                     HStack(spacing: 12) {
-                        if let action = row.o("action") { Button { perform(action) } label: { face(look, action) }.buttonStyle(Press()) } else { face(look, nil).accessibilityElement(children: .combine) }
-                        if let one { single(one) }
+                        if let action = row.o("action") { Button { perform(action) } label: { face(look, action) }.buttonStyle(Press()).accessibilityIdentifier("row-" + (row.s("id") ?? "")) } else { face(look, nil).accessibilityElement(children: .combine) }
+                        if let one, !under { single(one) }
                         if beside { ChoiceTrack(parts: parts, wide: false, isOn: isOn, touch: touch).fixedSize().layoutPriority(1) }
                     }
+                    // With the largest letters a word beside the row would break it: it stands under it.
+                    if let one, under { single(one) }
                     if parts.count > 1 && !beside { ChoiceTrack(parts: parts, wide: true, isOn: isOn, touch: touch) }
                 }.padding(.vertical, 10).frame(minHeight: 68).modifier(RowLine(last: last))
             }
@@ -198,7 +215,7 @@ struct PageRow: View {
             if !look.mark.isEmpty { Text(look.mark).font(.plex(19, .bold)).foregroundStyle(p.head) }
             if !look.circle.isEmpty { MarkDisc(text: look.circle, size: 42) }
             if !look.told.isEmpty { Text(look.told).font(.plex(14, .semibold)).foregroundStyle(p.muted).multilineTextAlignment(.trailing) }
-            if goes && look.told.isEmpty && look.circle.isEmpty && parts.isEmpty { Chevron() }
+            if goes && look.told.isEmpty && parts.isEmpty { Chevron() }
         }.contentShape(Rectangle())
     }
     @ViewBuilder private func lead(_ kind: RowLead) -> some View {
@@ -209,7 +226,7 @@ struct PageRow: View {
         case .mark(let mark): MarkDisc(text: mark, size: 46)
         case .day(let day, let month):
             VStack(spacing: 0) {
-                Text(day).font(.custom("IBMPlexSansArabic-Bold", fixedSize: month.isEmpty ? 21 : 23)).foregroundStyle(p.accent)
+                Text(day).font(.custom("IBMPlexSansArabic-Bold", fixedSize: month.isEmpty ? 21 : 23)).foregroundStyle(p.head)
                 if !month.isEmpty { Text(month).font(.custom("IBMPlexSansArabic-Medium", fixedSize: 12.5)).foregroundStyle(p.muted).lineLimit(1).minimumScaleFactor(0.7) }
             }.frame(width: 48)
         case .rug(let taken, let of): SmallRug(taken: taken, of: of)
@@ -271,7 +288,7 @@ private struct PriceRow: View {
                     Said(ar(price), 16, 23, .bold).foregroundStyle(p.head)
                     if wallet < price {
                         FillBar(share: Double(wallet) / Double(max(1, price)), color: Brand.green, track: p.accentSoft, height: 5)
-                        Said("ينقصك " + ar(price - wallet), 13, 19).foregroundStyle(p.muted)
+                        Said(speak("ينقصك ", "ينقصكِ ") + ar(price - wallet), 13, 19).foregroundStyle(p.muted)
                     } else { Said(countedWord(price, "ثمرة", "ثمرتان", "ثمرات", "ثمرة"), 13, 19).foregroundStyle(p.muted) }
                 }
             }.frame(width: 84).dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -418,12 +435,21 @@ private struct ToolRing: View {
     @Environment(\.dynamicTypeSize) private var type
     let rows: [J]; let perform: (J?) -> Void
     var body: some View {
-        let each: Int = type > .xLarge ? 3 : 4, told: [J] = rows.filter { $0.o("action") == nil }
+        let each: Int = type > .xLarge ? 3 : 4, told: [J] = rows.filter { $0.o("action") == nil }, plan: J? = rows.first { $0.o("action")?.s("name") == "approvePlans" }
         VStack(spacing: 14) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: each), spacing: 16) { ForEach(rows.filter { $0.o("action") != nil }) { row in tool(row) } }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: each), spacing: 16) { ForEach(rows.filter { $0.o("action") != nil && $0.o("action")?.s("name") != "approvePlans" }) { row in tool(row) } }
+            if let plan { PageRow(row: asked(plan), last: true, perform: perform) }
             // What is there to be known, and not to be touched, is never lost.
             if !told.isEmpty { VStack(spacing: 0) { ForEach(Array(told.enumerated()), id: \.offset) { at, row in FactLine(label: row.s("title") ?? "", value: row.s("trailing") ?? row.s("sub") ?? "", last: at == told.count - 1) } } }
         }
+    }
+    /// The plan made ready for him is read before it is approved: a row with its portions, and the word at its end.
+    private func asked(_ row: J) -> J {
+        var raw = row.raw
+        let part: [String: Any] = ["label": "اعتمد", "selected": false, "action": row.o("action")?.raw ?? [String: Any]()]
+        raw["segments"] = [part]; raw["action"] = nil
+        if sittingsIn(row.o("action")) > 1 { raw["sub"] = [row.s("sub") ?? "", moreDays].filter { !$0.isEmpty }.joined(separator: "، ") }
+        return J(raw)
     }
     private func tool(_ row: J) -> some View {
 
@@ -589,8 +615,7 @@ private struct RoadWords: View {
 /* ——— What the server's rows need put right ——— */
 /// «أ. خالد الزعبي» is greeted «أ. خالد», not by the title alone that the first word gives.
 func calledBy(_ first: String?, _ full: String?) -> String? {
-    let titles: Set<String> = ["أ.", "أ", "د.", "د", "الشيخ", "الشيخة", "الأستاذ", "الأستاذة", "المعلّم", "المعلّمة"]
-    guard let first, let full, titles.contains(first), full.hasPrefix(first) else { return first }
+    guard let first, let full, nameTitles.contains(first), full.hasPrefix(first) else { return first }
     return full.split(separator: " ").prefix(2).joined(separator: " ")
 }
 /// A quality is kept as ٠ excellent, ١ good, ٢ needs care; an older server offers ١–٥, where ٥ would take the most off the day.

@@ -193,6 +193,12 @@ enum Keychain {
         if Tour.on { return nil }
         #endif
         let payload: [String: Any] = ["name": name, "args": args, "ids": [String](), "requestId": "ios-" + UUID().uuidString]
+        // What was done before it goes before it: an older mark that waited here, sent after this one, would undo it.
+        if !readOutbox().isEmpty {
+            await settled()
+            let left: [[String: Any]] = readOutbox()
+            if !left.isEmpty && (!online || left.contains { Self.sameThing($0, name, args) }) { enqueue(payload); throw ApiError(status: 0, code: "queued", message: "سيُرسل حين يعود الاتصال.") }
+        }
         do { return try await send(payload) }
         catch let error as ApiError where error.status == 0 || error.status >= 500 || error.code == "later" { enqueue(payload); throw ApiError(status: 0, code: "queued", message: "سيُرسل حين يعود الاتصال.") }
     }
@@ -208,6 +214,25 @@ enum Keychain {
             if attempt < 2 { try? await Task.sleep(nanoseconds: wait); wait *= 3 } else { throw ApiError(status: status, code: "later", message: "تعذّر الحفظ الآن؛ سنعيد المحاولة.") }
         }
         return nil
+    }
+
+    /// The same deed on the same one: its name, and the first thing it is done to.
+    private static func sameThing(_ one: [String: Any], _ name: String, _ args: [Any]) -> Bool {
+        guard one["name"] as? String == name else { return false }
+        let first: [Any] = Array((one["args"] as? [Any] ?? []).prefix(1))
+        return (first as NSArray).isEqual(to: Array(args.prefix(1)))
+    }
+    /// The very same waits on this phone already to be sent, and nothing was done to the same one since: once is enough.
+    func waits(_ name: String, _ args: [Any]) -> Bool {
+        guard let last = readOutbox().last(where: { Self.sameThing($0, name, args) }) else { return false }
+        return ((last["args"] as? [Any] ?? []) as NSArray).isEqual(to: args)
+    }
+    /// What was said on a line and waits here for the network.
+    func waitingWords(_ name: String, student: String?, from: String?) -> [String] {
+        readOutbox().compactMap { one -> String? in
+            guard one["name"] as? String == name, let said = (one["args"] as? [Any])?.first as? [String: Any], said["studentId"] as? String == student, said["from"] as? String == from else { return nil }
+            return said["text"] as? String
+        }
     }
 
     private func readOutbox() -> [[String: Any]] { guard let text = Keychain.read("outbox"), let data = text.data(using: .utf8) else { return [] }; return ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]) ?? [] }
@@ -254,6 +279,23 @@ enum Keychain {
             Task { @MainActor [weak self] in guard let self else { return }; if !self.online { self.online = true } }
         }
         network.start(queue: DispatchQueue(label: "network"))
+    }
+}
+
+/// One deed is one command: the same is not sent again while the first is on its way, nor before its answer can be on the
+/// screen; a request moved on twice would skip a stage.
+@MainActor enum Flight {
+    static var deeds = Set<String>()
+    /// A command that carries the whole of what it changes a part of is on its way: all the settings, or all of a list.
+    static var whole = false
+    static func isWhole(_ action: J?) -> Bool {
+        guard let action, action.s("name")?.hasPrefix("set") == true, let first = (action.raw["args"] as? [Any])?.first else { return false }
+        return first is [String: Any] || first is [Any]
+    }
+    static func name(_ action: J) -> String {
+        let what: [String: Any] = ["name": action.s("name") ?? "", "method": action.s("method") ?? "", "path": action.s("path") ?? "", "args": action.raw["args"] ?? [Any](), "body": action.raw["body"] ?? [String: Any]()]
+        guard let data = try? JSONSerialization.data(withJSONObject: what, options: .sortedKeys) else { return UUID().uuidString }
+        return String(data: data, encoding: .utf8) ?? ""
     }
 }
 

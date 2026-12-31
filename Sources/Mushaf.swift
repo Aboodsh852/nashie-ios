@@ -605,9 +605,21 @@ struct WirdScreen: View {
             }
         }
         .background(p.sheet).toolbar(.hidden, for: .navigationBar).background { SwipeBack() }
-        .task { step = action.i("step") ?? 0; page = first; var all: [Int] = []; for n in first...last { if let loaded = try? await MushafStore.shared.load(n) { all += loaded.words.compactMap { $0.key.map(codeOf) } } }; var seen = Set<Int>(); codes = all.filter { (from...to).contains($0) && seen.insert($0).inserted } }
+        .task { step = action.i("step") ?? 0; page = first; await gather(first, last, from, to) }
         .onChange(of: player.active) { _, key in follow(key, first, last) }
         .onDisappear { player.stop() }
+    }
+    /// Without its ayahs no step can be finished: they are asked for again until they come, and it is said once.
+    private func gather(_ first: Int, _ last: Int, _ from: Int, _ to: Int) async {
+        for turn in 0..<60 {
+            var all: [Int] = [], missing = false
+            for n in first...last { if let loaded = try? await MushafStore.shared.load(n) { all += loaded.words.compactMap { $0.key.map(codeOf) } } else { missing = true } }
+            if Task.isCancelled { return }
+            if !missing { var seen = Set<Int>(); codes = all.filter { (from...to).contains($0) && seen.insert($0).inserted }; return }
+            if turn == 0 { session.say(speak("تعذّر تحميل الصفحة؛ تأكّد من الاتصال.", "تعذّر تحميل الصفحة؛ تأكّدي من الاتصال.")) }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if Task.isCancelled { return }
+        }
     }
     private var girl: Bool { action.b("girl") }
     private var names: [String] { girl ? ["استمعي", "كرّري", "سمّعي"] : ["استمع", "كرّر", "سمّع"] }
@@ -638,7 +650,8 @@ struct WirdScreen: View {
         }
     }
     private func listen() {
-        if player.playing { player.stop() } else { Task { await player.play(reciter: action.i("reciter") ?? 6, codes: codes, rounds: 3) { listens += 3 } } }
+        if player.playing { player.stop() } else if codes.isEmpty { session.say("لم تصل الآيات بعد؛ يلزمها اتصالٌ بالشبكة.") }
+        else { Task { await player.play(reciter: action.i("reciter") ?? 6, codes: codes, rounds: 3) { listens += 3 } } }
     }
     /// The page turns with the reciter.
     private func follow(_ key: String?, _ first: Int, _ last: Int) {
@@ -673,13 +686,35 @@ private struct StepDots: View {
 }
 
 /* ——— Hearing a recitation ——— */
+/// A recitation that was marked and is not saved, as the phone keeps it: for half a day, and only for the same portion of the
+/// same student. A call, or the phone closing the app, loses none of it.
+@MainActor enum Drafts {
+    private static let lasts: Double = 12 * 3600
+    static func place(_ target: J) -> String {
+        let span: Data? = try? JSONSerialization.data(withJSONObject: target.o("span")?.raw ?? [:], options: .sortedKeys)
+        return "recite:" + [target.s("studentId") ?? "", target.s("portionType") ?? "", target.s("kind") ?? "", span.flatMap { String(data: $0, encoding: .utf8) } ?? ""].joined(separator: ":")
+    }
+    static func read(_ place: String) -> (marks: [[String: Any]], note: String)? {
+        guard let data = UserDefaults.standard.data(forKey: place), let kept = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let at = kept["at"] as? Double else { return nil }
+        let age: Double = Date().timeIntervalSince1970 - at
+        guard age >= 0 && age <= lasts else { drop(place); return nil }
+        return (kept["marks"] as? [[String: Any]] ?? [], kept["note"] as? String ?? "")
+    }
+    static func keep(_ place: String, _ marks: [[String: Any]], _ note: String) {
+        if marks.isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { drop(place); return }
+        let draft: [String: Any] = ["marks": marks, "note": note, "at": Date().timeIntervalSince1970]
+        if let data = try? JSONSerialization.data(withJSONObject: draft) { UserDefaults.standard.set(data, forKey: place) }
+    }
+    static func drop(_ place: String) { UserDefaults.standard.removeObject(forKey: place) }
+    nonisolated static func forget() { for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("recite:") { UserDefaults.standard.removeObject(forKey: key) } }
+}
 struct ReciteScreen: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     @Environment(\.dismiss) private var dismiss
     let target: J
     @State private var marks: [String: [String: Any]] = [:]; @State private var note = ""; @State private var saving = false; @State private var page = 0; @State private var began = Date()
-    @State private var leaving = false; @State private var noting = false
+    @State private var leaving = false; @State private var noting = false; @State private var restored = false
     @FocusState private var writing: Bool
     private var unsaved: Bool { !marks.isEmpty || !note.isEmpty }
     var body: some View {
@@ -709,7 +744,20 @@ struct ReciteScreen: View {
         .background(p.sheet).toolbar(.hidden, for: .navigationBar)
         // Marks not yet saved are not dropped in silence.
         .background { SwipeBack(allowed: !unsaved) }
-        .alert("الخروج بلا حفظ؟", isPresented: $leaving) { Button("اخرج", role: .destructive) { dismiss() }; Button("أكمل التسميع", role: .cancel) {} } message: { Text("ما علّمته على هذا التسميع لم يُحفظ بعد.") }
+        .onAppear(perform: restore)
+        .onChange(of: stamp) { _, _ in if restored { Drafts.keep(place, Array(marks.values), note) } }
+        .alert("الخروج بلا حفظ؟", isPresented: $leaving) { Button("اخرج", role: .destructive) { restored = false; Drafts.drop(place); dismiss() }; Button("أكمل التسميع", role: .cancel) {} } message: { Text("ما علّمته على هذا التسميع لم يُحفظ بعد.") }
+    }
+    private var place: String { Drafts.place(target) }
+    /// All that is marked and written, as one word: when it changes, it is kept.
+    private var stamp: String { marks.map { $0.key + ($0.value["kind"] as? String ?? "") }.sorted().joined(separator: "|") + "#" + note }
+    private func restore() {
+        if restored { return }
+        restored = true
+        guard let kept = Drafts.read(place) else { return }
+        for mark in kept.marks { if let key = mark["key"] as? String { marks[key] = mark } }
+        note = kept.note
+        session.say("أُعيد ما لم يُحفظ من هذا التسميع")
     }
     @ViewBuilder private var counted: some View {
         if !marks.isEmpty { Text(marksSaid(marks.count)).font(.plex(14, .semibold)).foregroundStyle(p.head).lineLimit(1).padding(.horizontal, 14).frame(height: 40).background(p.tint, in: Capsule()).fixedSize() }
@@ -748,7 +796,12 @@ struct ReciteScreen: View {
             var words = target.a("matn").reduce(0) { $0 + $1.a("words").count }
             if (span["kind"] as? String) == "quran", let from = span["from"] as? NSNumber, let to = span["to"] as? NSNumber {
                 words = 0; let first = target.i("page") ?? 1
-                for n in first...(target.i("lastPage") ?? first) { if let loaded = try? await MushafStore.shared.load(n) { words += loaded.words.filter { (from.intValue...to.intValue).contains(codeOf($0.key!)) }.count } }
+                var whole = true
+                for n in first...(target.i("lastPage") ?? first) {
+                    if let loaded = try? await MushafStore.shared.load(n) { words += loaded.words.filter { (from.intValue...to.intValue).contains(codeOf($0.key!)) }.count } else { whole = false }
+                }
+                // A page of it that was never opened, and no network to bring it: its words are counted in the book the phone has.
+                if !whole { words = max(words, Seeker.words(from: from.intValue, to: to.intValue)) }
             }
             do {
                 if target.b("home") {
@@ -761,9 +814,10 @@ struct ReciteScreen: View {
                     if !note.isEmpty { draft["note"] = note }
                     try await session.command("recite", [draft])
                 }
+                restored = false; Drafts.drop(place)
                 session.say(marks.isEmpty ? "حُفظ التسميع بلا علامة، ما شاء الله" : "حُفظ التسميع")
                 dismiss()
-            } catch { session.say(error.localizedDescription); saving = false; if (error as? ApiError)?.code == "queued" { dismiss() } }
+            } catch { session.say(error.localizedDescription); saving = false; if (error as? ApiError)?.code == "queued" { restored = false; Drafts.drop(place); dismiss() } }
         }
     }
 }

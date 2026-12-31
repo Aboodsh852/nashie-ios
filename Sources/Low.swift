@@ -459,7 +459,7 @@ private struct SeatsStand: View {
     private func seat(_ i: Int, _ row: J, _ x: CGFloat, _ step: CGFloat) -> some View {
         let art: String = (girls ? "mate-girl-" : "mate-") + figure(i), box: CGRect = artBox(art)
         let wide: CGFloat = box.width * size, high: CGFloat = box.height * size, foot: CGFloat = standHigh + room.fall * hillFall(x / room.width) + 7
-        let name: String = (row.s("title") ?? "").split(separator: " ").first.map(String.init) ?? "", worry: Bool = needs.contains(row.s("id") ?? "")
+        let name: String = calledName(row.s("title") ?? ""), worry: Bool = needs.contains(row.s("id") ?? "")
         let centre: CGFloat = foot + box.minY * size + (high + 23) / 2
         return Button { act(row.o("action")) } label: {
             VStack(spacing: 1) {
@@ -478,11 +478,7 @@ private struct HimselfStand: View {
     @EnvironmentObject private var session: Session
     @Environment(\.palette) private var p
     let name: String; let room: SkyRoom
-    private var letter: String {
-        let words: [String] = name.split(separator: " ").map(String.init)
-        let own: String = words.count > 1 && ["أ.", "د.", "الشيخ", "الشيخة"].contains(words[0]) ? words[1] : words.first ?? ""
-        return String(own.prefix(1))
-    }
+    private var letter: String { letterOf(name) }
     var body: some View {
         let mid: CGFloat = room.width / 2
         ZStack(alignment: .topLeading) {

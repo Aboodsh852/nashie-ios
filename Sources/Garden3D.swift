@@ -71,6 +71,14 @@ struct GardenWalk: View {
     let garden: J
     @StateObject private var bridge = GardenBridge()
     @State private var own = UUID().uuidString
+    /// The crescent and the stars are over the first sight of the garden: how they are found is said for a while.
+    @State private var telling = true
+    private var hint: String? {
+        let has = Set(garden.strings("decor")), her: Bool = garden.b("girl")
+        if has.contains("moon") { return her ? "ارفعي البستان بإصبعكِ وأديريه، ترَي الهلال" : "ارفع البستان بإصبعك وأدِره، ترَ الهلال" }
+        if has.contains("stars") { return her ? "ارفعي البستان بإصبعكِ، ترَي النجوم" : "ارفع البستان بإصبعك، ترَ النجوم" }
+        return nil
+    }
     private var held: Int { min(30, max(0, garden.i("juz") ?? 0)) }
     private var scene: String {
         let told: [String: Any] = ["held": held, "part": min(1, max(0, garden.d("part") ?? 0)), "decor": garden.strings("decor"), "dark": p.dark, "quiet": still]
@@ -88,6 +96,10 @@ struct GardenWalk: View {
             .overlay(alignment: .topLeading) { BackFace(on: true) { dismiss() }.background(Brand.blueStrong.opacity(0.55), in: Circle()).padding(.leading, 18).padding(.top, 5) }
             .overlay(alignment: .bottom) { if bridge.picked > 0 { card.padding(.horizontal, 14).padding(.bottom, 18).frame(maxWidth: 560).transition(.move(edge: .bottom).combined(with: .opacity)) } }
         }
+        .overlay(alignment: .bottom) {
+            if let hint, telling, bridge.picked == 0 { Said(hint, 15, 24, .medium).foregroundStyle(p.head).multilineTextAlignment(.center).padding(.horizontal, 18).padding(.vertical, 10).background(p.sheet, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.horizontal, 18).padding(.bottom, 18).transition(.opacity).allowsHitTesting(false) }
+        }
+        .task { try? await Task.sleep(nanoseconds: 12_000_000_000); if !Task.isCancelled { withAnimation { telling = false } } }
         .onAppear { bridge.tell(scene); bridge.pause(false); StatusLight.set(own, true) }
         .onDisappear { bridge.pause(true); StatusLight.set(own, false) }
         .onChange(of: scene) { _, value in bridge.tell(value) }

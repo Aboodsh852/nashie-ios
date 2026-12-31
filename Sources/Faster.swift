@@ -41,11 +41,18 @@ func unapproved(_ blocks: [J]) -> [Due] {
     blocks.flatMap { $0.a("rows") }.compactMap { (row: J) -> Due? in approvePart(row)?.o("action").map { due(row, $0) } }
 }
 
+/// How many sittings one «اعتمد» approves: its row writes the portions of the first alone, so where they are more the page says it.
+func sittingsIn(_ command: J?) -> Int {
+    guard let command, command.s("name") == "approvePlans", let args = command.raw["args"] as? [Any], args.count > 1, let days = args[1] as? [Any] else { return 1 }
+    return days.count
+}
+let moreDays = "ومعه مقرّر ما بعده من لقاءات"
+
 /// «اعتمد الكلّ»: its question, and what is done after it.
 func approval(_ blocks: [J]) -> J? {
     let list = unapproved(blocks)
     guard !list.isEmpty else { return nil }
-    let question: [String: Any] = ["title": "اعتماد مقرّر \(studentsSaid(list))؟", "text": "يُعتمد كما أعدّه المساعد.", "yes": "اعتمد الكلّ"]
+    let question: [String: Any] = ["title": "اعتماد مقرّر \(studentsSaid(list))؟", "text": list.contains { sittingsIn($0.action) > 1 } ? "يُعتمد كما أعدّه المساعد، للقاء القادم وما بعده." : "يُعتمد كما أعدّه المساعد.", "yes": "اعتمد الكلّ"]
     return J(["type": "approveAll", "confirm": question])
 }
 func studentsSaid(_ list: [Due]) -> String {

@@ -29,9 +29,13 @@ struct ScreenView: View {
     @Environment(\.dynamicTypeSize) private var letters
     let route: Route
     var isRoot = false
+    /// Closes it where it was opened: surer than asking the system to find what to close.
+    var leave: (() -> Void)? = nil
     var selectTab: (String) -> Void = { _ in }
     @State private var params: [String: String] = [:]
     @State private var data: J?
+    /// For which choices it is the answer: another halaqa may have been chosen since, and what is still seen is the old one's.
+    @State private var shown = ""
     @State private var failure: String?
     /// Whether what is shown is the server's answer for these very parameters.
     @State private var fresh = false
@@ -53,6 +57,10 @@ struct ScreenView: View {
         return all
     }
     private var screen: J? { data?.o("screen") }
+    private var key: String { Session.key(route.id, merged) }
+    private var stale: Bool { data != nil && shown != key }
+    /// What is done to someone, or changes something: never from a page that is still of another choice.
+    private static let deeds: Set<String> = ["command", "api", "form", "apiForm", "span", "recite", "everyone", "approveAll"]
     /// While the bar of the system is hidden its title is still what the page is called.
     private var named: String { screen?.s("title") ?? route.title ?? session.shell?.a("tabs").first { $0.s("id") == route.id }?.s("label") ?? "" }
     /// The first tab of each account is drawn as a sky and a sheet (Home.swift), and carries its own bar.
@@ -67,11 +75,11 @@ struct ScreenView: View {
         .navigationTitle(named)
         .toolbar(.hidden, for: .navigationBar)
         // What was kept is there at once, before anything is asked for.
-        .onAppear { if data == nil { data = session.cached(Session.key(route.id, merged)) } }
+        .onAppear { if data == nil, let kept = session.cached(key) { data = kept; shown = key } }
         // What was done with no network goes first: an answer that does not know of it would take it off the screen again.
         .onChange(of: session.online) { _, online in if online { Task { await session.settled(); await load() } } }
         .navigationDestination(item: $pushed) { next in destination(next) }
-        .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب")) }
+        .navigationDestination(isPresented: $account) { ScreenView(route: Route(id: "account", title: "الحساب"), leave: { account = false }) }
         .sheet(item: $form) { action in FormSheet(action: action) { values in await submit(action, values) }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationDetents(formParts(action.a("fields")).count > 1 ? [.large] : [.medium, .large]).presentationCornerRadius(26) }
         .sheet(item: $revealed) { RevealSheet(reveal: $0).dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft) }
         .sheet(item: $spanning) { action in SpanSheet(action: action) { kind, surah, from, to in spanning = nil; take(action, kind, surah, from, to) }.dynamicTypeSize(letters).environment(\.palette, p).environment(\.layoutDirection, .rightToLeft).presentationCornerRadius(26) }
@@ -80,7 +88,7 @@ struct ScreenView: View {
             Button("تراجع", role: .cancel) {}
         } message: { action in if let text = action.o("confirm")?.s("text") { Text(text) } }
         .fullScreenCover(item: $harvest) { book in HarvestBook(harvest: book).dynamicTypeSize(letters).environmentObject(session).environment(\.palette, p) }
-        .task(id: Session.key(route.id, merged)) { fresh = false; data = session.cached(Session.key(route.id, merged)) ?? data; await load(); await follow() }
+        .task(id: key) { fresh = false; if let kept = session.cached(key) { data = kept; shown = key }; await load(); await follow() }
     }
     @ViewBuilder private var inside: some View {
         Group {
@@ -91,7 +99,7 @@ struct ScreenView: View {
     }
     /// One of the screens under a low sky. Before the first answer it is the same page, still, with nothing in it yet.
     @ViewBuilder private func drawn(_ low: Low) -> some View {
-        let back: (() -> Void)? = isRoot ? nil : { dismiss() }, door: (() -> Void)? = isRoot ? { account = true } : nil
+        let back: (() -> Void)? = isRoot ? nil : { if let leave { leave() } else { dismiss() } }, door: (() -> Void)? = isRoot ? { account = true } : nil
         if let chat = low.page.first(where: { $0.type == "chat" }) {
             // A conversation fills the screen; the «read» command that comes with unread messages is sent by opening it.
             QuietTop(name: low.name, back: back) { ChatView(block: chat, read: readCommand(screen?.a("blocks") ?? []), run: reload, perform: perform) }
@@ -102,7 +110,7 @@ struct ScreenView: View {
         } else {
             let asking: Bool = screen == nil && failure == nil, sky: Low = screen == nil ? blank : low
             LowPage(low: sky, root: isRoot, waiting: asking, kept: screen != nil, go: screen == nil ? again : go(low.seam), back: back, account: door, choose: choose, act: perform, refresh: { await load() }) { _ in
-                PageBlocks(blocks: sky.page, under: sky.under, end: sky.end, wallet: sky.wallet, perform: perform, setParam: setParam)
+                PageBlocks(blocks: sky.page, under: sky.under, end: sky.end, wallet: sky.wallet, place: String(route.id.split(separator: "/").first ?? ""), perform: perform, setParam: setParam).opacity(stale ? 0.45 : 1).allowsHitTesting(!stale)
             }
         }
     }
@@ -133,12 +141,19 @@ struct ScreenView: View {
         case "find": FindScreen().modifier(AboveDock())
         case "remind": RemindScreen().modifier(AboveDock())
         case "video": VideoScreen(action: next.native!.value).modifier(AboveDock())
-        default: ScreenView(route: next)
+        default: ScreenView(route: next, leave: { pushed = nil })
         }
     }
 
     private func load() async {
-        do { if let answer = try await session.screen(route.id, params: merged) { withAnimation(.easeOut(duration: 0.25)) { data = answer } }; fresh = true; failure = nil }
+        let asked: String = key
+        do {
+            let answer: J? = try await session.screen(route.id, params: merged)
+            // It came after another choice was made: it is not what is asked for now.
+            if asked != key { return }
+            if let answer { withAnimation(.easeOut(duration: 0.25)) { data = answer; shown = asked } }
+            fresh = true; failure = nil
+        }
         catch { failure = error.localizedDescription }
     }
     private func follow() async {
@@ -146,8 +161,8 @@ struct ScreenView: View {
             guard let every = screen?.i("refresh") else { return }
             try? await Task.sleep(nanoseconds: UInt64(every) * 1_000_000_000)
             if Task.isCancelled { return }
-            let asked = sent
-            if let answer = try? await session.screen(route.id, params: merged, rev: fresh ? data?.i("rev") : nil), asked == sent { data = answer; fresh = true }
+            let asked = sent, wanted: String = key
+            if let answer = try? await session.screen(route.id, params: merged, rev: fresh ? data?.i("rev") : nil), asked == sent, wanted == key { data = answer; shown = wanted; fresh = true }
         }
     }
     private func dressed(_ screen: J?) -> [J] { screen.map { dressing(route.id, $0) } ?? [] }
@@ -160,6 +175,7 @@ struct ScreenView: View {
 
     private func perform(_ action: J?) {
         guard let action else { return }
+        if stale && Self.deeds.contains(action.type) { return }
         switch action.type {
         case "open":
             let raw = action.s("screen") ?? ""; let parts = raw.split(separator: "?", maxSplits: 1).map(String.init)
@@ -253,12 +269,21 @@ struct ScreenView: View {
         // Something else is done since: taking back what was before it could undo this one too.
         if session.undo != nil { session.hushToast() }
         if action.type == "approveAll" { approveEveryone(); return }
+        let args: [Any] = action.raw["args"] as? [Any] ?? [], deed: String = Flight.name(action), whole: Bool = Flight.isWhole(action)
+        if action.type == "command" && session.waits(action.s("name") ?? "", args) { session.say("محفوظٌ على هاتفك، ويُرسل حين يعود الاتصال."); return }
+        if Flight.deeds.contains(deed) || (whole && Flight.whole) { return }
+        Flight.deeds.insert(deed)
+        if whole { Flight.whole = true }
         sent += 1
         // Attendance shows at the touch, in the list and on the rug; the answer replaces it, and a refusal takes it back.
         let before: J? = data, marks: Bool = action.s("name") == "setAttendance"
         if marks, let now = data { data = shownMarked(now, action.raw["args"] as? [Any] ?? []) }
         Task {
-            defer { sent += 1 }
+            defer {
+                sent += 1
+                if whole { Flight.whole = false }
+                Task { try? await Task.sleep(nanoseconds: 1_200_000_000); Flight.deeds.remove(deed) }
+            }
             do {
                 if action.type == "api" { try await session.rest(action.s("method") ?? "POST", action.s("path") ?? "", body: action.raw["body"] as? [String: Any] ?? [:]) }
                 else { try await session.command(action.s("name") ?? "", action.raw["args"] as? [Any] ?? []) }

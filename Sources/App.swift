@@ -5,6 +5,7 @@ import SwiftUI
     @StateObject private var session = Session.shared
     #if DEBUG
     init() {
+        if Tour.use || Tour.on { Drafts.forget() }
         if Tour.use { URLProtocol.registerClass(StudioServer.self) }
         if Tour.welcome { UserDefaults.standard.removeObject(forKey: "welcomed") }
     }
@@ -30,7 +31,7 @@ struct Root: View {
             // It stands above the screen: an inset given from outside does not reach into a navigation stack, and would cover its greeting.
             VStack(spacing: 0) {
                 // Every screen says it where one reads; at the door there is no screen yet.
-                if !session.online && !session.signedIn {
+                if !session.online && session.shell == nil {
                     Label("بلا اتصال؛ تعمل على آخر ما حُفظ", systemImage: "icloud.slash").font(.labelM).foregroundStyle(palette.accent).padding(.vertical, 8).frame(maxWidth: .infinity).background(palette.accentSoft, ignoresSafeAreaEdges: .top).accessibilityIdentifier("offline").transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Group { inside }.transition(.opacity).frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -160,6 +160,8 @@ struct LowWalk {
         // Something that is not there, and nothing beside it, is said before every other rule.
         let told: [J] = left.filter { !["buttons", "filter", "kids"].contains($0.type) && !LowWalk.purse($0) }
         if told.count == 1 && told[0].type == "empty" { choose(); if let first = left.first, LowWalk.purse(first) { _ = stats(nil) }; missing(); finish(); return }
+        // Nothing was sent for this screen: it is said, for a bare page would look broken.
+        if left.isEmpty { low.big = "لا شيء هنا بعد"; return }
         if left.contains(where: { $0.type == "chat" }) || ["settings", "more", "reports", "titles"].contains(kind) { low.form = .quiet; finish(); return }
         if left.contains(where: { $0.type == "garden" }) { garden(); return }
         let track: String? = left.first { $0.type == "filter" && $0.s("key") == "track" }?.s("value")
@@ -234,8 +236,13 @@ struct LowWalk {
         left.removeFirst()
         // «الأربعاء ٢٣ كانون الأول» holds the name of the screen, and more.
         if let over = block.s("eyebrow"), !over.isEmpty { low.name = over }
-        if let big = block.s("big") { put(big) }
-        put(block.s("title") ?? "")
+        let title: String = block.s("title") ?? "", halves: [String] = title.components(separatedBy: " · ")
+        if let big = block.s("big") { put(big); put(title) }
+        else if let stars = block.i("stars"), !title.isEmpty {
+            // Where the family sees the band and not the mark, it comes in five beads, as on the first screen.
+            put(halves[0]); put(halves.dropFirst().joined(separator: " · "))
+            if low.choices == nil { low.form = .living; low.living = .beads(min(5, max(0, stars)), of: 5) }
+        } else { put(title) }
         let lines: [J] = block.a("lines")
         if let fruits = block.s("fruits"), let way = block.o("action") { left.insert(made("pills", "items", [J(["label": fruits, "icon": "fruit", "style": "soft", "action": way.raw])]), at: 0) }
         if !lines.isEmpty { left.insert(made("lines", "rows", lines), at: 0) }
@@ -250,9 +257,12 @@ struct LowWalk {
         }
     }
     private mutating func stats(_ known: Bool?) -> Bool {
-        guard let block = left.first, block.type == "stats", let first = block.a("items").first else { return false }
+        guard let block = left.first, block.type == "stats" else { return false }
         left.removeFirst()
-        var rest: [J] = block.a("items").dropFirst().filter { ($0.s("value") ?? "—") != "—" }
+        // A dash is no figure: what has not come is not said.
+        let items: [J] = block.a("items").filter { ($0.s("value") ?? "—") != "—" }
+        guard let first = items.first else { return false }
+        var rest: [J] = Array(items.dropFirst())
         let label: String = first.s("label") ?? "", value: Int? = numberIn(first.s("value")), of: Int = numberIn(first.s("of")) ?? 0
         func others() -> String { rest.map { LowWalk.said($0, known) }.joined(separator: "، و") }
         if label == "الأجزاء" && of > 0 {
@@ -341,6 +351,11 @@ struct LowWalk {
         let n: Int = wait.rows.count, by: String = wait.head?.s("sub") ?? ""
         put(manyOf(n, Nouns.plan, joined: true) + (n == 1 ? " ينتظر اعتمادك" : n == 2 ? " ينتظران اعتمادك" : " تنتظر اعتمادك"))
         put(n == 1 ? by.replacingOccurrences(of: "أعدّها", with: "أعدّه") : by)
+        // One «اعتمد» is for all the days the assistant prepared, and a row writes the first of them alone.
+        let more: Bool = wait.rows.contains { row in row.a("segments").contains { sittingsIn($0.o("action")) > 1 } }
+        if let head = wait.head, let at = left.firstIndex(where: { $0.type == "section" && $0.id == head.id }) {
+            left[at] = remade(head) { $0["sub"] = more ? "المكتوب مقرّر أوّل لقاء، والاعتماد له ولما بعده" : nil }
+        }
         if n > 1 { low.seam = Seam(label: "اعتمد الكلّ", icon: "check", every: true) }
     }
     private mutating func needing(_ rows: [J]) {
@@ -566,17 +581,26 @@ func reworded(_ text: String) -> String {
     }
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
 }
-/// The letter of «أ. سالم» is his name's, not his title's.
-private func letterOf(_ avatar: J, _ title: String) -> String {
-    let words: [String] = title.split(separator: " ").map(String.init)
-    if words.count > 1, ["أ.", "د.", "الشيخ", "الشيخة"].contains(words[0]) { return String(words[1].prefix(1)) }
-    return avatar.s("letter") ?? String(title.prefix(1))
+/// Words that come before a name and are no part of it.
+let nameTitles: Set<String> = ["أ.", "أ", "د.", "د", "م.", "الشيخ", "الشيخة", "الأستاذ", "الأستاذة", "الدكتور", "الدكتورة", "المهندس", "المهندسة", "المعلّم", "المعلّمة"]
+/// The letter of «أ. سالم» and of «أ.رنا» is the name's, not the title's.
+func letterOf(_ name: String) -> String {
+    let words: [String] = name.replacingOccurrences(of: ".", with: ". ").split(separator: " ").map(String.init)
+    return String((words.first { !nameTitles.contains($0) } ?? words.first ?? "").prefix(1))
+}
+private let joinedNames: Set<String> = ["عبد", "أبو", "أم", "ابن"]
+private let joiningNames: Set<String> = ["الدين", "الله", "الرحمن", "الإسلام", "الحق", "الهدى", "الزهراء"]
+/// The name one is called by, whole: «عبد الرحمن» and «سيف الدين» are one name each, and «عبد» alone is no one's.
+func calledName(_ full: String) -> String {
+    let words: [String] = full.split(separator: " ").map(String.init)
+    guard words.count > 1 else { return words.first ?? "" }
+    return joinedNames.contains(words[0]) || joiningNames.contains(words[1]) ? words[0] + " " + words[1] : words[0]
 }
 func lookOf(_ row: J) -> RowLook {
     var look = RowLook()
     look.title = row.s("title") ?? ""
     var sub: String = row.s("sub") ?? ""
-    let end: String = row.s("trailing") ?? "", icon: String = row.s("icon") ?? "", parts: [J] = row.a("segments"), avatar: J? = row.o("avatar")
+    let end: String = row.s("trailing") == "—" ? "" : row.s("trailing") ?? "", icon: String = row.s("icon") ?? "", parts: [J] = row.a("segments"), avatar: J? = row.o("avatar")
     let words: [String] = look.title.split(separator: " ").map(String.init)
     var day: (day: String, month: String)?
     if dateId(row.s("id")) != nil, let first = words.first, weekNames.contains(first) { day = dayAndMonth(words.dropFirst().joined(separator: " ")) }
@@ -584,17 +608,19 @@ func lookOf(_ row: J) -> RowLook {
     let seats = seatPair(end)
     let bits: [String] = sub.components(separatedBy: " · ")
     if avatar == nil, bits.count > 1, figureIn(bits[0]) != nil { look.lead = .mark(bits[0]); sub = bits.dropFirst().joined(separator: " · ") }
-    else if let day { look.lead = .day(day.day, ""); look.title = words[0] }
+    else if let day { look.lead = .day(day.day, day.month); look.title = words[0] }
     else if let event { look.lead = .day(event.day, event.month) }
     else if let seats { look.lead = .rug(seats.taken, seats.of) }
-    else if let avatar { look.lead = .letter(letterOf(avatar, look.title), avatar.b("girl")) }
+    else if let avatar { let own: String = letterOf(look.title); look.lead = .letter(own.isEmpty ? avatar.s("letter") ?? "" : own, avatar.b("girl")) }
     else if !icon.isEmpty && icon != "seat" && !(icon == "settings" && !parts.isEmpty) { look.lead = .icon(icon) }
     if event == nil && seats == nil && !end.isEmpty {
         if figureIn(end) != nil || end.hasSuffix("٪") { if day == nil { look.mark = leftPercent(end) } else { look.circle = end } } else { look.told = reworded(end) }
     }
     let pieces: [String] = sub.components(separatedBy: "، ")
-    let portions: Bool = pieces.contains { piece in portionKinds.contains { piece.hasPrefix($0) } } || parts.contains { $0.o("action")?.s("name") == "approvePlans" }
-    if pieces.count > 1 && icon != "heart" && (row.s("tone") == "warn" || portions) {
+    let portions: Bool = pieces.contains { piece in portionKinds.contains { piece.hasPrefix($0) } }
+    // What is approved is written whole; elsewhere two of its parts are enough, and the rest is a touch away.
+    if parts.contains(where: { $0.o("action")?.s("name") == "approvePlans" }) { look.lines = pieces.filter { !$0.isEmpty } }
+    else if pieces.count > 1 && icon != "heart" && (row.s("tone") == "warn" || portions) {
         look.lines = Array(pieces.prefix(2))
         if pieces.count > 2 { look.lines[1] += "، و" + ar(pieces.count - 2) + " غيرها" }
     } else if !sub.isEmpty { look.lines = [reworded(sub)] }
@@ -637,7 +663,7 @@ extension Low {
         case .nothing: return "—"
         case .trees(let n, let share): return "أشجار " + ar(n) + (share > 0 ? " والنامية " + ar(Int((share * 100).rounded())) + "٪" : "")
         case .seats(let rows, let girls, let needs):
-            let names: [String] = rows.map { row in (row.s("title") ?? "").components(separatedBy: " ")[0] + (needs.contains(row.s("id") ?? "") ? "*" : "") }
+            let names: [String] = rows.map { row in calledName(row.s("title") ?? "") + (needs.contains(row.s("id") ?? "") ? "*" : "") }
             return "شخوص: " + names.joined(separator: "، ") + (girls ? " (بنات)" : "")
         case .beads(let on, let of): return "خرزات " + ar(on) + " من " + ar(of)
         case .stages(let items): return "مراحل " + ar(items.count)

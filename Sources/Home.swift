@@ -886,7 +886,7 @@ struct SheetRow: View {
     }
     private var line: some View {
         HStack(spacing: 14) {
-            if let avatar = row.o("avatar") { RowLetter(letter: avatar.s("letter") ?? "", girl: avatar.b("girl")) } else { RowIcon(icon: row.s("icon"), green: row.s("tone") == "green") }
+            if let avatar = row.o("avatar") { RowLetter(letter: (row.s("title") ?? "").isEmpty ? avatar.s("letter") ?? "" : letterOf(row.s("title") ?? ""), girl: avatar.b("girl")) } else { RowIcon(icon: row.s("icon"), green: row.s("tone") == "green") }
             VStack(alignment: .leading, spacing: 0) {
                 Said(title ?? row.s("title") ?? "", 16, 25, .bold).foregroundStyle(p.head)
                 if let sub = row.s("sub"), !sub.isEmpty { Said(sub, 14, 22).foregroundStyle(p.muted).lineLimit(3) }

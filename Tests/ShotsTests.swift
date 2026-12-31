@@ -275,8 +275,8 @@ final class ShotsTests: XCTestCase {
         let save = app.buttons["سُمّع بلا علامة"]
         XCTAssertTrue(save.waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 3)
-        // A line of the recitation, in the lower half of the page.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
+        // A word of the recitation in the lower half of the page: on the middle of that line stands the sign of an ayah, which is no word.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.62)).tap()
         let marked = app.buttons["سُمّع بعلامةٍ واحدة"]
         XCTAssertTrue(marked.waitForExistence(timeout: 6), "the touch marked nothing"); keep("use-2-marked")
         marked.tap()
@@ -378,8 +378,13 @@ final class ShotsTests: XCTestCase {
         bring(app, medals); medals.tap()
         XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 10), "a page opened over another has no way back"); Thread.sleep(forTimeInterval: 1); keep("use-17-medals")
         reachable(app, "back").tap()
-        let walk = app.buttons.matching(NSPredicate(format: "label CONTAINS 'تجوّل في البستان'")).firstMatch
-        XCTAssertTrue(walk.waitForExistence(timeout: 10)); bring(app, walk); walk.tap()
+        Thread.sleep(forTimeInterval: 1.2); keep("use-17-garden-again")
+        XCTAssertFalse(app.buttons["back"].exists, "the way back did not leave the page")
+        let walk = app.buttons["row-walk"].firstMatch
+        let there = walk.waitForExistence(timeout: 10)
+        guard there else { XCTFail("the way into the garden is not there; the buttons are: " + app.buttons.allElementsBoundByIndex.prefix(30).map { $0.identifier + "=" + $0.label }.joined(separator: " | ")); return }
+        XCTAssertTrue(walk.label.contains("البستان"), "it is not said what it opens: " + walk.label)
+        bring(app, walk); walk.tap()
         drawn(app); keep("use-18-walk")
         reachable(app, "back").tap()
         XCTAssertTrue(medals.waitForExistence(timeout: 10), "leaving the walk did not come back to the garden")
