@@ -475,7 +475,7 @@ class LogicTest {
         for ((w, h) in listOf(393f to 553f, 360f to 416f, 320f to 416f, 820f to 767f)) for (n in 1..30) {
             val all = gardenPlaces(n, w, h); assertEquals(n, all.size); assertEquals((0 until n).toList(), all.map { it.i })
             all.forEach { s -> assertTrue("$n in $w: ${s.i} at ${s.x} of ${s.high}", s.x - s.high * 0.42f > -3f && s.x + s.high * 0.42f < w + 3f && s.y < h * 0.93f && s.y - s.high * 1.04f > h * 0.28f) }
-            // The front row leaves him the first third on the left, and no tree hides more than a third of the one beside it.
+            // The front row leaves the first third on the left open, and no tree hides more than a third of the one beside it.
             all.filter { it.row == all.last().row }.forEach { assertTrue(it.x > w * 0.33f) }
             all.groupBy { it.row }.values.forEach { row -> row.zipWithNext { a, b -> assertTrue("$n in $w: too near", a.x - b.x > (a.high + b.high) * 0.36f * 0.6f) } }
         }
@@ -501,10 +501,44 @@ class LogicTest {
     }
 
     /* ——— 1.6.0, after the review ——— */
-    /** What was bought and is not drawn in the garden's scene is said to be in the other one; what is drawn is not. */
+    /** Everything bought is in the garden itself; the crescent and the stars are there by night, and by day it is said. */
     @Test fun nothingPaidForIsLost() {
-        assertNull(onlyThere(setOf("flowers", "lantern", "bench", "birds", "palm", "fountain", "stream", "arch", "well", "kite"), false)); assertNull(onlyThere(emptySet(), true))
-        assertEquals("هلالٌ في السماء، تراه في بستانك المجسّم", onlyThere(setOf("moon", "kite"), false)); assertEquals("لوحةٌ باسمكِ، وهلالٌ في السماء، وسماءٌ مرصّعة، ترينها في بستانكِ المجسّم", onlyThere(setOf("stars", "sign", "moon"), true))
+        val all = setOf("flowers", "lantern", "bench", "birds", "palm", "fountain", "stream", "arch", "well", "kite", "sign", "moon", "stars")
+        assertEquals("هلالٌ في السماء، وسماءٌ مرصّعة، تراهما في بستانك ليلاً", byNight(all, girl = false, night = false)); assertEquals("هلالٌ في السماء، ترينه في بستانكِ ليلاً", byNight(setOf("moon", "kite"), girl = true, night = false)); assertEquals("سماءٌ مرصّعة، تراها في بستانك ليلاً", byNight(setOf("stars"), girl = false, night = false))
+        assertNull(byNight(all, girl = false, night = true)); assertNull(byNight(all - "moon" - "stars", girl = true, night = false))
+        for (night in listOf(false, true)) { val there = meadow.laid(4, 0.47f, all, night, 390f, 548f).filter { it.tree < 0 }.map { it.picture.name }; assertEquals(listOf("arch", "bench", "birds", "fountain", "kite", if (night) "lantern-lit" else "lantern", "palm-pot", "roses", "roses", "seed", "seed", "seed", "sign", "well"), there.sorted()) }
+        assertTrue(meadow.laid(4, 0.47f, emptySet(), false, 390f, 548f).none { it.tree < 0 && it.picture.name != "seed" })
+    }
+    /* ——— The real garden: its pictures and their places ——— */
+    private val folder = java.io.File("src/main/assets/garden")
+    private val meadow by lazy { GardenBook(json(java.io.File(folder, "garden.json").readText())) }
+    @Test fun everyPictureOfTheGardenIsThere() {
+        assertTrue(meadow.pictures.size > 40); meadow.pictures.values.forEach { p -> val file = java.io.File("src/main/assets", p.file); assertTrue("${p.name} has no file", file.length() > 1000); assertTrue(p.name, p.wide > 0f && p.high > 0f) }
+        assertEquals(meadow.pictures.keys.toList().sorted(), folder.list()!!.filter { it.endsWith(".webp") }.map { it.removeSuffix(".webp") }.sorted())
+        // Every kind at every age, and both of its whole trees.
+        for (kind in 0..4) { for (part in listOf(0.01f, 0.14f, 0.15f, 0.44f, 0.45f, 0.74f, 0.75f, 0.99f)) assertTrue("$kind at $part", meadow.pictures[meadow.nameOf(kind, kind, part)]?.foot != null); for (i in listOf(kind, kind + 5)) assertTrue("$i", meadow.pictures[meadow.nameOf(i, 30, 0f)]?.foot != null) }
+        assertEquals("olive-5a", meadow.nameOf(0, 30, 0f)); assertEquals("olive-5b", meadow.nameOf(5, 30, 0f)); assertEquals("vine-5a", meadow.nameOf(14, 30, 0f)); assertEquals("fig-2", meadow.nameOf(1, 1, 0.3f)); assertEquals("palm-4", meadow.nameOf(3, 3, 0.9f))
+        for (name in listOf("ground-day", "ground-night", "moon", "stars", "stream", "lantern-lit", "seed")) assertTrue(name, name in meadow.pictures); assertEquals(4, meadow.pictures.getValue("sign").board.size)
+        meadow.things.values.filter { it.high > 0f }.forEach { assertTrue(it.name, it.xs.isNotEmpty() && meadow.pictures[it.name]?.foot != null) }
+    }
+    /** Every tree and every thing stands where the artist's own reckoning puts it (tools/compose.py wrote garden.txt), with the same air before it. */
+    @Test fun theGardenIsLaidAsItsArtistLaidIt() {
+        val scenes = javaClass.classLoader!!.getResource("garden.txt")!!.readText().trim().split("# ").filter { it.isNotBlank() }; assertEquals(5, scenes.size)
+        for (scene in scenes) {
+            val lines = scene.trim().lines(); val head = lines[0].split(' '); val decor = head[2].split(',').map { when (it) { "roses" -> "flowers"; "palm-pot" -> "palm"; else -> it } }.toSet()
+            val laid = meadow.laid(head[0].toInt(), head[1].toFloat(), decor, head[3] == "night", head[4].toFloat(), head[5].toFloat()); assertEquals(lines[0], lines.size - 1, laid.size)
+            lines.drop(1).zip(laid).forEach { (line, l) -> val told = line.split(' '); assertEquals(told[0], l.picture.name); assertEquals(line, told[1].toFloat(), l.x, 0.05f); assertEquals(line, told[2].toFloat(), l.y, 0.05f); assertEquals(line, told[3].toFloat(), l.scale, 0.0002f); assertEquals(line, told[4].toFloat(), l.veil, 0.0005f) }
+        }
+    }
+    @Test fun theGardensColoursAndItsSky() {
+        assertNull(meadow.tone(0f, false)); val day = meadow.tone(0.15f, false)!!; assertEquals(0.85f, day[0], 0.001f); assertEquals(0f, day[1], 0.001f); assertEquals(0.15f * 0.7f * 255f, day[4], 0.05f); assertEquals(1f, day[18], 0f)
+        // By night a grey keeps its share of the night's own blue, and nothing grows lighter.
+        val night = meadow.tone(0f, true)!!; assertEquals(0.33f, night[0] + night[1] + night[2], 0.001f); assertEquals(0.5f, night[5] + night[6] + night[7], 0.001f); assertEquals(0.83f, night[10] + night[11] + night[12], 0.001f); assertEquals(0f, night[4], 0f)
+        assertEquals(0.15f, airAt(0.40f), 0.0001f); assertEquals(0f, airAt(0.80f), 0f)
+        // The horizon is at the same share of the picture on every screen, and white words end over the deep of the sky wherever they are not large.
+        for ((w, h) in listOf(390f to 548f, 360f to 382f, 768f to 634f, 1024f to 441f)) assertEquals(0.335f, groundShare(h * 0.335f, w, h), 0.001f)
+        for ((screen, words) in listOf((393f to 851f) to 121f, (393f to 851f) to 144f, (360f to 640f) to 121f, (768f to 1024f) to 121f)) { val (high, down) = gardenRoom(words, screen.second * 0.65f, screen.first) { it * 0.29f }; val share = groundShare(words - down, screen.first, high); assertTrue("$screen: $share, $high, $down", share <= 0.2f && high + down <= screen.second * 0.71f) }
+        assertEquals(0f, skyShade(0.1f), 0f); assertTrue(skyShade(0.195f) in 0.5f..0.56f && skyShade(0.5f) in 0.7f..0.75f && skyShade(0.18f) < skyShade(0.21f))
     }
     @Test fun whatIsApprovedIsSaid() {
         fun command(days: String) = """{"type":"command","name":"approvePlans","args":["s",[$days],"by"]}"""

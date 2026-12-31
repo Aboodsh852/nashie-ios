@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 
 /*
  * «بستاني» in three dimensions. The scene (garden-scene/scene.js, packed as assets/garden.html) is drawn on the phone and
- * needs no network; everything written or pressed around it is native. A phone that cannot draw it keeps the drawn garden (Garden.kt).
+ * needs no network; everything written or pressed around it is native. A phone that cannot draw it keeps the garden of his own tab (RealGarden.kt).
  */
 private val SPECIES = listOf("زيتون", "تين", "رمّان", "نخلة", "عنب")
 /** Juz 30 is an olive, 29 a fig, and so on round the five, as on the site. */
@@ -118,7 +118,7 @@ fun juzStanding(juz: Int, held: Int, part: Double, girl: Boolean): String = when
                 }, "Garden")
                 // The scene never leaves the app.
                 webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                    // The phone took back the memory the scene is drawn in: the drawn garden stands in its place, and the app stays.
+                    // The phone took back the memory the scene is drawn in: the garden of his own tab stands in its place, and the app stays.
                     override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { failed = true; return true }
                 }
                 // A finger on the garden turns it; the page around it does not take the gesture.
@@ -127,7 +127,7 @@ fun juzStanding(juz: Int, held: Int, part: Double, girl: Boolean): String = when
                 view = this; onView(this)
             }
         }, Modifier.fillMaxSize().semantics { contentDescription = "بستانٌ ثلاثيّ الأبعاد فيه ${(b.i("juz") ?: 0).ar()} من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها." }, onRelease = { onView(null); view = null; it.removeJavascriptInterface("Garden"); it.destroy() })
-        // Until the first frame is drawn, and on a phone that cannot draw it, the drawn garden.
-        AnimatedVisibility(!drawn || failed, enter = fadeIn(), exit = fadeOut(tween(700))) { StillGarden(b, Modifier.fillMaxSize()) }
+        // Until the first frame is drawn, and on a phone that cannot draw it, the garden of his own tab.
+        AnimatedVisibility(!drawn || failed, enter = fadeIn(), exit = fadeOut(tween(700))) { StillGarden(b, failed, Modifier.fillMaxSize()) }
     }
 }

@@ -70,9 +70,10 @@ class NashieApp : Application(), androidx.work.Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         Api.init(this); AppLook.init(this); Mine.start(this)
-        Api.onLeave = { Mine.forget(this) }
+        Api.onLeave = { Mine.forget(this); Gardens.forget() }
         Api.background.launch(Dispatchers.Default) { Arts.warm(this@NashieApp) }
     }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); Gardens.trim() }
     /** The quarter-hourly look is set up only when someone asks for it, not at every opening (see the manifest). */
     override val workManagerConfiguration: androidx.work.Configuration get() = androidx.work.Configuration.Builder().build()
 }

@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /*
- * The site's own drawings (assets/art.json) and the garden's trees (assets/trees.json), drawn as curves: sharp at any size. A name that is not in the file draws
+ * The site's own drawings (assets/art.json) and the little trees of a child's file (assets/trees.json), drawn as curves: sharp at any size. A name that is not in the file draws
  * nothing. They stand on a pale ground by day and by night, for white caps and dark clothes are both in them.
  */
 class Curve(val path: Path, val fill: Color?, val ink: Color?, val width: Float, val fade: Float, val clip: Path?, val dash: FloatArray?)
@@ -75,7 +75,8 @@ object Arts {
         val role = roleOf(shell)
         if (role == "student") of(context, named("student-boy", shell.b("girl")))
         if (role == "parent") { of(context, "welcome-family"); of(context, "welcome-family-girl") }
-        if (role == "student" || role == "parent") runCatching { all(context).keySet().filter { it.startsWith("tree-") }.forEach { of(context, it) } }
+        if (role == "student") runCatching { Gardens.book(context) }
+        if (role == "parent") runCatching { all(context).keySet().filter { it.startsWith("tree-") }.forEach { of(context, it) } }
         if (role == "student" || role == "staff") runCatching { all(context).keySet().filter { it.startsWith("mate-") || it.startsWith("halaqa-") && it != "halaqa-girls" }.forEach { of(context, it) } }
     }
     /** The drawing if it was read already: it is on the screen from the first frame. */

@@ -967,7 +967,7 @@ class CaptureTest {
         return Seen(name, id, screen.s("title") ?: "", edit(drawn(id, screen, emptySet()).map { it.deepCopy() }))
     }
     /** Screens of one role, one after another, each over the tab it belongs to. */
-    private fun inner(role: String, set: String, list: List<Seen>, qualifiers: String = phone, letters: Float = 1f, away: Boolean = false, look: (String) -> Unit = {}) {
+    private fun inner(role: String, set: String, list: List<Seen>, qualifiers: String = phone, letters: Float = 1f, away: Boolean = false, rests: () -> Boolean = { true }, look: (String) -> Unit = {}) {
         Studio.role = role; RuntimeEnvironment.setQualifiers(qualifiers); if (letters != 1f) RuntimeEnvironment.setFontScale(letters)
         val shell = Studio.screen("home").o("shell")!!; val tabs = shell.a("tabs").mapNotNull { it.s("id") }; val nav = Nav(tabs.first()); var shown by mutableStateOf(list[0])
         fun open(s: Seen) { if (s.id in tabs) { nav.tab = s.id; nav.stacks[s.id] = listOf(Route(s.id)) } else { nav.tab = tabs.last(); nav.stacks[nav.tab] = listOf(Route(nav.tab), Route(s.id)) } }
@@ -978,24 +978,48 @@ class CaptureTest {
                 Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { DockFrame(nav, shell) { key(shown) { Inside(shown.id, shown.blocks, shown.title, shown.error) } } }
             } }
         }
-        for (s in list) { compose.runOnUiThread { open(s); shown = s }; repeat(40) { tick() }; if (away) assertTrue("${s.name}: no word that there is no network", visible("بلا اتصال") || s.error != null); shot(set, s.name); look(s.name) }
+        for (s in list) { compose.runOnUiThread { open(s); shown = s }; repeat(40) { tick() }; if (!rests()) settle("${s.name} comes to rest", ready = rests); if (away) assertTrue("${s.name}: no word that there is no network", visible("بلا اتصال") || s.error != null); shot(set, s.name); look(s.name) }
         Studio.down = false; Api.back(); finish()
     }
     private fun List<JsonObject>.with(type: String, edit: JsonObject.() -> Unit): List<JsonObject> = map { if (it.s("type") == type) it.apply(edit) else it }
     private fun gardenOf(role: String, juz: Int, part: Double, vararg decor: String, more: List<JsonObject> = emptyList()): Seen = seen(role, "garden-%02d".format(juz) + if (decor.isEmpty()) "" else "-bought", "garden") { all -> all.with("garden") { addProperty("juz", juz); addProperty("part", part); add("decor", com.google.gson.JsonArray().apply { decor.forEach { add(it) } }) } + more }
     private fun gardens(role: String): List<Seen> = listOf(gardenOf(role, 0, 0.3), gardenOf(role, 1, 0.12), gardenOf(role, 4, 0.47), gardenOf(role, 7, 0.6), gardenOf(role, 14, 0.8), gardenOf(role, 15, 0.9), gardenOf(role, 22, 0.35), gardenOf(role, 30, 0.0))
-    @Test fun gardensByDay() = inner("student", "inner-garden", gardens("student") + gardenOf("student", 4, 0.47, "flowers", "lantern", "bench", "birds", "palm", "fountain", "stream", "arch", "well", "kite", "sign", "moon", "stars", more = listOf(json("""{"type":"chest","title":"صندوق الكرم ينتظرك","text":"أتممت يوماً بكلّ مهامّه؛ افتحه لترى ما فيه.","action":{"type":"command","name":"openChest","args":[]}}"""), json("""{"type":"meter","label":"موسم السقيا","value":40,"max":100,"text":"بقي ١٢ يوماً","tone":"blue"}""")))) { name ->
+    private val everything = arrayOf("flowers", "lantern", "bench", "birds", "palm", "fountain", "stream", "arch", "well", "kite", "sign", "moon", "stars")
+    /** The real garden is read, laid and grown before its picture is taken; its white words are read against the sky behind them, and nothing of it is left out. */
+    private fun meadows(role: String, set: String, list: List<Seen>, qualifiers: String = phone, letters: Float = 1f, away: Boolean = false, look: (String) -> Unit = {}) = inner(role, set, list, qualifiers, letters, away, { Gardens.resting }) { name ->
+        assertTrue("$name: the garden was not laid", Gardens.last() != null)
+        val image = picture(); val words = listOf("بستاني", "منه", "الجزء الأوّل", "بارك الله", "بلا اتصال", "حفظت", "الأولى", "ثلاثون")
+        for (word in words) compose.onAllNodesWithText(word, substring = true, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.bottom < image.height * 0.33f && it.height > 0f }.forEach { at ->
+            // The lightest of what is round the word, a little off its letters.
+            val y = listOf(at.top + 3, at.center.y, at.bottom - 3).map { it.toInt().coerceIn(0, image.height - 1) }; val x = listOf(at.left - 5, at.left - 12, at.right + 5).map { it.toInt().coerceIn(0, image.width - 1) }
+            val behind = x.flatMap { px -> y.map { py -> light(image.getPixel(px, py)) } }.max(); val clear = 1.05 / (behind + 0.05)
+            assertTrue("$set $name: «$word» is read at ${"%.2f".format(clear)}", clear >= 4.5)
+        }
+        look(name)
+    }
+    @Test fun gardensByDay() = meadows("student", "inner-garden", gardens("student") + gardenOf("student", 4, 0.47, *everything, more = listOf(json("""{"type":"chest","title":"صندوق الكرم ينتظرك","text":"أتممت يوماً بكلّ مهامّه؛ افتحه لترى ما فيه.","action":{"type":"command","name":"openChest","args":[]}}"""), json("""{"type":"meter","label":"موسم السقيا","value":40,"max":100,"text":"بقي ١٢ يوماً","tone":"blue"}""")))) { name ->
         assertTrue(name, visible(mapOf("garden-00" to "بذرتك الأولى تنمو", "garden-01" to "جزءٌ واحدٌ حفظتَه", "garden-04" to "أربعة أجزاءٍ حفظتَها", "garden-30" to "بارك الله لك فيها", "garden-04-bought" to "افتح الصندوق")[name] ?: "حفظتَها") && visible("البذرة"))
-        assertTrue("$name: what he bought is not told", visible("وسماءٌ مرصّعة، تراها في بستانك المجسّم") == (name == "garden-04-bought"))
+        assertTrue("$name: what is seen by night is not told", visible("تراهما في بستانك ليلاً") == (name == "garden-04-bought"))
         if (name == "garden-04") { assertTrue("a tree does not say its juz", described("الجزء ٢٧، نخلة") && described("الجزء ٢٦ · ٤٧٪، تنمو الآن")); touch("الجزء ٢٧، نخلة"); assertTrue(visible("الجزء ٢٧ · نخلة")); shot("inner-garden", "garden-04-touched") }
     }
-    @Test fun gardensByNight() = inner("student", "inner-garden-night", listOf(gardenOf("student", 0, 0.3), gardenOf("student", 4, 0.47), gardenOf("student", 15, 0.9), gardenOf("student", 30, 0.0)), night)
-    @Test fun gardensOfAGirl() = inner("student-girl", "inner-garden-girl", listOf(gardenOf("student-girl", 4, 0.47), gardenOf("student-girl", 15, 0.9), gardenOf("student-girl", 30, 0.0))) { name -> assertTrue(name, visible("حفظتِها") || visible("بارك الله لكِ فيها")); assertTrue(visible("تجوّلي في البستان")) }
-    @Test fun gardensLittle() = inner("student", "inner-garden-little", listOf(gardenOf("student", 0, 0.3), gardenOf("student", 1, 0.12), gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), little)
-    @Test fun gardensInLargeLetters() = inner("student", "inner-garden-large", listOf(gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), little, 1.3f)
-    @Test fun gardenOnATablet() = inner("student", "inner-garden-tablet", listOf(gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), "w820dp-h1180dp-mdpi")
-    @Test fun gardenWithoutANetwork() = inner("student", "inner-garden-away", listOf(gardenOf("student", 4, 0.47)), away = true)
-    @Test fun gardenToWalkIn() { Studio.role = "student"; val garden = Studio.screen("garden").o("screen")!!.a("blocks").first { it.s("type") == "garden" }; place("student", Route("walk", native = garden, kind = "walk")); assertTrue(visible("٤ من ٣٠ جزءاً")); shot("inner-garden", "walk"); finish() }
+    @Test fun gardensByNight() = meadows("student", "inner-garden-night", listOf(gardenOf("student", 0, 0.3), gardenOf("student", 1, 0.6), gardenOf("student", 4, 0.47), gardenOf("student", 15, 0.9), gardenOf("student", 30, 0.0), gardenOf("student", 4, 0.47, *everything)), night) { assertTrue(!visible("ليلاً")) }
+    @Test fun gardensOfAGirl() = meadows("student-girl", "inner-garden-girl", listOf(gardenOf("student-girl", 4, 0.47), gardenOf("student-girl", 15, 0.9), gardenOf("student-girl", 30, 0.0), gardenOf("student-girl", 7, 0.6, *everything))) { name -> assertTrue(name, visible("حفظتِها") || visible("بارك الله لكِ فيها")); assertTrue(visible("تجوّلي في البستان")) }
+    @Test fun gardensLittle() = meadows("student", "inner-garden-little", listOf(gardenOf("student", 0, 0.3), gardenOf("student", 1, 0.12), gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0), gardenOf("student", 4, 0.47, *everything)), little)
+    @Test fun gardensInLargeLetters() = meadows("student", "inner-garden-large", listOf(gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), little, 1.3f)
+    @Test fun gardensInTheLargest() = meadows("student", "inner-garden-largest", listOf(gardenOf("student", 4, 0.47)), phone, 1.6f)
+    @Test fun gardenOnATablet() = meadows("student", "inner-garden-tablet", listOf(gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0), gardenOf("student", 4, 0.47, *everything)), "w768dp-h1024dp-mdpi")
+    @Test fun gardenOnATabletOnItsSide() = meadows("student", "inner-garden-side", listOf(gardenOf("student", 15, 0.9)), "w1024dp-h768dp-land-mdpi")
+    @Test fun gardenWithoutANetwork() = meadows("student", "inner-garden-away", listOf(gardenOf("student", 4, 0.47)), away = true)
+    /** The ground is there before the trees; opened again, the garden is whole from its first frame, and nothing is read anew. */
+    @Test fun gardenOpensWholeTheSecondTime() {
+        val s = gardenOf("student", 4, 0.47); RuntimeEnvironment.setQualifiers(phone); Studio.role = "student"; val shell = Studio.screen("home").o("shell")!!; val nav = Nav("garden"); var here by mutableStateOf(true); Gardens.forget()
+        compose.mainClock.autoAdvance = false
+        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav, LocalShell provides shell) { DockFrame(nav, shell) { if (here) Inside(s.id, s.blocks, s.title) } } } }
+        repeat(8) { tick() }; shot("inner-garden", "first-1"); settle("the first garden", ready = { Gardens.resting && Gardens.last() != null }); val first = Gardens.last(); shot("inner-garden", "first-2")
+        compose.runOnUiThread { here = false }; repeat(6) { tick() }; assertTrue("he only left it for a moment", Gardens.last() === first)
+        compose.runOnUiThread { here = true }; repeat(3) { tick() }; assertTrue("it was made anew", Gardens.last() === first && Gardens.resting); shot("inner-garden", "second"); finish()
+    }
+    @Test fun gardenToWalkIn() { Studio.role = "student"; val garden = Studio.screen("garden").o("screen")!!.a("blocks").first { it.s("type") == "garden" }; place("student", Route("walk", native = garden, kind = "walk")); settle("the garden in its place") { Gardens.resting }; assertTrue(visible("٤ من ٣٠ جزءاً")); shot("inner-garden", "walk"); finish() }
 
     private fun studentScreens(role: String): List<Seen> { val id = if (role == "student") "NSH-1004" else "NSH-1003"
         return listOf(seen(role, "medals", "medals|student=$id"), seen(role, "medals-none", "medals|student=$id") { all -> all.with("rows") { a("rows").forEach { it.addProperty("tone", "muted"); it.remove("trailing") } } }, seen(role, "market", "market|student=$id"), seen(role, "market-empty", "market|corner=family"), seen(role, "market-poor", "market|student=$id") { all -> all.with("stats") { a("items")[0].addProperty("value", "٦") }.with("rows") { a("rows").forEach { it.remove("action") } } }, seen(role, "account", "account")) }

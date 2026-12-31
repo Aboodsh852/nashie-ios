@@ -376,7 +376,7 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
 /**
  * A sky with its page, which scrolls. [place] names it, so that it rises only the first time; [crest] is the top of the hill,
  * where the button's middle is; [title] is what the slim bar says, and with none there is no bar. [waits]: nothing has come
- * yet, and the button is only its place. [full]: what is in the sky is as wide as the screen, on a wide one too.
+ * yet, and the button is only its place. [full]: what is in the sky is as wide as the screen, on a wide one too, and is a picture: it goes under the page as it is.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun SkyPage(
@@ -400,7 +400,7 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
     val body: @Composable () -> Unit = {
         Layout({
             Box(Modifier.graphicsLayer { translationY = if (still) 0f else scroll.value * 0.5f; clip = true }.skyed(air)) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (still) 1f else (1f - scroll.value / (260 * unit)).coerceIn(0f, 1f) }, Alignment.TopCenter) { Box(Modifier.width(if (full) room.width else room.box).fillMaxHeight()) { sky(entrance) } }
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (still || full) 1f else (1f - scroll.value / (260 * unit)).coerceIn(0f, 1f) }, Alignment.TopCenter) { Box(Modifier.width(if (full) room.width else room.box).fillMaxHeight()) { sky(entrance) } }
             }
             Box(Modifier.graphicsLayer { translationY = (1f - entrance.page.value) * 24.dp.toPx() }.hilled(air.page, room.depth))
             Column(Modifier.graphicsLayer { translationY = (1f - entrance.page.value) * 24.dp.toPx() }.padding(horizontal = 24.dp)) {
