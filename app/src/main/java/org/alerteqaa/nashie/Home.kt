@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -131,12 +130,14 @@ fun atHome(nav: Nav, shell: JsonObject?): Boolean = nav.stack.size == 1 && nav.s
     Head(head.s("title") ?: "", sub, top, way?.s("label")) { run.perform(way?.o("action")) }
 }
 /** «اعرض الباقي (٣)», as it is said to a boy and to a girl. */
-@Composable private fun restSaid(count: Int): String = (if (LocalShell.current?.b("girl") == true) "اعرضي الباقي (" else "اعرض الباقي (") + count.ar() + ")"
+/** Without a network the greeting's own line says so, as the sky of every screen does. */
+@Composable private fun greeting(room: Room, usual: String): String { val online by Api.online.collectAsState(); val ruler = rememberRuler(); return if (online) usual else if (ruler.wide(AWAY, plex(15, 24, FontWeight.Medium)) <= room.beside()) AWAY else "بلا اتصال" }
+@Composable internal fun restSaid(count: Int): String = (if (LocalShell.current?.b("girl") == true) "اعرضي الباقي (" else "اعرض الباقي (") + count.ar() + ")"
 @Composable internal fun Onward() { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = LocalPalette.current.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp)) }
-@Composable private fun Letter(letter: String, girl: Boolean) { val p = LocalPalette.current; val air = airs(p); Box(Modifier.size(46.dp).clip(CircleShape).background(if (girl) air.greenSoft else air.soft2), Alignment.Center) { Words(letter, color = if (girl) p.head else p.accent, style = plex(18, 28, FontWeight.Bold)) } }
+@Composable internal fun Letter(letter: String, girl: Boolean) { val p = LocalPalette.current; val air = airs(p); Box(Modifier.size(46.dp).clip(CircleShape).background(if (girl) air.greenSoft else air.soft2), Alignment.Center) { Words(letter, color = if (girl) p.head else p.accent, style = plex(18, 28, FontWeight.Bold)) } }
 
 /** The choices of a row on one quiet track; the chosen one is filled, and what it is filled with says which it is. */
-@Composable private fun Track(choices: List<JsonObject>, beside: Boolean, modifier: Modifier, onChoose: (JsonObject) -> Unit) {
+@Composable internal fun Track(choices: List<JsonObject>, beside: Boolean, modifier: Modifier, onChoose: (JsonObject) -> Unit) {
     val p = LocalPalette.current; val air = airs(p)
     Row(modifier.clip(RoundedCornerShape(16.dp)).background(air.soft).padding(horizontal = 3.dp)) {
         choices.forEachIndexed { i, choice ->
@@ -343,7 +344,7 @@ internal fun Ruler.planPortion(room: Room, greeted: Dp, eyebrow: String, portion
     // Nothing is open to whoever is not accepted yet: the only sky with no button.
     val closed = hero == null && empty != null
     val known = shell?.has("girl") == true || hero?.has("girl") == true; val art = Arts.named("student-boy", girl)
-    val said = ruler.greeted(room, hero?.s("title") ?: "السلام عليكم يا", hero?.s("name") ?: shell?.s("name") ?: "", hero?.s("pill")?.takeIf { it.isNotBlank() }, together = room.small)
+    val usual = hero?.s("title") ?: "السلام عليكم يا"; val greet = greeting(room, usual); val said = ruler.greeted(room, greet, hero?.s("name") ?: shell?.s("name") ?: "", hero?.s("pill")?.takeIf { it.isNotBlank() }, together = room.small && greet == usual)
     val nameFoot = room.top + 7.dp + said.high
     val primary = steps?.o("primary"); val second = steps?.o("secondary"); val prize = verdict?.o("action"); val ready = steps?.s("ready")
     val challenge = { nav.push(challengeRoute(steps)) }
@@ -566,7 +567,7 @@ private fun rowOf(id: String, title: String, sub: String?, icon: String, tone: S
 @Composable private fun ParentHome(room: Room, route: Route, rev: Int?, blocks: List<JsonObject>, refreshing: Boolean, onRefresh: () -> Unit) {
     val nav = LocalNav.current; val run = LocalRunner.current; val shell = LocalShell.current; val ruler = rememberRuler()
     val read = remember(blocks) { ParentRead(blocks) }; val girl = read.daughter == true; val hero = read.hero
-    val full = shell?.s("name") ?: ""; val greet = "${hero?.s("title") ?: "السلام عليكم،"} ${hero?.s("name") ?: full.substringBefore(' ')}"
+    val full = shell?.s("name") ?: ""; val greet = greeting(room, "${hero?.s("title") ?: "السلام عليكم،"} ${hero?.s("name") ?: full.substringBefore(' ')}")
     val accepted = read.stages == null && read.empty == null
     val tabs = shell?.a("tabs")?.mapNotNull { it.s("id") } ?: emptyList()
     val params = remember(route.params) { route.params.filterKeys { it == "student" } }
@@ -753,7 +754,7 @@ private class StaffRead(blocks: List<JsonObject>) {
     val teacher = calledBy(read.hero?.s("name"), shell?.s("name")) ?: shell?.s("name") ?: ""; val options = read.filter?.a("options") ?: emptyList()
     val hello = read.hero?.s("title") ?: "السلام عليكم،"
     val names = remember(read, teacher, nav) { if (options.isEmpty()) listOf(NameTab("", teacher, "", true) { }) else options.map { o -> NameTab(o.s("value") ?: "", o.s("label") ?: "", (o.i("badge") ?: 0).let { if (it > 0) it.ar() else "" }, o.s("value") == read.filter?.s("value")) { nav.replaceParam(read.filter?.s("key") ?: "halaqa", o.s("value") ?: "") } } }
-    val greet = if (options.isEmpty()) hello.trim().removeSuffix("،") else "$hello $teacher"
+    val greet = greeting(room, if (options.isEmpty()) hello.trim().removeSuffix("،") else "$hello $teacher")
     val wide = if (room.low) 240.dp else minOf(336.dp, room.box - 24.dp); val u = wide / 652f; val high = HomeScene.highAt(wide)
     val emptyWords = if (none) ruler.high(read.empty?.s("title") ?: "", plex(26, 38, FontWeight.Bold), room.box - 48.dp) + ruler.high(read.empty?.s("text") ?: "", plex(16, 26, FontWeight.Medium), room.box - 48.dp) + 8.dp else 0.dp
     val crest = maxOf(room.top + if (room.low) 300.dp else 399.dp, room.top + 7.dp + ruler.namesHigh(greet, names, room) + 6.dp + emptyWords + high + 34.dp + room.lift); val top = crest - 34.dp - room.lift - high
@@ -802,7 +803,7 @@ private class StaffRead(blocks: List<JsonObject>) {
     val action = read.head?.o("action")?.takeIf { !asked && waits }; val open = rows.any(::attends)
     Head(read.head?.s("title") ?: if (girls) "طالبات الحلقة" else "طلاب الحلقة", if (open) rollSaid(seats) else if (read.closed) read.note?.s("text") else null, top = if (quiet) 14.dp else 26.dp, action = action?.s("label")) { run.perform(action?.o("action")) }
     val hint = read.roll?.s("searchable") ?: if (rows.size > 8) "ابحث عن طالب" else null
-    if (hint != null) { Spacer(Modifier.height(12.dp)); Field(query, { query = it }, hint, trailing = { Icon(Icons.Outlined.Search, null, tint = p.accent) }) }
+    if (hint != null) { Spacer(Modifier.height(12.dp)); SearchField(query, hint) { query = it } }
     val found = if (query.isBlank()) rows else rows.filter { (it.s("title") + " " + it.s("sub")).contains(query.trim()) }
     val shown = if (all || query.isNotBlank() || found.size <= 14) found else found.take(12)
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -841,7 +842,7 @@ private class AdminRead(blocks: List<JsonObject>) {
 @Composable private fun AdminHome(room: Room, place: String, blocks: List<JsonObject>, refreshing: Boolean, onRefresh: () -> Unit) {
     val nav = LocalNav.current; val shell = LocalShell.current; val ruler = rememberRuler()
     val read = remember(blocks) { AdminRead(blocks) }; val tabs = shell?.a("tabs") ?: emptyList()
-    val said = ruler.greeted(room, read.hero?.s("title") ?: "إدارة", read.hero?.s("name") ?: "ناشئ وناشئة", read.hero?.s("pill"))
+    val said = ruler.greeted(room, greeting(room, read.hero?.s("title") ?: "إدارة"), read.hero?.s("name") ?: "ناشئ وناشئة", read.hero?.s("pill"))
     val waiting = tabs.firstOrNull { it.s("id") == "applications" }?.i("badge") ?: numberIn(read.requests?.s("value")) ?: 0
     val act = if (waiting > 0 && tabs.any { it.s("id") == "applications" }) Act(waitingSaid(waiting), "inbox", "الطلبات") { nav.select("applications") } else if (tabs.any { it.s("id") == "halaqas" }) Act("انظر في الحلقات", "halaqa", "الحلقات") { nav.select("halaqas") } else null
     val sitting = read.came != null; val on = numberIn(read.came?.s("value")) ?: 0; val of = numberIn(read.came?.s("of")) ?: numberIn(read.students?.s("value")) ?: 0

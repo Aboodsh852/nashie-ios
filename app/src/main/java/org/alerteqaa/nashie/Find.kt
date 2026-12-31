@@ -155,30 +155,28 @@ fun Nav.toPage(shell: JsonObject?, page: Int, verse: Int) {
         value = withContext(Dispatchers.Default) { runCatching { Finder.search(Finder.book(context), text) }.getOrDefault(emptyList()) }
     }
     val open: (Int, Int) -> Unit = { page, verse -> focus.clearFocus(); Finder.remember(context, text); nav.toPage(shell, page, verse) }
-    Column(Modifier.fillMaxSize().brandPage(p).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        TopBar(if (girl) "ابحثي في القرآن" else "ابحث في القرآن") { nav.pop() }
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-            Field(text, { text = it }, "كلمةٌ من آية، أو سورةٌ ورقم", ime = ImeAction.Done, onDone = { focus.clearFocus() }, trailing = {
-                if (text.isEmpty()) Icon(Icons.Outlined.Search, null, tint = p.accent) else IconButton({ text = "" }) { Icon(Icons.Outlined.Close, "مسح ما كُتب", tint = p.muted) }
-            }, modifier = Modifier.padding(horizontal = 18.dp))
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    SkyHost { room -> SkyOver(room, room.top + 65.dp, QUIET_DEPTH, { BackTo(room, if (girl) "ابحثي في القرآن" else "ابحث في القرآن") { nav.pop() } }) {
+        Column(Modifier.fillMaxSize().padding(top = QUIET_DEPTH).imePadding()) {
+            SearchField(text, "كلمةٌ من آية، أو سورةٌ ورقم", Modifier.padding(horizontal = 24.dp)) { text = it }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 30.dp + foot), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val list = found
                 if (text.isBlank()) {
                     if (before.isNotEmpty()) item { Suggestions(if (girl) "بحثتِ عنه من قبل" else "بحثت عنه من قبل", before.map { it to null }) { text = it } }
                     item { Suggestions(if (girl) "جرّبي مثلاً" else "جرّب مثلاً", EXAMPLES) { text = it } }
                     return@LazyColumn
                 }
-                if (places.isNotEmpty()) item { WhiteCard(padding = 0.dp) { places.forEach { spot -> SpotLine(spot) { open(spot.page, spot.verse) } } } }
+                if (places.isNotEmpty()) item { Column(Modifier.fillMaxWidth()) { places.forEach { spot -> SpotLine(spot) { open(spot.page, spot.verse) } } } }
                 if (list == null) { item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = p.accent, strokeWidth = 2.dp) } }; return@LazyColumn }
                 // One letter alone has not been looked for yet: it is not said that it was not found.
                 if (list.isEmpty()) { if (places.isEmpty() && text.trim().length > 1 && Finder.fold(text).length != 1) item { NotFound(girl) }; return@LazyColumn }
                 val verses = list.groupBy { it.code }.toList()
                 item { Text(if (!list[0].near) ayahsSaid(verses.size, list.size >= 300) else "أقرب ما وجدنا", Modifier.padding(start = 6.dp, top = 4.dp), color = p.greenInk, style = MaterialTheme.typography.titleSmall) }
                 items(verses.take(shown), key = { it.first }) { (code, places) -> FoundCard(code, places) { open(pageOf(code), code) } }
-                if (verses.size > shown) item { BrandButton("المزيد", Modifier.fillMaxWidth(), style = "soft") { shown += 20 } }
+                if (verses.size > shown) item { SoftButton("المزيد") { shown += 20 } }
             }
         }
-    }
+    } }
 }
 private val EXAMPLES = listOf("فبأي آلاء ربكما" to "كلماتٌ من آية، بلا تشكيل", "الكهف ١٠" to "سورةٌ ورقم آية", "صفحة ٣٠٠" to "صفحةٌ أو جزءٌ برقمه")
 /** «في آيةٍ واحدة», «في آيتين», «في ٣ آيات», «في ١٢ آيةً». */
@@ -186,10 +184,10 @@ fun ayahsSaid(n: Int, more: Boolean): String = "في " + counted(n, "آيةٍ و
 
 @Composable private fun Suggestions(title: String, lines: List<Pair<String, String?>>, pick: (String) -> Unit) {
     val p = LocalPalette.current
-    WhiteCard(padding = 0.dp) {
-        Text(title, Modifier.padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 4.dp), color = p.greenInk, style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.fillMaxWidth()) {
+        Head(title, top = 8.dp)
         lines.forEach { (text, sub) ->
-            Row(Modifier.fillMaxWidth().pressable { pick(text) }.heightIn(min = 52.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().pressable { pick(text) }.heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(text, color = p.head, style = MaterialTheme.typography.titleMedium); if (sub != null) Text(sub, color = p.muted, style = MaterialTheme.typography.bodySmall) }
                 Icon(Icons.Outlined.Search, null, tint = p.accent, modifier = Modifier.size(20.dp))
             }
@@ -199,7 +197,7 @@ fun ayahsSaid(n: Int, more: Boolean): String = "في " + counted(n, "آيةٍ و
 }
 @Composable private fun SpotLine(spot: Spot, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().pressable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().pressable(onClick = onClick).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile("mushaf", "green", 42.dp); Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Text(spot.label, color = p.head, style = MaterialTheme.typography.titleMedium); Text("صفحة ${spot.page.ar()}", color = p.muted, style = MaterialTheme.typography.bodySmall) }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.size(22.dp))
@@ -208,7 +206,7 @@ fun ayahsSaid(n: Int, more: Boolean): String = "في " + counted(n, "آيةٍ و
 @Composable private fun NotFound(girl: Boolean) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        ArtCard("mushaf-stand", Modifier.size(170.dp, 126.dp))
+        Cut("mushaf-stand", Modifier.size(150.dp, 121.dp))
         Text(if (girl) "لم نجدها. جرّبي كلمةً واحدة من الآية." else "لم نجدها. جرّب كلمةً واحدة من الآية.", Modifier.padding(top = 16.dp), color = p.head, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     }
 }
@@ -221,7 +219,8 @@ fun ayahsSaid(n: Int, more: Boolean): String = "في " + counted(n, "آيةٍ و
     var missing by remember(code) { mutableStateOf(false) }
     // With no network it is asked for again by itself while the card is seen, as the card says.
     LaunchedEffect(code) { while (page == null) { page = runCatching { MushafStore.load(context, number) }.getOrNull(); missing = page == null; if (missing) delay(6000) } }
-    WhiteCard(Modifier.pressable(onClick = onClick)) {
+    val line = airs(p).line
+    Column(Modifier.fillMaxWidth().pressable(onClick = onClick).drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }.padding(top = 6.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${SURAHS[code / 1000 - 1]} ${(code % 1000).ar()} · صفحة ${number.ar()}", Modifier.weight(1f), color = p.accent, style = MaterialTheme.typography.titleSmall)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.size(20.dp))

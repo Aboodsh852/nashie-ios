@@ -38,7 +38,7 @@ private val OPENINGS = listOf(
     val p = LocalPalette.current; val scope = rememberCoroutineScope()
     val pager = rememberPagerState(initialPage = start) { OPENINGS.size }
     val last = pager.currentPage == OPENINGS.lastIndex
-    Column(Modifier.fillMaxSize().brandPage(p).systemBarsPadding().padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(airs(p).page).systemBarsPadding().padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
             Box(Modifier.clip(CircleShape).pressable(onClick = done).heightIn(min = 48.dp).padding(horizontal = 18.dp), Alignment.Center) { Text("تخطَّ", color = p.muted, style = MaterialTheme.typography.labelLarge) }
         }

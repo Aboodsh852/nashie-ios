@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
@@ -229,29 +232,25 @@ fun ringsSaid(now: ZonedDateTime, at: ZonedDateTime?): String = if (at == null) 
     }
     val asker = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = Notices.allowed(context) }
     val permit = { if (!Notices.allowed(context) && Build.VERSION.SDK_INT >= 33) asker.launch(Manifest.permission.POST_NOTIFICATIONS); allowed = Notices.allowed(context) }
-    Column(Modifier.fillMaxSize().brandPage(p), horizontalAlignment = Alignment.CenterHorizontally) {
-        TopBar("التذكير") { nav.pop() }
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WhiteCard {
-                SwitchLine(Remind.ask(shell), if (plan.on) ringsSaid(ZonedDateTime.now(), Remind.next(ZonedDateTime.now(), plan.days, plan.minute)) else "يرنّ على هذا الهاتف، ولو بلا شبكة", plan.on, "bell") { on -> keep(Reminder(on, plan.days, plan.minute)); if (on) permit() }
-                AnimatedVisibility(plan.on) {
-                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.tint).pressable { choosing = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("الساعة", Modifier.weight(1f), color = p.muted, style = MaterialTheme.typography.titleSmall); Text(hourSaid(plan.minute), color = p.accent, style = MaterialTheme.typography.titleLarge)
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DAYS.forEach { (day, name) ->
-                                val on = day in plan.days
-                                Box(Modifier.clip(CircleShape).background(if (on) Brand.blue else p.card).border(1.dp, if (on) Brand.blue else p.line, CircleShape).toggleable(on, role = Role.Checkbox) { if (on && plan.days.size == 1) toast(if (girl) "اختاري يوماً واحداً على الأقل" else "اختر يوماً واحداً على الأقل") else keep(Reminder(plan.on, if (on) plan.days - day else plan.days + day, plan.minute)) }.heightIn(min = 44.dp).padding(horizontal = 15.dp), Alignment.Center) { Text(name, color = if (on) Color.White else p.ink, style = MaterialTheme.typography.labelLarge) }
-                            }
-                        }
+    val air = airs(p)
+    QuietPage("التذكير", { nav.pop() }) {
+        SwitchLine(Remind.ask(shell), if (plan.on) ringsSaid(ZonedDateTime.now(), Remind.next(ZonedDateTime.now(), plan.days, plan.minute)) else "يرنّ على هذا الهاتف، ولو بلا شبكة", plan.on, "bell") { on -> keep(Reminder(on, plan.days, plan.minute)); if (on) permit() }
+        AnimatedVisibility(plan.on) {
+            Column(Modifier.padding(top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(air.soft).semantics { role = Role.Button }.pressable { choosing = true }.heightIn(min = 60.dp).padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Words("الساعة", Modifier.weight(1f), color = p.muted, style = plex(15, 24)); Words(hourSaid(plan.minute), color = p.head, style = plex(20, 30, FontWeight.Bold))
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DAYS.forEach { (day, name) ->
+                        val on = day in plan.days
+                        Box(Modifier.clip(CircleShape).background(if (on) Brand.blue else air.soft).toggleable(on, role = Role.Checkbox) { if (on && plan.days.size == 1) toast(if (girl) "اختاري يوماً واحداً على الأقل" else "اختر يوماً واحداً على الأقل") else keep(Reminder(plan.on, if (on) plan.days - day else plan.days + day, plan.minute)) }.heightIn(min = 44.dp).padding(horizontal = 15.dp), Alignment.Center) { Words(name, color = if (on) Color.White else p.muted, style = plex(15, 24, FontWeight.SemiBold)) }
                     }
                 }
             }
-            if (!student) WhiteCard { SwitchLine("أخبرني بالجديد", "إشعارٌ حين يصل جديد، بلا أسماءٍ ولا رسائل", news, "news") { on -> news = on; News.set(context, on); if (on) permit() } }
-            if ((plan.on || news) && !allowed) Said(if (girl) "الإشعارات مقفلةٌ لهذا التطبيق، فلن يصلكِ التذكير. افتحيها من إعدادات الهاتف." else "الإشعارات مقفلةٌ لهذا التطبيق، فلن يصلك التذكير. افتحها من إعدادات الهاتف.", if (girl) "افتحي الإعدادات" else "افتح الإعدادات") { context.openAppSettings() }
-            Text(if (student) "التذكير على هذا الهاتف وحده، ولا يعرف به أحد." else "هذا على هاتفك وحده، ولا يرنّ الجديد في ساعات النوم.", Modifier.fillMaxWidth().padding(horizontal = 12.dp), color = p.muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         }
+        if (!student) SwitchLine("أخبرني بالجديد", "إشعارٌ حين يصل جديد، بلا أسماءٍ ولا رسائل", news, "news") { on -> news = on; News.set(context, on); if (on) permit() }
+        if ((plan.on || news) && !allowed) { Spacer(Modifier.height(14.dp)); Said(if (girl) "الإشعارات مقفلةٌ لهذا التطبيق، فلن يصلكِ التذكير. افتحيها من إعدادات الهاتف." else "الإشعارات مقفلةٌ لهذا التطبيق، فلن يصلك التذكير. افتحها من إعدادات الهاتف.", if (girl) "افتحي الإعدادات" else "افتح الإعدادات") { context.openAppSettings() } }
+        Words(if (student) "التذكير على هذا الهاتف وحده، ولا يعرف به أحد." else "هذا على هاتفك وحده، ولا يرنّ الجديد في ساعات النوم.", Modifier.fillMaxWidth().padding(top = 20.dp), color = p.muted, style = plex(14, 22), textAlign = TextAlign.Center)
     }
     if (choosing) {
         val state = rememberTimePickerState(plan.minute / 60, plan.minute % 60, is24Hour = false)

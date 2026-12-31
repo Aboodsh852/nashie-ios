@@ -10,30 +10,28 @@ import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.gson.JsonObject
 import java.io.File
@@ -107,76 +105,65 @@ fun codesOn(page: Int): List<Int> {
 fun surahOf(page: Int): Int = PAGE_START[(page - 1).coerceIn(0, 603)] / 1000 - 1
 
 /* ——— Pieces the new screens share ——— */
-/** The deep card of a new screen: the look's own blue, with nothing drawn behind the words. */
-@Composable fun DeepCard(modifier: Modifier = Modifier, round: Int = 28, across: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(round.dp)).background(heroBrush).padding(20.dp), horizontalAlignment = across, content = content)
-}
 /** A round tool in a bar; filled while what it stands for is on. */
 @Composable fun RoundTool(icon: ImageVector, about: String, on: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val fill by animateColorAsState(if (on) Brand.blue else p.card, tween(180), label = "tool")
-    Box(Modifier.size(44.dp).clip(CircleShape).background(fill).border(1.dp, if (on) Brand.blue else p.line.copy(alpha = 0.7f), CircleShape).pressable(onClick = onClick), Alignment.Center) { Icon(icon, about, tint = if (on) Color.White else p.accent, modifier = Modifier.size(23.dp)) }
+    val fill by animateColorAsState(if (on) Brand.blue else airs(p).soft2, tween(180), label = "tool")
+    Box(Modifier.size(44.dp).clip(CircleShape).background(fill).pressable(onClick = onClick), Alignment.Center) { Icon(icon, about, tint = if (on) Color.White else p.accent, modifier = Modifier.size(23.dp)) }
 }
 /** One choice of a few, on one quiet track. */
-@Composable fun <T> Choices(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, track: Color = LocalPalette.current.tint, onPick: (T) -> Unit) {
+@Composable fun <T> Choices(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, track: Color = airs(LocalPalette.current).soft, onPick: (T) -> Unit) {
     val p = LocalPalette.current
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(track).padding(3.dp)) {
         options.forEach { (value, label) ->
             val on = value == chosen
             val fill by animateColorAsState(if (on) Brand.blue else Color.Transparent, tween(220), label = "choice")
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(fill).semantics { selected = on }.pressable { onPick(value) }.heightIn(min = 44.dp).padding(horizontal = 4.dp), Alignment.Center) { Text(label, color = if (on) Color.White else p.muted, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(fill).semantics { selected = on; role = Role.RadioButton }.pressable { onPick(value) }.heightIn(min = 44.dp).padding(horizontal = 4.dp), Alignment.Center) { Words(label, color = if (on) Color.White else p.muted, style = plex(14, 22, if (on) FontWeight.Bold else FontWeight.SemiBold), textAlign = TextAlign.Center) }
         }
     }
 }
 /** A line that is on or off: the whole line is touched, not only its switch. */
-@Composable fun SwitchLine(title: String, sub: String?, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onTurn: (Boolean) -> Unit) {
-    val p = LocalPalette.current
-    Row(modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onTurn).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { IconTile(icon, "blue", 44.dp); Spacer(Modifier.width(13.dp)) }
-        Column(Modifier.weight(1f)) { Text(title, color = p.head, style = MaterialTheme.typography.titleMedium); if (sub != null) Text(sub, color = p.muted, style = MaterialTheme.typography.bodySmall) }
-        Spacer(Modifier.width(12.dp))
-        Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = Brand.greenStrong, checkedThumbColor = Color.White, uncheckedTrackColor = p.tint, uncheckedBorderColor = p.line))
+@Composable fun SwitchLine(title: String, sub: String?, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, last: Boolean = true, onTurn: (Boolean) -> Unit) {
+    val p = LocalPalette.current; val line = airs(p).line
+    Row(modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onTurn).drawBehind { if (!last) drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 68.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { IconTile(icon, "blue"); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f)) { Words(title, color = p.head, style = plex(16, 25, FontWeight.Bold)); if (sub != null) Words(sub, color = p.muted, style = plex(14, 22)) }
+        Spacer(Modifier.width(12.dp)); Box(Modifier.clearAndSetSemantics { }) { Knob(on, title, null) }
     }
 }
 /** A line that opens something. */
-@Composable fun OpenLine(icon: String, title: String, sub: String, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().pressable(onClick = onClick).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(icon, "blue", 44.dp); Spacer(Modifier.width(13.dp))
-        Column(Modifier.weight(1f)) { Text(title, color = p.head, style = MaterialTheme.typography.titleMedium); Text(sub, color = p.muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.muted, modifier = Modifier.padding(start = 6.dp).size(22.dp))
+@Composable fun OpenLine(icon: String, title: String, sub: String, tone: String = "blue", last: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current; val line = airs(p).line
+    Row(Modifier.fillMaxWidth().semantics { role = Role.Button }.pressable(onClick = onClick).drawBehind { if (!last) drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.heightIn(min = 68.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(icon, tone); Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Words(title, color = p.head, style = plex(16, 25, FontWeight.Bold)); Words(sub, color = p.muted, style = plex(14, 22)) }
+        Onward()
     }
 }
 /** Something said to whoever is on the screen, with the way out of it when there is one. */
-@Composable fun Said(text: String, button: String? = null, onClick: () -> Unit = {}) {
-    val p = LocalPalette.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(p.accentSoft).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(text, color = p.accent, style = MaterialTheme.typography.titleSmall)
-        if (button != null) BrandButton(button, Modifier.fillMaxWidth(), style = "ghost", onClick = onClick)
-    }
-}
+@Composable fun Said(text: String, button: String? = null, onClick: () -> Unit = {}) { SoftBox("info", null, text, way = button, onWay = onClick) }
 
 /* ——— «من هاتفك»: in the account, what this phone does by itself ——— */
-@Composable fun PhoneCard() {
-    val p = LocalPalette.current; val nav = LocalNav.current; val context = LocalContext.current; val shell = LocalShell.current
+@Composable internal fun PhoneRows() {
+    val nav = LocalNav.current; val context = LocalContext.current; val shell = LocalShell.current
     val student = roleOf(shell) == "student"; val girl = shell?.b("girl") == true
     // His harvest is read from his garden: asked for once if the phone has not seen it yet.
     var garden by remember { mutableStateOf(if (student) Api.cached("garden") else null) }
     LaunchedEffect(Unit) { if (student && garden == null) garden = runCatching { Api.screen("garden", emptyMap(), null) }.getOrNull() }
     val harvest = remember(garden) { garden?.o("screen")?.let { harvestOf(it.s("title"), it.a("blocks")) } }
     val reminded = remember { Remind.plan(context).on }
-    WhiteCard {
-        Text("من هاتفك", color = p.greenInk, style = MaterialTheme.typography.titleSmall)
-        OpenLine("bell", "التذكير", if (reminded) "مفعّل على هذا الهاتف" else Remind.ask(shell)) { nav.push(Route("remind", "التذكير", kind = "remind")) }
-        if (student) OpenLine("mic", if (girl) "سجّلي واسمعي نفسكِ" else "سجّل واسمع نفسك", if (girl) "قارني صوتكِ بصوت القارئ" else "قارن صوتك بصوت القارئ") { nav.push(Route("voice", kind = "voice")) }
-        OpenLine("search", if (girl) "ابحثي في القرآن" else "ابحث في القرآن", "كلمةٌ من آية، أو سورةٌ ورقم") { nav.find() }
-        if (harvest != null) OpenLine("sprout", "حصادي", if (girl) "ما جمعتِه، صفحةً صفحة" else "ما جمعته، صفحةً صفحة") { nav.push(Route("harvest", "حصادي", native = harvest, kind = "harvest")) }
+    Column(Modifier.fillMaxWidth()) {
+        Head("من هاتفك", top = 0.dp); Spacer(Modifier.height(4.dp))
+        OpenLine("bell", "التذكير", if (reminded) "مفعّل على هذا الهاتف" else Remind.ask(shell), last = false) { nav.push(Route("remind", "التذكير", kind = "remind")) }
+        if (student) OpenLine("mic", if (girl) "سجّلي واسمعي نفسكِ" else "سجّل واسمع نفسك", if (girl) "قارني صوتكِ بصوت القارئ" else "قارن صوتك بصوت القارئ", "green", false) { nav.push(Route("voice", kind = "voice")) }
+        OpenLine("search", if (girl) "ابحثي في القرآن" else "ابحث في القرآن", "كلمةٌ من آية، أو سورةٌ ورقم", last = false) { nav.find() }
+        if (harvest != null) OpenLine("sprout", "حصادي", if (girl) "ما جمعتِه، صفحةً صفحة" else "ما جمعته، صفحةً صفحة", "green", false) { nav.push(Route("harvest", "حصادي", native = harvest, kind = "harvest")) }
         SwitchLine("الخطّ الأكبر", "يكبر الكلام في التطبيق كلّه", AppLook.big, "size") { on ->
             AppLook.enlarge(context, on)
             // Every window of the app takes the new size from the activity: it is drawn again, on the same screen.
             Door.nav = nav; context.activity()?.recreate()
         }
-        Text("مظهر التطبيق", Modifier.padding(top = 8.dp, bottom = 8.dp), color = p.head, style = MaterialTheme.typography.titleMedium)
+        Head("مظهر التطبيق"); Spacer(Modifier.height(10.dp))
         Choices(listOf("auto" to "كالهاتف", "light" to "فاتح", "dark" to "داكن"), AppLook.mode) { AppLook.choose(context, it) }
     }
 }

@@ -121,14 +121,14 @@ fun harvestLine(title: String?, blocks: List<JsonObject>): JsonObject? {
     val pages = remember(book) { gatheredIn(book.a("blocks")) }
     var at by remember { mutableIntStateOf(0) }
     val last = at >= pages.size
-    Column(Modifier.fillMaxSize().brandPage(p).statusBarsPadding().padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(airs(p).page).systemBarsPadding().padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundTool(Icons.Outlined.Close, "إغلاق الحصاد") { nav.pop() }
-            Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "صفحة ${(at + 1).ar()} من ${(pages.size + 1).ar()}" }, horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (i in 0..pages.size) Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(if (i <= at) Brand.greenStrong else p.accentSoft)) }
+            Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "صفحة ${(at + 1).ar()} من ${(pages.size + 1).ar()}" }, horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (i in 0..pages.size) Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(if (i <= at) Brand.green else airs(p).soft2)) }
         }
         Spacer(Modifier.height(10.dp))
         // A touch on the page turns it: forward, or back from its right edge. A finger that rests on it holds it, and turns nothing when it is lifted.
-        Box(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(heroBrush).then(if (last) Modifier else Modifier.pointerInput(pages.size) { detectTapGestures(onLongPress = { }, onTap = { spot -> if (spot.x > size.width * 0.7f) { if (at > 0) at-- } else if (at < pages.size) at++ }) })) {
+        Box(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(DeepBlue).then(if (last) Modifier else Modifier.pointerInput(pages.size) { detectTapGestures(onLongPress = { }, onTap = { spot -> if (spot.x > size.width * 0.7f) { if (at > 0) at-- } else if (at < pages.size) at++ }) })) {
             AnimatedContent(at, Modifier.fillMaxSize(), label = "harvest", transitionSpec = { val side = if (targetState > initialState) -1 else 1; if (still) fadeIn(snap()) togetherWith fadeOut(snap()) else (slideInHorizontally(tween(320)) { side * it / 5 } + fadeIn(tween(320))) togetherWith (slideOutHorizontally(tween(220)) { -side * it / 7 } + fadeOut(tween(160))) }) { index ->
                 val page = pages.getOrNull(index)
                 if (page != null) HarvestPage(page) else HarvestEnd(book, pages)
@@ -146,7 +146,8 @@ fun harvestLine(title: String?, blocks: List<JsonObject>): JsonObject? {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val round = minOf(maxWidth - 48.dp, maxHeight * 0.56f, 280.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-            Icon(iconOf(page.icon), null, tint = Brand.green, modifier = Modifier.size(34.dp))
+            // A medal is the programme's own wherever it is shown.
+            if (page.icon == "medal") MedalDisc(null, true, 52.dp) else Icon(iconOf(page.icon), null, tint = Brand.green, modifier = Modifier.size(34.dp))
             Text(page.top, color = Color.White, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Box(Modifier.size(round), Alignment.Center) {
                 SlowRing(page.share, Modifier.fillMaxSize())

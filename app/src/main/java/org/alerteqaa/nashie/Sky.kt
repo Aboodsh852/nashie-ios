@@ -160,9 +160,7 @@ internal fun Modifier.snug(style: TextStyle): Modifier = layout { measurable, li
     val lift: Dp get() = if (large) 6.dp else 0.dp
 }
 @Composable internal fun SkyHost(content: @Composable (Room) -> Unit) {
-    val online by Api.online.collectAsState()
-    // Without a network the strip that says so stands over the sky, and has taken the phone's own bar already.
-    val top = if (online) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else 0.dp
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val letters = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxSize().background(airs(LocalPalette.current).page)) { content(Room(maxWidth, maxHeight, top, letters)) }
 }
@@ -178,9 +176,9 @@ internal object Signs {
 }
 /** [dark]: the bar of the page has covered the sky by day, and the signs are read on white. */
 @Composable internal fun SkySigns(dark: Boolean) {
-    val view = LocalView.current; val night = LocalPalette.current.dark; val online by Api.online.collectAsState()
+    val view = LocalView.current; val night = LocalPalette.current.dark
     val who = remember { Any() }; val nightNow by rememberUpdatedState(night)
-    DisposableEffect(dark, night, online) { Signs.ask(who, if (online) dark else !night, view, night); onDispose { } }
+    DisposableEffect(dark, night) { Signs.ask(who, dark, view, night); onDispose { } }
     DisposableEffect(who) { onDispose { Signs.leave(who, view, nightNow) } }
 }
 
@@ -242,11 +240,11 @@ internal fun Modifier.skyed(air: Airs): Modifier = drawWithCache {
     onDrawBehind { drawRect(brush) }
 }
 /** Over the crest, the room its shadow needs. */
-private val LIFT = 32.dp
+internal val HILL_LIFT = 32.dp
 private val HillShade = Color(0xFF041A3E)
-/** The page's own ground: one calm hill from edge to edge, its crest [LIFT] under the top of what this is laid on, and its shadow on the sky. */
+/** The page's own ground: one calm hill from edge to edge, its crest [HILL_LIFT] under the top of what this is laid on, and its shadow on the sky. */
 internal fun Modifier.hilled(page: Color, depth: Dp): Modifier = drawWithCache {
-    val w = size.width; val d = depth.toPx(); val crest = LIFT.toPx()
+    val w = size.width; val d = depth.toPx(); val crest = HILL_LIFT.toPx()
     // [z]: how many times smaller it is drawn.
     val hill = { y: Float, z: Float -> val a = w / z; val b = d / z; val t = y / z; Path().apply { moveTo(0f, t + b); cubicTo(a * 0.1641f, t + b * 0.3571f, a * 0.3282f, t, a * 0.5f, t); cubicTo(a * 0.6718f, t, a * 0.8359f, t + b * 0.3571f, a, t + b); lineTo(a, t + b + crest / z); lineTo(0f, t + b + crest / z); close() } }
     val shade = cast(20.dp.toPx(), HillShade.copy(alpha = 0.30f), 0f, 0f, w, crest + d) { canvas, pen, z -> canvas.drawPath(hill(crest - 6.dp.toPx(), z).asAndroidPath(), pen) }
@@ -257,6 +255,9 @@ internal fun Modifier.hilled(page: Color, depth: Dp): Modifier = drawWithCache {
         drawRect(page, Offset(0f, crest + d), Size(w, (size.height - crest - d).coerceAtLeast(0f)))
     }
 }
+
+/** The logo's blue where a panel or a page of the phone's own is deep, as a sky is. */
+internal val DeepBlue = Brush.linearGradient(listOf(Brand.blueStrong, Brand.blue, Brand.skyEnd))
 
 /* ——— What stands in a sky ——— */
 /** From the left edge of the sky and from its top, as the design measures it. */
@@ -348,10 +349,10 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
     LaunchedEffect(rests) { if (rests) { delay(500); rests = false } }
     return { if (!rests) { rests = true; now() } }
 }
-@Composable private fun Go(act: Act, on: Boolean, room: Room, modifier: Modifier, tap: () -> Unit) {
+@Composable internal fun Go(act: Act, on: Boolean, room: Room, modifier: Modifier, high: Dp = if (room.large) 68.dp else 60.dp, tap: () -> Unit) {
     val p = LocalPalette.current; val haptic = LocalHapticFeedback.current
     val glows = if (p.dark) arrayOf(Glow(2.dp, 4.dp, Brand.navy.copy(alpha = 0.14f))) else arrayOf(Glow(10.dp, 22.dp, Brand.greenDeep.copy(alpha = 0.28f)), Glow(2.dp, 4.dp, Brand.navy.copy(alpha = 0.14f)))
-    Row(modifier.then(if (on) Modifier.semantics { traversalIndex = 1f; role = Role.Button; act.say?.let { contentDescription = "${act.label}. $it" } } else Modifier.clearAndSetSemantics { }).pressable(on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tap() }.glowing(null, *glows).clip(RoundedCornerShape(34.dp)).background(Brand.green).widthIn(min = 264.dp).heightIn(min = if (room.large) 68.dp else 60.dp).padding(horizontal = 30.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.then(if (on) Modifier.semantics { traversalIndex = 1f; role = Role.Button; act.say?.let { contentDescription = "${act.label}. $it" } } else Modifier.clearAndSetSemantics { }).pressable(on) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tap() }.glowing(null, *glows).clip(RoundedCornerShape(34.dp)).background(Brand.green).widthIn(min = 264.dp).heightIn(min = high).padding(horizontal = 30.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         act.icon?.let { Icon(iconOf(it), null, tint = Brand.navy, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)) }
         Words(act.label, Modifier.weight(1f, fill = false), color = Brand.navy, style = plex(18, 26, FontWeight.Bold), textAlign = TextAlign.Center)
     }
@@ -375,12 +376,12 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
 /**
  * A sky with its page, which scrolls. [place] names it, so that it rises only the first time; [crest] is the top of the hill,
  * where the button's middle is; [title] is what the slim bar says, and with none there is no bar. [waits]: nothing has come
- * yet, and the button is only its place.
+ * yet, and the button is only its place. [full]: what is in the sky is as wide as the screen, on a wide one too.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun SkyPage(
     place: String, room: Room, crest: Dp, act: Act?, quiet: Quiet? = null, title: String? = null, waits: Boolean = false,
-    scroll: ScrollState = rememberScrollState(), refreshing: Boolean = false, onRefresh: (() -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(), refreshing: Boolean = false, onRefresh: (() -> Unit)? = null, full: Boolean = false,
     sky: @Composable BoxScope.(Entrance) -> Unit, page: @Composable ColumnScope.() -> Unit,
 ) {
     val p = LocalPalette.current; val air = airs(p); val still = rememberStill(); val density = LocalDensity.current; val unit = density.density
@@ -399,7 +400,7 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
     val body: @Composable () -> Unit = {
         Layout({
             Box(Modifier.graphicsLayer { translationY = if (still) 0f else scroll.value * 0.5f; clip = true }.skyed(air)) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (still) 1f else (1f - scroll.value / (260 * unit)).coerceIn(0f, 1f) }, Alignment.TopCenter) { Box(Modifier.width(room.box).fillMaxHeight()) { sky(entrance) } }
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (still) 1f else (1f - scroll.value / (260 * unit)).coerceIn(0f, 1f) }, Alignment.TopCenter) { Box(Modifier.width(if (full) room.width else room.box).fillMaxHeight()) { sky(entrance) } }
             }
             Box(Modifier.graphicsLayer { translationY = (1f - entrance.page.value) * 24.dp.toPx() }.hilled(air.page, room.depth))
             Column(Modifier.graphicsLayer { translationY = (1f - entrance.page.value) * 24.dp.toPx() }.padding(horizontal = 24.dp)) {
@@ -408,7 +409,7 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
                 Spacer(Modifier.height(24.dp + foot))
             }
             when {
-                act != null -> Go(act, !inBar, room, Modifier.graphicsLayer { val e = entrance.page.value; val s = 0.94f + 0.06f * e; scaleX = s; scaleY = s; translationY = (1f - e) * 24.dp.toPx(); alpha = 1f - docked(scroll.value); compositingStrategy = CompositingStrategy.ModulateAlpha }, tap)
+                act != null -> Go(act, !inBar, room, Modifier.graphicsLayer { val e = entrance.page.value; val s = 0.94f + 0.06f * e; scaleX = s; scaleY = s; translationY = (1f - e) * 24.dp.toPx(); alpha = 1f - docked(scroll.value); compositingStrategy = CompositingStrategy.ModulateAlpha }, tap = tap)
                 waits -> Box(Modifier.size(264.dp, 60.dp).clip(CircleShape).background(Brand.green200))
                 else -> Spacer(Modifier)
             }
@@ -417,7 +418,7 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
             val go = parts[3].measure(Constraints(maxWidth = (wide - 48.dp.roundToPx()).coerceAtLeast(0)))
             val text = parts[2].measure(Constraints.fixedWidth(minOf(wide, (if (room.two) 896.dp else 608.dp).roundToPx())))
             val from = top + go.height / 2
-            val whole = maxOf(from + text.height, room.height.roundToPx()); val lift = LIFT.roundToPx()
+            val whole = maxOf(from + text.height, room.height.roundToPx()); val lift = HILL_LIFT.roundToPx()
             val above = parts[0].measure(Constraints.fixed(wide, top + (room.depth + 8.dp).roundToPx()))
             val ground = parts[1].measure(Constraints.fixed(wide, whole - top + lift))
             layout(wide, whole) { above.place(0, 0); ground.place(0, top - lift); text.place((wide - text.width) / 2, from); go.place((wide - go.width) / 2, top - go.height / 2) }
@@ -439,12 +440,12 @@ internal class Quiet(val label: String, val bold: String? = null, val done: Bool
 }
 
 /** A sky that stays where it is, for what is done on the page under it. */
-@Composable internal fun SkyOver(room: Room, crest: Dp, sky: @Composable BoxScope.() -> Unit, page: @Composable BoxScope.() -> Unit) {
+@Composable internal fun SkyOver(room: Room, crest: Dp, depth: Dp, sky: @Composable BoxScope.() -> Unit, page: @Composable BoxScope.() -> Unit) {
     val air = airs(LocalPalette.current)
     SkySigns(dark = false)
     Box(Modifier.fillMaxSize().background(air.page)) {
-        Box(Modifier.fillMaxWidth().height(crest + room.depth + 8.dp).skyed(air), Alignment.TopCenter) { Box(Modifier.width(room.box).fillMaxHeight(), content = sky) }
-        Box(Modifier.fillMaxSize().padding(top = (crest - LIFT).coerceAtLeast(0.dp)).hilled(air.page, room.depth))
+        Box(Modifier.fillMaxWidth().height(crest + depth + 8.dp).then(if (depth < room.depth) Modifier.lowSky(air) else Modifier.skyed(air)), Alignment.TopCenter) { Box(Modifier.width(if (depth < room.depth) room.width else room.box).fillMaxHeight(), content = sky) }
+        Box(Modifier.fillMaxSize().padding(top = (crest - HILL_LIFT).coerceAtLeast(0.dp)).hilled(air.page, depth))
         Box(Modifier.fillMaxSize().padding(top = crest), Alignment.TopCenter) { Box(Modifier.widthIn(max = 608.dp).fillMaxSize(), content = page) }
     }
 }

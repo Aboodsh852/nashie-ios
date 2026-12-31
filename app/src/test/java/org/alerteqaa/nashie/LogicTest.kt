@@ -396,4 +396,105 @@ class LogicTest {
         assertEquals(listOf(0, 0, 1, 1, 2), Games.linesOf(listOf(40f, 40f, 40f, 40f, 90f), 8f, 100f)); assertEquals(listOf(0), Games.linesOf(listOf(400f), 8f, 100f))
         assertEquals("أتممتَ خمسة", finishedSaid(5, false)); assertEquals("أتممتِ سؤالين", finishedSaid(2, true)); assertEquals("أعدهما مرّةً", againSaid(2, false)); assertEquals("أعيديها مرّةً", againSaid(3, true)); assertEquals("آيتان تحتاجان مرّةً أخرى", needSaid(2)); assertEquals("٣ آياتٍ تحتاج مرّةً أخرى", needSaid(3))
     }
+
+    /* ——— 1.6.0: the low sky of every inner screen (LowRules.kt) ——— */
+    private fun lowAt(role: String, key: String): Low {
+        val answer = saved(role, key); val screen = answer.o("screen")!!; val id = key.substringBefore('|')
+        return lowOf(id, screen.s("title") ?: "", drawn(id, screen, emptySet()), answer.o("shell"), screen.s("native") != null)
+    }
+    /** Every saved answer of every role, through the rules: the table is printed to be read by a human eye, and compared with the one read before. */
+    @Test fun theSkyOfEveryScreen() {
+        val lines = javaClass.classLoader!!.getResource("low.txt")!!.readText().trim().lines(); val wrong = mutableListOf<String>()
+        lines.forEach { line ->
+            val (place, before) = line.split(" => ", limit = 2); val role = place.substringBefore(' '); val key = place.substringAfter(' ')
+            val now = if (before == "home") "home" else lowAt(role, key).told()
+            println("$place => $now")
+            if (now != before) wrong += "$place\n  was  $before\n  now  $now"
+        }
+        assertEquals("", wrong.joinToString("\n"))
+        // No answer is left out of the table.
+        listOf("student", "student-girl", "parent", "teacher", "supervisor", "admin").forEach { role -> json(text(role, "index.json")).keySet().forEach { key -> assertTrue("$role $key", lines.any { it.startsWith("$role $key => ") }) } }
+    }
+    private fun low(id: String, blocks: String, girl: Boolean = false, title: String = "الاسم") = lowOf(id, title, com.google.gson.JsonParser.parseString(blocks).asJsonArray.map { it.asJsonObject }, json("""{"girl":$girl}"""))
+    private fun garden(juz: Int, part: Double, girl: Boolean = false) = low("garden", """[{"type":"garden","juz":$juz,"part":$part,"girl":$girl}]""")
+    @Test fun theGardenIsCountedInWords() {
+        assertEquals("بذرتك الأولى تنمو", garden(0, 0.3).say); assertEquals("٣٠٪ من الجزء الأوّل", garden(0, 0.3).line); assertNull(garden(0, 0.0).line)
+        assertEquals("جزءٌ واحدٌ حفظتِه", garden(1, 0.0, true).say); assertNull(garden(1, 0.0).line); assertEquals("جزءان حفظتَهما", garden(2, 0.5).say); assertEquals("والثالث ينمو: ٥٠٪ منه", garden(2, 0.5).line)
+        assertEquals("عشرة أجزاءٍ حفظتَها", garden(10, 0.5).say); assertEquals("والحادي عشر ينمو: ٥٠٪ منه", garden(10, 0.5).line); assertEquals("٢١ جزءاً حفظتَها", garden(21, 0.1).say); assertEquals("والثاني والعشرون ينمو: ١٠٪ منه", garden(21, 0.1).line)
+        assertEquals("ثلاثون جزءاً", garden(30, 0.0, true).say); assertEquals("بارك الله لكِ فيها", garden(30, 0.0, true).line)
+        val chest = low("garden", """[{"type":"garden","juz":3,"part":0.2,"girl":true},{"type":"chest","title":"صندوق","action":{"type":"command"}}]"""); assertEquals("افتحي الصندوق", chest.seam?.label); assertEquals(1, chest.page.size)
+    }
+    @Test fun twoChildrenMakeASwitch() {
+        val kids = """{"type":"kids","items":[{"id":"a","name":"بشر","selected":false,"action":{"type":"param","key":"student","value":"a"}},{"id":"b","name":"لينا","girl":true,"selected":true,"action":{"type":"param","key":"student","value":"b"}}]}"""
+        val book = low("notebook", """[$kids,{"type":"note","title":"دفتر هذا الأسبوع","text":"توقيعكم يخبر المعلّمة أنكم اطّلعتم.","icon":"edit","action":{"label":"وقّعت","action":{"type":"command"}}},{"type":"empty","title":"الدفتر فارغ"}]""")
+        assertNull(book.say); assertEquals("دفتر هذا الأسبوع: توقيعكم يخبر المعلّمة أنكم اطّلعتم.", book.line); assertEquals("وقّعت", book.seam?.label); assertEquals(listOf("بشر", "لينا"), book.switch.map { it.label }); assertEquals("b", book.switch.single { it.on }.id); assertEquals(listOf("empty"), book.page.map { it.s("type") })
+        val signed = low("notebook", """[{"type":"note","title":"وُقّع دفتر هذا الأسبوع","text":"جزاكم الله خيراً على المتابعة."},{"type":"rows","rows":[{"id":"2026-12-27","title":"الأحد"}]}]"""); assertEquals("وُقّع دفتر هذا الأسبوع", signed.say); assertNull(signed.seam); assertEquals(Form.SAID, signed.form)
+        val file = low("file", """[$kids,{"type":"stats","items":[{"label":"الأجزاء","value":"٠","of":"٣٠"},{"label":"السلسلة","value":"١١"}]},{"type":"meter","label":"نحو الجزء ١","value":12,"max":100}]""")
+        assertEquals("الجزء الأوّل ينمو، ١٢٪ منه", file.line); assertEquals(0, (file.life as Life.Trees).whole); assertEquals(1, file.page.size)
+        assertEquals("لا جزء بعد", low("file", """[{"type":"stats","items":[{"label":"الأجزاء","value":"٠","of":"٣٠"}]},{"type":"meter","label":"نحو الجزء ١","value":0,"max":100}]""").say)
+    }
+    private fun people(n: Int, girl: Boolean) = (1..n).joinToString(",") { """{"id":"risk-$it","title":"سمر","avatar":{"letter":"س","girl":$girl},"tone":"warn"}""" }
+    @Test fun whoNeedsAttentionIsCountedAsArabicCounts() {
+        fun said(n: Int, girl: Boolean) = low("halaqa", """[{"type":"filter","key":"halaqa","value":"a","options":[{"value":"a","label":"حلقة عاصم"},{"value":"b","label":"حلقة نافع"}]},{"type":"section","title":"يحتاجون انتباهك"},{"type":"rows","rows":[${people(n, girl)}]},{"type":"section","title":"حلقة عاصم","sub":"الشيخ"},{"type":"rows","rows":[{"id":"x","title":"بشر التجريبي","avatar":{"letter":"ب","girl":$girl}}]}]""").line
+        assertEquals("سمر تحتاج انتباهك", said(1, true)); assertEquals("اثنتان تحتاجان انتباهك", said(2, true)); assertEquals("ثلاثٌ يحتجن انتباهك", said(3, true)); assertEquals("اثنان يحتاجان انتباهك", said(2, false)); assertEquals("أربعةٌ يحتاجون انتباهك", said(4, false))
+        // Five is where the server stops: there may be more.
+        assertEquals("في الحلقة من يحتاج انتباهك", said(5, false))
+        val only = low("halaqa", """[{"type":"section","title":"يحتاجون انتباهك"},{"type":"rows","rows":[${people(1, false)}]},{"type":"section","title":"حلقة عاصم","sub":"الشيخ · طالبٌ واحد"},{"type":"rows","rows":[{"id":"1","title":"بشر التجريبي","avatar":{"letter":"ب","girl":false}}]}]""")
+        assertEquals("حلقة عاصم", only.say); assertEquals("سمر يحتاج انتباهك", only.line); assertEquals("طلاب الحلقة", only.page[2].s("title")); assertEquals("الشيخ · طالبٌ واحد", only.page[2].s("sub")); assertTrue((only.life as Life.Mates).list.single().needs)
+    }
+    @Test fun aNumberIsNeverMoreThanTheAnswerHolds() {
+        fun words(n: Int) = low("words", """[{"type":"rows","rows":[${(1..n).joinToString(",") { """{"id":"$it","title":"وَهُوَ","icon":"mic"}""" }}]}]""")
+        assertEquals("١٢ كلمةً", words(12).say); assertNull(words(40).say); assertEquals(Form.QUIET, words(40).form); assertEquals("كلمتان", words(2).say)
+        // A list whose noun is not known says nothing.
+        assertEquals(Form.QUIET, low("family-rewards", """[{"type":"rows","rows":[{"id":"1","title":"نزهة","icon":"gift","trailing":"١٠٠"}]}]""").form)
+        fun plans(n: Int) = low("plan", """[{"type":"section","title":"ينتظر اعتمادك","sub":"أعدّها المساعد"},{"type":"rows","rows":[${(1..n).joinToString(",") { """{"id":"$it","title":"سالم","segments":[{"label":"اعتمد","selected":false,"action":{"type":"command","name":"approvePlans","args":[]}}]}""" }}]}]""")
+        assertEquals("مقرّرٌ واحدٌ ينتظر اعتمادك", plans(1).say); assertEquals("أعدّه المساعد", plans(1).line); assertEquals("مقرّران ينتظران اعتمادك", plans(2).say); assertEquals("١٢ مقرّراً تنتظر اعتمادك", plans(12).say)
+        // What is alike in every row and takes away is never offered for all of them.
+        assertNull(low("slots", """[{"type":"rows","rows":[{"id":"1","title":"الثلاثاء","icon":"calendar","segments":[{"label":"أغلقه","action":{"type":"command"}}]},{"id":"2","title":"الأربعاء","icon":"calendar","segments":[{"label":"أغلقه","action":{"type":"command"}}]}]}]""").seam)
+    }
+    @Test fun medalsMarketAndRequestsAtTheirEdges() {
+        fun medals(has: Int, waits: Int, girl: Boolean = false) = low("medals", """[{"type":"rows","rows":[${((1..has).map { "green" } + (1..waits).map { "muted" }).joinToString(",") { """{"id":"m","title":"الإتقان","icon":"medal","tone":"$it"}""" }}]}]""", girl)
+        assertEquals("أوّل وسامٍ ينتظركِ", medals(0, 9, true).say); assertNull(medals(0, 9).line); assertEquals("وسامٌ واحدٌ نلتَه", medals(1, 1).say); assertEquals("وواحدٌ في الطريق", medals(1, 1).line); assertEquals("وسامان نلتِهما", medals(2, 2, true).say); assertEquals("واثنان في الطريق", medals(2, 2).line); assertEquals("ثلاثة عشر وساماً نلتَها", medals(13, 0).say); assertNull(medals(13, 0).line); assertEquals("و١١ في الطريق", medals(3, 11).line)
+        fun market(wallet: String, vararg prices: String) = low("market", """[{"type":"stats","items":[{"label":"ثمارك","value":"$wallet"}]},{"type":"filter","key":"corner","value":"decor","options":[{"value":"program","label":"البرنامج"},{"value":"decor","label":"الزينة"}]},{"type":"rows","rows":[${prices.joinToString(",") { """{"id":"$it","title":"فانوس","icon":"sprout","tone":"green","trailing":"$it"}""" }},{"id":"own","title":"مقعد","icon":"sprout","tone":"muted","trailing":"١٠"}]}]""")
+        assertEquals("ينقصك ٥٤ ثمرةً لأقربها", market("٦", "٦٠", "٧٠").line); assertEquals("ثمارك تكفي أيّاً منها", market("٩٩", "٦٠", "٧٠").line); assertEquals("ثمارك تكفي واحدةً من اثنتين", market("٦٥", "٦٠", "٧٠").line); assertEquals("ينقصك ٣ ثمراتٍ لأقربها", market("٥٧", "٧٠", "٦٠").line); assertEquals(listOf(60, 70), (market("٥٧", "٧٠", "٦٠").life as Life.Prices).list); assertEquals("لا ثمار بعد", market("٠", "٦٠", "٧٠").pill?.label)
+        fun requests(n: Int) = low("applications", """[{"type":"filter","key":"stage","value":"all","options":[{"value":"all","label":"الكل","badge":$n},{"value":"received","label":"مُستلَم","badge":$n},{"value":"screening","label":"تدقيق","badge":0},{"value":"closed","label":"مغلقة"}]},{"type":"empty","icon":"inbox","title":"لا طلبات هنا"}]""")
+        assertEquals("لا طلبات في الطريق", requests(0).say); assertEquals("طلبٌ واحدٌ في الطريق", requests(1).say); assertEquals("ثلاثة طلباتٍ في الطريق", requests(3).say); assertEquals("لا طلبات هنا", requests(3).line); assertEquals(2, (requests(3).life as Life.Stations).list.size)
+        val none = low("interviews", """[{"type":"rows","rows":[{"id":"slots","title":"مواعيد الأهل"}]},{"type":"section","title":"بانتظار موعد","action":{"label":"رتّبها تلقائياً","action":{"type":"command"}}},{"type":"rows","rows":[{"id":"1","title":"هاني"},{"id":"2","title":"رامي"},{"id":"3","title":"سالم"}]}]"""); assertEquals("ثلاثة طلباتٍ تنتظر موعداً", none.say); assertEquals("رتّبها تلقائياً", none.seam?.label); assertNull(none.page[0].o("action")); assertEquals("slots", none.page.last().a("rows")[0].s("id"))
+        assertEquals("لا أحد ينتظر موعداً", low("interviews", """[{"type":"section","title":"مقابلاتي"},{"type":"rows","rows":[{"id":"1","title":"هاني"}]}]""").line); assertEquals("لا مقابلات الآن", low("interviews", """[{"type":"rows","rows":[{"id":"slots","title":"مواعيد الأهل"}]},{"type":"empty","icon":"interview","title":"لا مقابلات الآن"}]""").say)
+    }
+    @Test fun figuresUnderANameAreSaidInWords() {
+        assertEquals("٤ أجزاء · ٧ لقاءاتٍ متتالية", standingSaid("٤ جزء · السلسلة ٧")); assertEquals("جزءٌ واحد · ١٧ لقاءً متتالياً", standingSaid("١ جزء · السلسلة ١٧")); assertEquals("لا جزء بعد", standingSaid("٠ جزء · السلسلة ٠")); assertEquals("جزءان · لقاءان متتاليان", standingSaid("٢ جزء · السلسلة ٢")); assertEquals("260001 · حلقة عاصم", standingSaid("260001 · حلقة عاصم"))
+    }
+    @Test fun aChoiceIsTheChosenOneAtOnce() {
+        val filter = json("""{"type":"filter","key":"view","value":"plan","options":[{"value":"plan"},{"value":"lessons"}]}"""); val kids = json("""{"type":"kids","items":[{"id":"a","selected":true},{"id":"b","selected":false}]}""")
+        assertEquals("lessons", chosenBy(listOf(filter), mapOf("view" to "lessons"))[0].s("value")); assertEquals("plan", filter.s("value")); assertEquals("plan", chosenBy(listOf(filter), mapOf("view" to "other"))[0].s("value")); assertEquals("plan", chosenBy(listOf(filter), emptyMap())[0].s("value"))
+        assertEquals("b", chosenBy(listOf(kids), mapOf("student" to "b"))[0].a("items").single { it.b("selected") }.s("id")); assertEquals("a", chosenBy(listOf(kids), mapOf("student" to "c"))[0].a("items").single { it.b("selected") }.s("id"))
+    }
+    @Test fun theGardenKeepsItsTreesInSight() {
+        for (n in 0..30) { val rows = gardenRows(n); assertEquals(n, rows.sum()); assertTrue("$n: $rows", rows.last() <= 4 && rows.none { it < 0 } && (n < 4 || rows.none { it == 0 })) }
+        for ((w, h) in listOf(393f to 553f, 360f to 416f, 320f to 416f, 820f to 767f)) for (n in 1..30) {
+            val all = gardenPlaces(n, w, h); assertEquals(n, all.size); assertEquals((0 until n).toList(), all.map { it.i })
+            all.forEach { s -> assertTrue("$n in $w: ${s.i} at ${s.x} of ${s.high}", s.x - s.high * 0.42f > -3f && s.x + s.high * 0.42f < w + 3f && s.y < h * 0.93f && s.y - s.high * 1.04f > h * 0.28f) }
+            // The front row leaves him the first third on the left, and no tree hides more than a third of the one beside it.
+            all.filter { it.row == all.last().row }.forEach { assertTrue(it.x > w * 0.33f) }
+            all.groupBy { it.row }.values.forEach { row -> row.zipWithNext { a, b -> assertTrue("$n in $w: too near", a.x - b.x > (a.high + b.high) * 0.36f * 0.6f) } }
+        }
+        assertEquals("الجزء ٢٧ · نخلة", treeTag(3, 4, 0.47f)); assertEquals("الجزء ٢٦ · ٤٧٪", treeTag(4, 4, 0.47f))
+        assertEquals("أربع أشجار، لكلّ جزءٍ شجرة", treesSaid(4, 0f)); assertEquals("شجرةٌ واحدة، لكلّ جزءٍ شجرة، وشجرةٌ تنمو، ١٢٪ من جزئها", treesSaid(1, 0.12f)); assertEquals("شجرةٌ تنمو، ٣٠٪ من جزئها", treesSaid(0, 0.3f)); assertEquals("", treesSaid(0, 0f)); assertEquals(1f, treeSize(1f)); assertEquals(0.34f, treeSize(0f))
+        assertEquals(listOf("بلغتَ" to false, "﴿وَرَتِّلِ الْقُرْآنَ﴾" to true, "فامضِ" to false), versesIn("بلغتَ ﴿وَرَتِّلِ الْقُرْآنَ﴾ فامضِ")); assertEquals(listOf("أوّل الطريق" to false), versesIn("أوّل الطريق"))
+    }
+    @Test fun whatAPageReadsInItsRows() {
+        assertEquals(27 to 12, dayIn("٢٧ كانون الأول")); assertEquals(4 to 1, dayIn("٤ كانون الثاني")); assertNull(dayIn("٤/١٠")); assertNull(dayIn("اليوم")); assertNull(dayIn("قبل ٢٢ يوماً")); assertNull(dayIn(null))
+        assertEquals("كانون ١", monthShort(12)); assertEquals("كانون ٢", monthShort(1)); assertEquals("تشرين ١", monthShort(10)); assertEquals("نيسان", monthShort(4))
+        fun week(day: Int) = weekOf(java.time.LocalDate.of(2026, 12, day), sunday); assertEquals("هذا الأسبوع", week(27)); assertEquals("الأسبوع الماضي", week(23)); assertEquals("الأسبوع الماضي", week(20)); assertEquals("قبله", week(19)); assertEquals("هذا الأسبوع", weekOf(java.time.LocalDate.of(2026, 12, 27), java.time.LocalDate.of(2026, 12, 31)))
+        assertEquals(listOf("أ", "ب"), partsOf("أ، ب")); assertEquals(listOf("أ", "ب", "و٢ غيرها"), partsOf("أ، ب، ج، د"))
+        assertTrue(tells(json("""{"title":"العمر","trailing":"١١ سنة","icon":"child"}"""))); assertFalse(tells(json("""{"title":"حلقة عاصم","trailing":"٤/١٠","icon":"halaqa"}"""))); assertFalse(tells(json("""{"title":"سالم","trailing":"0700000010","action":{"type":"link","url":"tel:0700000010"}}"""))); assertFalse(tells(json("""{"title":"وَهُوَ","trailing":"٢٣ كانون الأول","icon":"mic"}""")))
+        assertEquals("س", letterOf("أ. سالم التجريبي")); assertEquals("ف", letterOf("الشيخ فارس")); assertEquals("ه", letterOf("هاني سالم")); assertEquals("", letterOf(""))
+        assertEquals("لقاءاتٌ متتالية", labelSaid("السلسلة", 7)); assertEquals("المتوسّط", labelSaid("المتوسط", 85)); assertEquals("الحضور", labelSaid("الحضور", null))
+        // A zero is a mark: it stands on the foot of the chart, and nothing else does.
+        assertEquals(0f, markAt(0f, 79f), 0f); assertEquals(1f, markAt(100f, 79f), 0.001f); assertTrue(markAt(84f, 79f) > 0.18f)
+        assertEquals("drop", signOf("أوّل الغيث")); assertEquals("seat", signOf("البكور")); assertEquals("ribbon", signOf("وسامٌ لم يُعرف")); assertEquals("سُمّع بلا علامة", heardWith(0)); assertEquals("سُمّع بعلامتين", heardWith(2)); assertEquals("سُمّع بـ٣ علامات", heardWith(3)); assertEquals("سُمّع بـ١٢ علامة", heardWith(12))
+        assertEquals(36f, hillAt(0f, 390f, 36f), 0.1f); assertEquals(0f, hillAt(195f, 390f, 36f), 0.1f); assertTrue(hillAt(60f, 390f, 36f) in 12f..26f && Math.abs(hillAt(60f, 390f, 36f) - hillAt(330f, 390f, 36f)) < 0.1f)
+        assertTrue(refuses(json("""{"label":"ألغِ النشاط","style":"soft"}""")) && refuses(json("""{"label":"أخرِجه"}""")) && !refuses(json("""{"label":"تسجيل الخروج","style":"soft"}""")))
+    }
 }

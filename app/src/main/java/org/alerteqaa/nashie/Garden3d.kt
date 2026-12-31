@@ -12,10 +12,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
@@ -26,9 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
 
 /*
  * «بستاني» in three dimensions. The scene (garden-scene/scene.js, packed as assets/garden.html) is drawn on the phone and
- * needs no network; everything written or pressed around it is native. A phone that cannot draw it keeps the flat garden.
+ * needs no network; everything written or pressed around it is native. A phone that cannot draw it keeps the drawn garden (Garden.kt).
  */
 private val SPECIES = listOf("زيتون", "تين", "رمّان", "نخلة", "عنب")
 /** Juz 30 is an olive, 29 a fig, and so on round the five, as on the site. */
@@ -58,60 +58,26 @@ fun juzStanding(juz: Int, held: Int, part: Double, girl: Boolean): String = when
     else -> if (girl) "بذرةٌ تنتظر حفظكِ" else "بذرةٌ تنتظر حفظك"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun GardenHost(blocks: List<JsonObject>) {
-    val p = LocalPalette.current
-    val garden = blocks.first { it.s("type") == "garden" }
-    val rest = blocks.filter { it !== garden }
-    val harvest = remember(blocks) { harvestLine(null, blocks) }
-    val runner = rememberRunner()
+/** «تجوّل في البستان»: the whole screen is the garden, turned and brought near by the finger. */
+@Composable internal fun WalkScreen(garden: JsonObject) {
+    val p = LocalPalette.current; val nav = LocalNav.current
     var picked by remember { mutableIntStateOf(0) }
     var web by remember { mutableStateOf<WebView?>(null) }
     val pick: (Int) -> Unit = { juz -> picked = juz; web?.evaluateJavascript("window.gardenPick && window.gardenPick($juz)", null) }
     BackHandler(picked > 0) { pick(0) }
-    // The sheet runs on below its peek: clipped here, it does not show behind the dock.
-    CompositionLocalProvider(LocalRunner provides runner) { Box(Modifier.fillMaxSize().clipToBounds()) {
-        BottomSheetScaffold(
-            sheetPeekHeight = 168.dp, containerColor = Color.Transparent, sheetContainerColor = p.card, sheetShadowElevation = 14.dp, sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            sheetDragHandle = { Box(Modifier.padding(vertical = 10.dp).size(42.dp, 5.dp).clip(CircleShape).background(p.line)) },
-            sheetContent = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RankLine(garden); rest.forEach { Block(it) }; harvest?.let { Block(it) }
-                }
-            },
-        ) { inner ->
-            Box(Modifier.padding(top = 4.dp).fillMaxSize().padding(bottom = (inner.calculateBottomPadding() - 28.dp).coerceAtLeast(0.dp)).clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))) {
-                GardenScene(garden, { web = it }, { picked = it })
-                garden.s("wallet")?.takeIf { it.isNotEmpty() }?.let { wallet ->
-                    Row(Modifier.align(Alignment.TopEnd).padding(14.dp).clip(CircleShape).background(p.card).pressable(garden.o("walletAction") != null) { runner.perform(garden.o("walletAction")) }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(iconOf("fruit"), null, tint = Brand.greenStrong, modifier = Modifier.size(19.dp)); Spacer(Modifier.width(6.dp)); Text(wallet, color = p.greenInk, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                val held = garden.i("juz") ?: 0
-                Row(Modifier.align(Alignment.TopStart).padding(14.dp).clip(CircleShape).background(p.card).padding(horizontal = 14.dp, vertical = 9.dp)) { Text(if (held == 0) "أوّل الغرس" else "${held.ar()} من ٣٠ جزءاً", color = p.accent, style = MaterialTheme.typography.labelLarge) }
-                AnimatedVisibility(picked > 0, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 40.dp), enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
-                    val juz = remember { mutableIntStateOf(picked) }; if (picked > 0) juz.intValue = picked
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile("garden", if (juz.intValue > 30 - held) "green" else "blue"); Spacer(Modifier.width(13.dp))
-                        Column(Modifier.weight(1f)) { Text("الجزء ${juz.intValue.ar()} · ${speciesName(juz.intValue)}", color = p.head, style = MaterialTheme.typography.titleMedium); Text(juzStanding(juz.intValue, held, garden.d("part") ?: 0.0, garden.b("girl")), color = p.muted, style = MaterialTheme.typography.bodySmall) }
-                        IconButton({ pick(0) }) { Icon(Icons.Outlined.Close, "اعرض البستان كلّه", tint = p.muted) }
-                    }
-                }
+    val held = garden.i("juz") ?: 0; val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 7.dp; val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+    SkySigns(dark = !p.dark)
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        GardenScene(garden, { web = it }, { picked = it })
+        Box(Modifier.padding(top = top, start = 18.dp).semantics { role = Role.Button }.clip(CircleShape).background(p.card).pressable { nav.pop() }.size(44.dp), Alignment.Center) { BackSign(p.head) }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = top, end = 18.dp).clip(CircleShape).background(p.card).heightIn(min = 44.dp).padding(horizontal = 16.dp), Alignment.Center) { Words(if (held == 0) "أوّل الغرس" else "${held.ar()} من ٣٠ جزءاً", color = p.head, style = plex(15, 24, FontWeight.Bold)) }
+        AnimatedVisibility(picked > 0, Modifier.align(Alignment.BottomCenter).padding(start = 18.dp, end = 18.dp, bottom = foot), enter = slideInVertically { it / 2 } + fadeIn(), exit = slideOutVertically { it / 2 } + fadeOut()) {
+            val juz = remember { mutableIntStateOf(picked) }; if (picked > 0) juz.intValue = picked
+            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTile("garden", if (juz.intValue > 30 - held) "green" else "blue"); Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) { Words("الجزء ${juz.intValue.ar()} · ${speciesName(juz.intValue)}", color = p.head, style = plex(16, 25, FontWeight.Bold)); Words(juzStanding(juz.intValue, held, garden.d("part") ?: 0.0, garden.b("girl")), color = p.muted, style = plex(14, 22)) }
+                IconButton({ pick(0) }) { Icon(Icons.Outlined.Close, "اعرض البستان كلّه", tint = p.muted) }
             }
-        }
-    } }
-}
-
-/** The station reached, and how far the next one is. */
-@Composable private fun RankLine(b: JsonObject) {
-    val p = LocalPalette.current
-    val rank = b.s("rank")?.takeIf { it.isNotEmpty() } ?: return
-    val share = (b.d("share") ?: 0.0).toFloat().coerceIn(0f, 1f)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Ring(share, "${(share * 100).roundToInt().ar()}٪", 66.dp); Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(rank, color = p.head, style = MaterialTheme.typography.headlineSmall)
-            Text(b.s("toNext") ?: b.s("rankLine") ?: "", color = p.greenInk, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -153,7 +119,7 @@ fun juzStanding(juz: Int, held: Int, part: Double, girl: Boolean): String = when
                 view = this; onView(this)
             }
         }, Modifier.fillMaxSize().semantics { contentDescription = "بستانٌ ثلاثيّ الأبعاد فيه ${(b.i("juz") ?: 0).ar()} من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها." }, onRelease = { onView(null); it.removeJavascriptInterface("Garden"); it.destroy() })
-        // Until the first frame is drawn, and on a phone that cannot draw it, the flat garden.
-        AnimatedVisibility(!drawn || failed, enter = fadeIn(), exit = fadeOut(tween(700))) { FlatGarden(b, Modifier.fillMaxSize()) }
+        // Until the first frame is drawn, and on a phone that cannot draw it, the drawn garden.
+        AnimatedVisibility(!drawn || failed, enter = fadeIn(), exit = fadeOut(tween(700))) { StillGarden(b, Modifier.fillMaxSize()) }
     }
 }

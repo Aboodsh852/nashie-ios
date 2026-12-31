@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -120,10 +122,14 @@ class CaptureTest {
         val inside = MushafStore.cached(number)!!.lines.filterIsInstance<Line.Words>().first { line -> line.words.all { w -> w.key?.let { k -> k.split(":").let { it[0].toInt() * 1000 + it[1].toInt() } in from..to } == true } }
         compose.onNodeWithText(inside.words.joinToString("") { it.glyph }).performTouchInput { click(center) }
         repeat(20) { tick() }
-        assertTrue("the touch marked nothing", visible("احفظ (علامة واحدة)"))
+        assertTrue("the touch marked nothing", visible("سُمّع بعلامةٍ واحدة") && visible("علامة واحدة"))
         shot("use", "1-marked")
-        compose.onNodeWithText("ملاحظة (اختياري)").performTextInput("قراءة طيّبة"); repeat(4) { tick() }
-        press("احفظ (علامة واحدة)")
+        touch("ملاحظة (اختياري)")
+        settle("the note's own place") { described("نصّ الملاحظة") }
+        compose.onAllNodesWithContentDescription("نصّ الملاحظة")[0].performSemanticsAction(SemanticsActions.SetText) { it(androidx.compose.ui.text.AnnotatedString("قراءة طيّبة")) }; repeat(6) { tick() }
+        press("تمّ"); repeat(20) { tick() }
+        assertTrue("the note says nothing of itself", described("الملاحظة: قراءة طيّبة")); shot("use", "1b-noted")
+        press("سُمّع بعلامةٍ واحدة")
         settle("the recitation is sent") { sent("recite") != null }
         val draft = sent("recite")!!.getAsJsonArray("args")[0].asJsonObject
         assertTrue(draft.toString(), draft.s("studentId") == target.s("studentId") && draft.a("marks").size == 1 && draft.s("note") == "قراءة طيّبة" && draft.i("words")!! > 0)
@@ -196,11 +202,12 @@ class CaptureTest {
     private val failures = mutableListOf<String>()
 
     @Before fun start() {
-        Studio.writes.clear(); Studio.down = false
+        Studio.writes.clear(); Studio.down = false; Api.back()
         // Nothing the phone kept for the test before this one.
         Reading.forget(); Finder.asked = ""; Door.nav = null; Door.first = 0; app.getSharedPreferences("mine", 0).edit().clear().commit(); Mine.start(app); Takes.load(app)
         // Read before the screens ask for them, so that no picture is taken of an empty rug.
         for (name in FIGURES) Arts.of(app, name)
+        for (kind in listOf("olive", "fig", "pomegranate", "palm", "vine")) { Arts.of(app, "tree-$kind"); Arts.of(app, "tree-$kind-bare") }
         server = MockWebServer().apply { dispatcher = Studio; start() }
         Api.baseOverride = server.url("/").toString().removeSuffix("/")
         val prefs = app.getSharedPreferences("studio", 0)
@@ -697,7 +704,7 @@ class CaptureTest {
         val blocks = JsonParser.parseString("""[{"type":"chat","messages":[{"id":"m1","mine":false,"by":"المعلّم","text":"أحسن راشد اليوم","when":"قبل ساعة"}],"send":{"placeholder":"اكتب رسالتك…","name":"sendMessage","args":[{"text":"${'$'}text"}]}},{"type":"buttons","items":[{"label":"علّمها مقروءة","style":"ghost","action":{"type":"command","name":"readMessages","args":[["m1"]]}}]}]""").asJsonArray.map { it.asJsonObject }
         val nav = Nav("home")
         compose.mainClock.autoAdvance = false
-        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav) { Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { Blocks(blocks, "thread") } } } }
+        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav) { Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { Inside("thread", blocks) } } } }
         repeat(10) { tick() }
         assertTrue("the message is not on the screen", visible("أحسن راشد اليوم"))
         shot("native", "thread-unread")
@@ -727,7 +734,7 @@ class CaptureTest {
         val rows = JsonParser.parseString("""[{"type":"rows","rows":[{"id":"free","title":"تسميعٌ حرّ","icon":"mic","tone":"green","action":{"type":"span","title":"تسميعٌ حرّ: قصي","kinds":[{"value":"hifz","label":"حفظ"},{"value":"review","label":"مراجعة"}],"then":"recite","target":{"studentId":"NSH-1004","studentName":"قصي","girl":false,"by":"أ. خالد","home":false}}}]}]""").asJsonArray.map { it.asJsonObject }
         val nav = Nav("today")
         compose.mainClock.autoAdvance = false
-        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav) { Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { Blocks(rows, "student") } } } }
+        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav) { Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { Inside("student", rows) } } } }
         repeat(12) { tick() }
         compose.onNodeWithText("تسميعٌ حرّ").performClick(); repeat(30) { tick() }
         compose.onNodeWithText("ابحث عن السورة").performTextInput("الناس"); repeat(6) { tick() }
@@ -899,6 +906,7 @@ class CaptureTest {
     /** The drawings are all there, girls for a girl, and one that is missing draws nothing and breaks nothing. */
     @Test fun drawings() {
         for (name in listOf("halaqa", "welcome-quran", "welcome-family", "student-boy", "student-girl", "teacher-man", "teacher-woman", "mushaf-stand", "seat", "growing", "calendar", "letters")) assertTrue(name, Arts.of(app, name)?.curves?.isNotEmpty() == true)
+        for (kind in listOf("olive", "fig", "pomegranate", "palm", "vine")) assertTrue(kind, (Arts.of(app, "tree-$kind")?.curves?.size ?: 0) > (Arts.of(app, "tree-$kind-bare")?.curves?.size ?: 99))
         assertTrue(Arts.of(app, "nothing") == null && Arts.shown(app, "nothing") == null)
         for (name in listOf("halaqa", "seat", "growing", "welcome-quran", "welcome-family", "letters")) assertTrue(name, Arts.named(name, true) != name && Arts.shown(app, Arts.named(name, true)) != null)
     }
@@ -931,10 +939,10 @@ class CaptureTest {
     @Test fun plansApprovedWithOneTouch() {
         Studio.role = "teacher"; RuntimeEnvironment.setQualifiers(phone)
         stage(Nav("plan"), Studio.screen("home").o("shell"))
-        settle("the plan") { visible("اعتمد الكلّ (٤)") }
+        settle("the plan") { visible("اعتمد الكلّ") }; assertTrue("how many wait is not said", visible("أربعة مقرّراتٍ تنتظر اعتمادك"))
         shot("use", "6-plans")
-        press("اعتمد الكلّ (٤)"); assertTrue("it was not asked", visible("اعتماد مقرّر ٤ طلاب؟") && Studio.writes.isEmpty())
-        press("اعتمد الكلّ")
+        press("اعتمد الكلّ"); assertTrue("it was not asked", visible("اعتماد مقرّر ٤ طلاب؟") && Studio.writes.isEmpty())
+        compose.onAllNodesWithText("اعتمد الكلّ").let { all -> all[all.fetchSemanticsNodes().lastIndex] }.performSemanticsAction(SemanticsActions.OnClick); repeat(24) { tick() }
         settle("they are sent") { Studio.writes.count { it.contains("approvePlans") } == 4 }
         assertTrue(Studio.writes.toString(), listOf("NSH-1001", "NSH-1016", "NSH-1010", "NSH-1008").all { id -> Studio.writes.count { it.contains(id) } == 1 })
         finish()
@@ -948,6 +956,103 @@ class CaptureTest {
         Api.onLeave = { Mine.forget(app) }
         try { kotlinx.coroutines.runBlocking { Api.signOut() } } finally { Api.onLeave = {} }
         assertTrue(!Api.signedIn.value && Marks.list.isEmpty() && Takes.list.isEmpty() && File(app.filesDir, "takes").listFiles().orEmpty().isEmpty() && Finder.before(app).isEmpty() && !Remind.plan(app).on && Outside.face(app) == null)
+    }
+
+    /* ——— 1.6.0: the inner screens under their low sky ——— */
+    /** Blocks as a screen of their own, with no server behind them. */
+    @Composable private fun Inside(id: String, blocks: List<JsonObject>, title: String = "الاسم", error: String? = null) = LowHost(Route(id), if (error == null) JsonObject().apply { addProperty("title", title) } else null, blocks, false, error, false, {}) {}
+    private class Seen(val name: String, val id: String, val title: String, val blocks: List<JsonObject>, val error: String? = null)
+    private fun seen(role: String, name: String, key: String, edit: (List<JsonObject>) -> List<JsonObject> = { it }): Seen {
+        Studio.role = role; val screen = Studio.screen(key).o("screen")!!; val id = key.substringBefore('|')
+        return Seen(name, id, screen.s("title") ?: "", edit(drawn(id, screen, emptySet()).map { it.deepCopy() }))
+    }
+    /** Screens of one role, one after another, each over the tab it belongs to. */
+    private fun inner(role: String, set: String, list: List<Seen>, qualifiers: String = phone, letters: Float = 1f, away: Boolean = false, look: (String) -> Unit = {}) {
+        Studio.role = role; RuntimeEnvironment.setQualifiers(qualifiers); if (letters != 1f) RuntimeEnvironment.setFontScale(letters)
+        val shell = Studio.screen("home").o("shell")!!; val tabs = shell.a("tabs").mapNotNull { it.s("id") }; val nav = Nav(tabs.first()); var shown by mutableStateOf(list[0])
+        fun open(s: Seen) { if (s.id in tabs) { nav.tab = s.id; nav.stacks[s.id] = listOf(Route(s.id)) } else { nav.tab = tabs.last(); nav.stacks[nav.tab] = listOf(Route(nav.tab), Route(s.id)) } }
+        open(list[0]); compose.mainClock.autoAdvance = false; if (away) runCatching { Studio.down = true; kotlinx.coroutines.runBlocking { Api.screen("home", emptyMap(), null) } }
+        compose.setContent {
+            val current = LocalView.current; SideEffect { view = current }
+            NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav, LocalShell provides shell, LocalDay provides java.time.LocalDate.of(2026, 12, 27)) {
+                Surface(Modifier.fillMaxSize(), color = LocalPalette.current.paper) { DockFrame(nav, shell) { key(shown) { Inside(shown.id, shown.blocks, shown.title, shown.error) } } }
+            } }
+        }
+        for (s in list) { compose.runOnUiThread { open(s); shown = s }; repeat(40) { tick() }; if (away) assertTrue("${s.name}: no word that there is no network", visible("بلا اتصال") || s.error != null); shot(set, s.name); look(s.name) }
+        Studio.down = false; Api.back(); finish()
+    }
+    private fun List<JsonObject>.with(type: String, edit: JsonObject.() -> Unit): List<JsonObject> = map { if (it.s("type") == type) it.apply(edit) else it }
+    private fun gardenOf(role: String, juz: Int, part: Double, vararg decor: String, more: List<JsonObject> = emptyList()): Seen = seen(role, "garden-%02d".format(juz) + if (decor.isEmpty()) "" else "-bought", "garden") { all -> all.with("garden") { addProperty("juz", juz); addProperty("part", part); add("decor", com.google.gson.JsonArray().apply { decor.forEach { add(it) } }) } + more }
+    private fun gardens(role: String): List<Seen> = listOf(gardenOf(role, 0, 0.3), gardenOf(role, 1, 0.12), gardenOf(role, 4, 0.47), gardenOf(role, 7, 0.6), gardenOf(role, 14, 0.8), gardenOf(role, 15, 0.9), gardenOf(role, 22, 0.35), gardenOf(role, 30, 0.0))
+    @Test fun gardensByDay() = inner("student", "inner-garden", gardens("student") + gardenOf("student", 4, 0.47, "flowers", "lantern", "bench", "birds", "palm", "fountain", "stream", "arch", "well", "kite", more = listOf(json("""{"type":"chest","title":"صندوق الكرم ينتظرك","text":"أتممت يوماً بكلّ مهامّه؛ افتحه لترى ما فيه.","action":{"type":"command","name":"openChest","args":[]}}"""), json("""{"type":"meter","label":"موسم السقيا","value":40,"max":100,"text":"بقي ١٢ يوماً","tone":"blue"}""")))) { name ->
+        assertTrue(name, visible(mapOf("garden-00" to "بذرتك الأولى تنمو", "garden-01" to "جزءٌ واحدٌ حفظتَه", "garden-04" to "أربعة أجزاءٍ حفظتَها", "garden-30" to "بارك الله لك فيها", "garden-04-bought" to "افتح الصندوق")[name] ?: "حفظتَها") && visible("البذرة"))
+        if (name == "garden-04") { assertTrue("a tree does not say its juz", described("الجزء ٢٧، نخلة") && described("الجزء ٢٦ · ٤٧٪، تنمو الآن")); touch("الجزء ٢٧، نخلة"); assertTrue(visible("الجزء ٢٧ · نخلة")); shot("inner-garden", "garden-04-touched") }
+    }
+    @Test fun gardensByNight() = inner("student", "inner-garden-night", listOf(gardenOf("student", 0, 0.3), gardenOf("student", 4, 0.47), gardenOf("student", 15, 0.9), gardenOf("student", 30, 0.0)), night)
+    @Test fun gardensOfAGirl() = inner("student-girl", "inner-garden-girl", listOf(gardenOf("student-girl", 4, 0.47), gardenOf("student-girl", 15, 0.9), gardenOf("student-girl", 30, 0.0))) { name -> assertTrue(name, visible("حفظتِها") || visible("بارك الله لكِ فيها")); assertTrue(visible("تجوّلي في البستان")) }
+    @Test fun gardensLittle() = inner("student", "inner-garden-little", listOf(gardenOf("student", 0, 0.3), gardenOf("student", 1, 0.12), gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), little)
+    @Test fun gardensInLargeLetters() = inner("student", "inner-garden-large", listOf(gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), little, 1.3f)
+    @Test fun gardenOnATablet() = inner("student", "inner-garden-tablet", listOf(gardenOf("student", 4, 0.47), gardenOf("student", 30, 0.0)), "w820dp-h1180dp-mdpi")
+    @Test fun gardenWithoutANetwork() = inner("student", "inner-garden-away", listOf(gardenOf("student", 4, 0.47)), away = true)
+    @Test fun gardenToWalkIn() { Studio.role = "student"; val garden = Studio.screen("garden").o("screen")!!.a("blocks").first { it.s("type") == "garden" }; place("student", Route("walk", native = garden, kind = "walk")); assertTrue(visible("٤ من ٣٠ جزءاً")); shot("inner-garden", "walk"); finish() }
+
+    private fun studentScreens(role: String): List<Seen> { val id = if (role == "student") "NSH-1004" else "NSH-1003"
+        return listOf(seen(role, "medals", "medals|student=$id"), seen(role, "medals-none", "medals|student=$id") { all -> all.with("rows") { a("rows").forEach { it.addProperty("tone", "muted"); it.remove("trailing") } } }, seen(role, "market", "market|student=$id"), seen(role, "market-empty", "market|corner=family"), seen(role, "market-poor", "market|student=$id") { all -> all.with("stats") { a("items")[0].addProperty("value", "٦") }.with("rows") { a("rows").forEach { it.remove("action") } } }, seen(role, "account", "account")) }
+    @Test fun studentInner() = inner("student", "inner-student", studentScreens("student") + seen("student", "decor", "market|corner=decor")) { name -> when (name) { "medals" -> assertTrue(visible("أحد عشر وساماً نلتَها") && visible("وأربعةٌ في الطريق") && visible("في الطريق") && !visible("المرتبة ١")); "market" -> assertTrue(visible("ثمارك تكفي اثنتين من ستّ") && visible("١٤٦ ثمرة") && visible("اطلبها") && visible("ينقصك ٥٤")); "market-empty" -> assertTrue(visible("لا مكافآت من البيت بعد")); "market-poor" -> assertTrue(visible("ينقصك ٣٤ ثمرةً لأقربها")); "account" -> assertTrue(visible("تسجيل الخروج") && visible("الخصوصية") && visible("الشروط") && visible("حذف حسابي")) } }
+    @Test fun studentInnerByNight() = inner("student", "inner-student-night", studentScreens("student"), night)
+    @Test fun girlInner() = inner("student-girl", "inner-girl", studentScreens("student-girl")) { name -> if (name == "medals") assertTrue(visible("نلتِها")); if (name == "market") assertTrue(visible("ثماركِ تكفي")) }
+    @Test fun studentInnerLittle() = inner("student", "inner-student-little", studentScreens("student"), little)
+    @Test fun studentInnerLarge() = inner("student", "inner-student-large", studentScreens("student"), little, 1.3f)
+    @Test fun studentInnerLargest() = inner("student", "inner-student-largest", studentScreens("student"), phone, 1.6f)
+
+    private val twoChildren get() = kids(Triple("بشر", "", false), Triple("لينا", "", true))
+    private fun familyScreens(): List<Seen> = listOf(seen("parent", "file", "file"), seen("parent", "file-two", "file") { listOf(twoChildren) + it }, seen("parent", "file-first-juz", "file") { all -> all.with("stats") { a("items")[0].addProperty("value", "٠") } }, seen("parent", "notebook", "notebook"), seen("parent", "notebook-two", "notebook") { listOf(twoChildren) + it }, seen("parent", "notebook-signed", "notebook") { all -> all.with("note") { addProperty("title", "وُقّع دفتر هذا الأسبوع"); addProperty("text", "جزاكم الله خيراً على المتابعة."); addProperty("icon", "check"); addProperty("tone", "green"); remove("action") } },
+        seen("parent", "alerts", "alerts"), seen("parent", "alerts-old", "alerts") { all -> all.filter { it.s("type") != "buttons" } }, seen("parent", "words", "words|student=NSH-1004"), seen("parent", "lessons-none", "lessons|student=NSH-1004"), seen("parent", "rewards-none", "family-rewards"), seen("parent", "day-none", "day|date=2026-12-27|student=NSH-1004"), seen("parent", "day", "day|date=2026-12-23|student=NSH-1004"), seen("parent", "thread", "thread|student=NSH-1004"), seen("parent", "account", "account"))
+    @Test fun familyInner() = inner("parent", "inner-parent", familyScreens()) { name -> when (name) { "file" -> assertTrue(visible("أربعة أجزاءٍ من ثلاثين") && visible("والخامس ينمو: ٤٧٪ منه") && visible("لقاءاتٌ متتالية") && described("أربع أشجار، لكلّ جزءٍ شجرة")); "notebook" -> assertTrue(visible("وقّعت") && visible("هذا الأسبوع") && visible("الأسبوع الماضي") && visible("لا شيء بعد")); "notebook-signed" -> assertTrue(visible("وُقّع دفتر هذا الأسبوع") && !visible("وقّعت")); "alerts" -> assertTrue(visible("وصل جديد") && visible("آخره رسالةٌ عن بشر، الآن") && visible("علّمها مقروءة")); "alerts-old" -> assertTrue(visible("لا جديد")); "day" -> assertTrue(visible("٩٥") && visible("بلا علامةٍ واحدة")); "thread" -> assertTrue(visible("إبلاغ") && visible("جديد")) } }
+    @Test fun familyInnerByNight() = inner("parent", "inner-parent-night", familyScreens().filter { it.name in setOf("file", "notebook", "alerts", "day", "thread", "account") }, night)
+    @Test fun familyInnerLittle() = inner("parent", "inner-parent-little", familyScreens(), little)
+    @Test fun familyInnerLarge() = inner("parent", "inner-parent-large", familyScreens(), little, 1.3f)
+    @Test fun familyInnerLargest() = inner("parent", "inner-parent-largest", familyScreens().filter { it.name in setOf("file", "notebook", "alerts", "day", "thread") }, phone, 1.6f)
+    @Test fun familyInnerAway() = inner("parent", "inner-parent-away", familyScreens().filter { it.name in setOf("file", "notebook", "alerts", "thread", "account") } + Seen("nothing-kept", "file", "الملف", emptyList(), "لا يوجد اتصال؛ تأكّد من الشبكة ثم حاول."), away = true) { name -> if (name == "nothing-kept") assertTrue(visible("حاول مرّةً أخرى")) }
+
+    private fun circle(n: Int, girls: Boolean = false, needs: Int = 1): List<JsonObject> { val names = if (girls) HERS else NAMES; fun one(i: Int, risk: Boolean) = json("""{"id":"${if (risk) "risk-" else ""}$i","title":"${names[i % names.size]}${if (risk) "" else " التجريبي"}","sub":"${if (risk) "تأخّر مرّتين في أسبوعين، لم يُوقَّع الدفتر منذ أسبوعين، نزل متوسّطه" else "٤ جزء · السلسلة ٧"}","avatar":{"letter":"${names[i % names.size].take(1)}","girl":$girls}${if (risk) ",\"tone\":\"warn\"" else ",\"trailing\":\"٨٥\""},"action":{"type":"open","screen":"student/$i"}}""")
+        return listOf(json("""{"type":"filter","key":"halaqa","value":"a","options":[{"value":"a","label":"${if (girls) "حلقة عائشة" else "حلقة عاصم"}"},{"value":"b","label":"حلقة نافع"}]}""")) + (if (needs == 0) emptyList() else listOf(section("يحتاجون انتباهك"), rows(*(0 until needs).map { one(it, true) }.toTypedArray()))) + section(if (girls) "حلقة عائشة" else "حلقة عاصم", "الشيخ فارس النموذجي") + rows(*(0 until n).map { one(it, false) }.toTypedArray()) }
+    private fun teacherScreens(): List<Seen> = listOf(seen("teacher", "halaqa", "halaqa"), seen("teacher", "halaqa-calm", "halaqa|halaqa=h-nafi"), Seen("halaqa-one", "halaqa", "الحلقة", circle(1)), Seen("halaqa-eight", "halaqa", "الحلقة", circle(8, needs = 2)), Seen("halaqa-nine", "halaqa", "الحلقة", circle(9)), Seen("halaqa-girls", "halaqa", "الحلقة", circle(6, true, 2)), seen("teacher", "plan", "plan"), seen("teacher", "lessons-none", "plan|view=lessons"), seen("teacher", "activities", "plan|view=activities"), seen("teacher", "students", "students"), seen("teacher", "student", "student/NSH-1004"), seen("teacher", "student-to-hear", "student/NSH-1001"), seen("teacher", "thread", "staff-thread/NSH-1001"), seen("teacher", "account", "account"))
+    @Test fun teacherInner() = inner("teacher", "inner-teacher", teacherScreens()) { name -> when (name) { "halaqa" -> assertTrue(visible("كريم يحتاج انتباهك") && described("كريم، يحتاج انتباهك") && visible("طلاب الحلقة") && visible("٤ أجزاء · ٧ لقاءاتٍ متتالية")); "halaqa-eight" -> assertTrue(visible("اثنان يحتاجان انتباهك") && visible("و١ غيرها")); "halaqa-girls" -> assertTrue(visible("اثنتان تحتاجان انتباهك") && visible("طالبات الحلقة")); "plan" -> assertTrue(visible("أربعة مقرّراتٍ تنتظر اعتمادك، أعدّها المساعد") && visible("اعتمد الكلّ")); "students" -> assertTrue(visible("خمسة طلاب")); "student" -> assertTrue(visible("متوسّطه ٨٥، وحضوره ٩٤٪") && visible("الأدب والسلوك") && described("تسميعٌ حرّ")); "student-to-hear" -> assertTrue(visible("سمّع: الحاقة ١٣–٣٠") && visible("بقي للتسميع")) } }
+    @Test fun teacherInnerByNight() = inner("teacher", "inner-teacher-night", teacherScreens().filter { it.name in setOf("halaqa", "halaqa-girls", "plan", "student-to-hear", "activities") }, night)
+    @Test fun teacherInnerLittle() = inner("teacher", "inner-teacher-little", teacherScreens(), little)
+    @Test fun teacherInnerLarge() = inner("teacher", "inner-teacher-large", teacherScreens(), little, 1.3f)
+    @Test fun teacherInnerLargest() = inner("teacher", "inner-teacher-largest", teacherScreens().filter { it.name in setOf("halaqa", "plan", "student-to-hear", "students") }, phone, 1.6f)
+    @Test fun teacherInnerOnATablet() = inner("teacher", "inner-teacher-tablet", teacherScreens().filter { it.name in setOf("halaqa", "plan", "student-to-hear", "activities") }, "w820dp-h1180dp-mdpi")
+
+    private fun officeScreens(): List<Seen> = listOf(seen("admin", "applications", "applications"), seen("admin", "applications-one", "applications|stage=received"), seen("admin", "applications-shut", "applications") { all -> all.with("filter") { addProperty("value", "closed") } }, seen("admin", "applications-none", "applications") { all -> all.take(1).map { b -> b.apply { a("options").forEach { if (it.has("badge")) it.addProperty("badge", 0) } } } + json("""{"type":"empty","icon":"inbox","title":"لا طلبات هنا"}""") }, seen("admin", "application", "application/NSH-1017"), seen("admin", "halaqas", "halaqas"), seen("admin", "halaqas-girls", "halaqas|track=girls"), seen("admin", "program", "program"), seen("admin", "more", "more"), seen("admin", "seats", "admin-halaqa/h-asim"), seen("admin", "seats-none", "admin-halaqa/h-asim") { all -> all.with("stats") { a("items")[0].addProperty("value", "٠") }.map { if (it.s("type") == "rows") json("""{"type":"empty","icon":"students","title":"لا طلاب بعد"}""") else it } },
+        seen("admin", "student-girl", "student/NSH-1013"), seen("admin", "student-many", "student/NSH-1015"), seen("admin", "activity", "activity/act-seed-6"), seen("admin", "section", "section/sec-boys-young"), seen("admin", "students", "students"), seen("admin", "people", "people"), seen("admin", "settings", "settings"), seen("admin", "week", "settings/week"), seen("admin", "rewards", "settings/rewards"), seen("admin", "listening", "settings/listening"), seen("admin", "mutun", "settings/mutun"), seen("admin", "matn", "matn/tuhfa"), seen("admin", "matn-none", "matn/ajurrumiyya"), seen("admin", "reports", "reports"))
+    @Test fun officeInner() = inner("admin", "inner-admin", officeScreens()) { name -> when (name) { "applications" -> assertTrue(visible("٢٤ طلباً في الطريق") && described("مقابلة، ٦") && visible("الطلبات المغلقة")); "applications-shut" -> assertTrue(visible("طلباتٌ مغلقة") && visible("كلّ ما في الطريق")); "applications-none" -> assertTrue(visible("لا طلبات في الطريق")); "application" -> { assertTrue(visible("استكمال الإجراءات") && visible("المرحلة السادسة من سبع") && visible("أتمّ القبول") && visible("إعفاء") && visible("قائمة الانتظار") && visible("اعتذار") && !visible("القرار")); press("المرحلة السادسة من سبع"); repeat(20) { tick() }; assertTrue("the stages did not open", visible("القبول النهائي")) }; "halaqas" -> assertTrue(visible("أربع حلقات، فيها ١٣ من ٤٠ مقعداً")); "program" -> assertTrue(visible("ثلاثة أنشطةٍ قادمة") && visible("كانون ١")); "seats" -> assertTrue(visible("٣ من ١٠ مقاعد") && visible("المستوى: تأسيسي")); "student-girl" -> assertTrue(visible("متوسّطها ٨٨، وحضورها ١٠٠٪") && visible("سمّع: الحشر ٢٣–٢٤")); "activity" -> assertTrue(visible("أنجز النشاط") && visible("ألغِ النشاط") && visible("احذف النشاط")); "people" -> assertTrue(visible("أربعة حسابات")); "matn" -> assertTrue(visible("اعتمِده")) } }
+    @Test fun officeInnerByNight() = inner("admin", "inner-admin-night", officeScreens().filter { it.name in setOf("applications", "applications-one", "application", "halaqas", "program", "settings", "matn") }, night)
+    @Test fun officeInnerLittle() = inner("admin", "inner-admin-little", officeScreens(), little)
+    @Test fun officeInnerLarge() = inner("admin", "inner-admin-large", officeScreens(), little, 1.3f)
+    @Test fun officeInnerLargest() = inner("admin", "inner-admin-largest", officeScreens().filter { it.name in setOf("applications", "application", "halaqas", "program", "settings", "week") }, phone, 1.6f)
+    @Test fun supervisorInner() = inner("supervisor", "inner-supervisor", listOf(seen("supervisor", "interviews", "interviews"), seen("supervisor", "interviews-none-wait", "interviews") { all -> all.filterIndexed { i, _ -> i < 3 } }, seen("supervisor", "slots", "slots"), seen("supervisor", "application", "application/NSH-1032"))) { name -> when (name) { "interviews" -> assertTrue(visible("مقابلتان، وطلبٌ ينتظر موعداً") && visible("رتّبها تلقائياً")); "interviews-none-wait" -> assertTrue(visible("لا أحد ينتظر موعداً")); "slots" -> assertTrue(visible("موعدان") && visible("افتح موعداً")); "application" -> assertTrue(visible("سجّل نتيجة اللقاء") && visible("غيّر الموعد")) } }
+
+    /** Scrolled, the name and the short word of the button are in the bar, the way back is still there, and nothing under the page is left to be touched. */
+    @Test fun innerScrolled() {
+        val s = seen("parent", "notebook", "notebook"); RuntimeEnvironment.setQualifiers(phone); Studio.role = "parent"; val shell = Studio.screen("home").o("shell")!!; val nav = Nav("notebook")
+        compose.mainClock.autoAdvance = false
+        compose.setContent { val c = LocalView.current; SideEffect { view = c }; NashieTheme { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalNav provides nav, LocalShell provides shell, LocalDay provides java.time.LocalDate.of(2026, 12, 27)) { DockFrame(nav, shell) { Inside(s.id, s.blocks, s.title) } } } }
+        repeat(40) { tick() }; assertTrue(visible("دفتر هذا الأسبوع"))
+        for (far in listOf(60f, 300f)) { compose.onAllNodes(hasScrollAction())[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, far * 2) }; repeat(24) { tick() }; shot("inner-scrolled", "${far.toInt()}") }
+        compose.onNodeWithText("دفتر هذا الأسبوع").assertIsNotDisplayed(); assertTrue(visible("الدفتر") && visible("وقّعت")); finish()
+    }
+    /** The sky of an inner screen is never higher than 35% of the screen, on a little phone with large letters too. */
+    @Test fun noInnerSkyIsHigherThanAThird() {
+        RuntimeEnvironment.setQualifiers(phone); val lows = listOf("student", "student-girl", "parent", "teacher", "supervisor", "admin").flatMap { role -> Studio.role = role; val shell = Studio.screen("home").o("shell"); val tabs = shell?.a("tabs")?.map { it.s("id") } ?: emptyList()
+            Studio.index().keySet().filter { it.substringBefore('|') !in setOf("home", "today", "overview") }.map { key -> val screen = Studio.screen(key).o("screen")!!; val id = key.substringBefore('|'); Triple("$role $key", lowOf(id, screen.s("title") ?: "", drawn(id, screen, emptySet()), shell, screen.s("native") != null), id in tabs) } }.filter { it.second.form != Form.NONE && it.second.form != Form.GARDEN }
+        val high = mutableListOf<String>(); val sizes = listOf(Triple(393, 851, 1f), Triple(393, 851, 1.3f), Triple(360, 640, 1f), Triple(360, 640, 1.15f), Triple(360, 640, 1.3f), Triple(820, 1180, 1f))
+        compose.setContent { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { for ((w, h, letters) in sizes) CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, letters)) {
+            val ruler = rememberRuler(); val room = Room(w.dp, h.dp, 24.dp, letters)
+            for ((name, low, root) in lows) for (gone in listOf(false, true)) { val plan = ruler.planLow(room, low, root, gone); println("$w x $h x $letters $name: ${plan.crest}, ${if (plan.stands > 0.dp) "stands ${plan.stands}" else if (plan.beadsHigh > 0.dp) "beads" else "words"}${if (plan.aside) ", its line on the page" else ""}"); if (plan.crest > h.dp * 0.35f + 1.dp) high += "$w x $h x $letters $name: ${plan.crest}" }
+        } } }
+        compose.waitForIdle(); assertTrue(high.joinToString("\n"), high.isEmpty())
     }
 
     private val unused = mutableIntStateOf(0)

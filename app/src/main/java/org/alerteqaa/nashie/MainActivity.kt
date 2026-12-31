@@ -21,13 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +47,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
     val context = LocalContext.current
     val join = remember { mutableStateOf<JsonObject?>(null) }
     // As the site opens: the name in the logo's two colours, its line drawn in ink, its promise between two leaves; then the form.
-    Box(Modifier.fillMaxSize().brandPage(p), Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(p.paper), Alignment.Center) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).systemBarsPadding().padding(horizontal = 22.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             // The mark's own blue is lost on the night's paper: there it stands on white, as in the bar of every screen.
             Image(painterResource(R.drawable.nashie_mark), null, Modifier.size(84.dp).graphicsLayer { alpha = rise.value.coerceIn(0f, 1f); scaleX = 0.8f + 0.2f * rise.value; scaleY = scaleX }.then(if (p.dark) Modifier.clip(CircleShape).background(Color.White).padding(15.dp) else Modifier))
@@ -249,24 +250,19 @@ val LocalCheer = compositionLocalOf<() -> Unit> { {} }
         onDispose { runCatching { manager?.unregisterNetworkCallback(watch) } }
     }
     val current = nav
-    if (current == null) { Box(Modifier.fillMaxSize().brandPage(p), Alignment.Center) { val why = failed; if (why == null) CircularProgressIndicator(color = p.accent) else Column(horizontalAlignment = Alignment.CenterHorizontally) { Failure(why) { first++ } } }; return }
+    if (current == null) { Box(Modifier.fillMaxSize().background(p.paper), Alignment.Center) { val why = failed; if (why == null) CircularProgressIndicator(color = p.accent) else Column(horizontalAlignment = Alignment.CenterHorizontally) { Failure(why) { first++ } } }; return }
     // Drawn anew for the phone's own reasons (its letters made larger, two apps side by side), it stays where it was.
     DisposableEffect(current) { onDispose { if (context.activity()?.isChangingConfigurations == true) Door.nav = current } }
     val haptic = LocalHapticFeedback.current
     val offer: (String, () -> Unit) -> Unit = { message, undo -> toast = Toast(message, undo); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     CompositionLocalProvider(LocalNav provides current, LocalToast provides { message: String -> toast = Toast(message); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, LocalOffer provides offer, LocalHush provides { if (toast?.undo != null) toast = null }, LocalShell provides shell, LocalCheer provides { if (current.tab != shell?.s("home")) cheers++; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }) {
-        // On a home what is finished is seen in its own beads and seats, and no stars are thrown over it.
+        // On a home what is finished is seen in its own beads and seats, and nothing is thrown over it.
         BackHandler(current.stack.size > 1) { current.pop() }
         TurnRings()
-        Column(Modifier.fillMaxSize().background(p.paper)) {
-        // Without a network it is said in a strip of its own, over nothing one is reading.
-        AnimatedVisibility(!online, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Row(Modifier.fillMaxWidth().background(p.accentSoft).statusBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CloudOff, null, tint = p.accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)); Text("بلا اتصال؛ تعمل على آخر ما حُفظ", color = p.accent, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Box(Modifier.weight(1f).then(if (online) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars))) { DockFrame(current, shell) {
+        Box(Modifier.fillMaxSize().background(p.paper)) { DockFrame(current, shell) {
                 val top = current.tab to current.stack.last()
+                // Under two screens that pass into one another lies the sky they both have, so that it does not blink.
+                if (top.second.kind == "screen" && top.second.id != "mushaf") SkyGhost()
                 // A filter changes what a screen shows, not the screen: only a new place slides in.
                 AnimatedContent(top, label = "route", contentKey = { (tab, route) -> "$tab/${current.stacks[tab]?.size ?: 1}/${route.kind}/${route.id}/${route.title}" }, transitionSpec = {
                     val sameTab = initialState.first == targetState.first
@@ -281,7 +277,7 @@ val LocalCheer = compositionLocalOf<() -> Unit> { {} }
                 }) { (_, route) ->
                     RouteView(route, onShell)
                 }
-                StarBurst(cheers, Modifier.fillMaxSize())
+                BeadBurst(cheers, Modifier.fillMaxSize())
                 androidx.compose.animation.AnimatedVisibility(toast != null, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp + LocalDock.current, start = 24.dp, end = 24.dp), enter = slideInVertically(spring(dampingRatio = 0.7f)) { it } + fadeIn(), exit = fadeOut() + slideOutVertically { it / 2 }) {
                     Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (p.dark) Brand.blueStrong else Brand.navy).then(if (p.dark) Modifier.border(1.dp, Brand.blue300.copy(alpha = 0.5f), RoundedCornerShape(16.dp)) else Modifier).padding(horizontal = 18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -292,7 +288,6 @@ val LocalCheer = compositionLocalOf<() -> Unit> { {} }
                     }
                 }
         } }
-        }
     }
 }
 
@@ -315,6 +310,7 @@ private val RECITED = setOf("wird", "recite", "full", "voice", "challenge")
         "challenge" -> ChallengeScreen(route.native)
         "draw" -> DrawScreen(route.native ?: JsonObject())
         "timer" -> TimerScreen(route.native)
+        "walk" -> WalkScreen(route.native ?: JsonObject())
         else -> ScreenHost(route, onShell)
     }
 }
@@ -322,13 +318,16 @@ private val RECITED = setOf("wird", "recite", "full", "voice", "challenge")
 /** How much of the screen's foot the dock covers: lists run on beneath it, and end above it. */
 val LocalDock = compositionLocalOf { 0.dp }
 /** What has a sky of its own reaches the screen's foot, and keeps clear of the phone's bar there by itself. */
-private val SKIES = setOf("screen", "challenge", "draw", "timer")
-/** A screen with the dock floating over its foot; over a home it fades into the home's own page. */
+private val SKIES = setOf("screen", "challenge", "draw", "timer", "remind", "voice", "find", "harvest", "wird", "recite", "video", "walk")
+/** Where one writes to the other side the dock would stand on the words. */
+private fun writes(route: Route) = route.id.substringBefore('/').let { it == "thread" || it == "staff-thread" }
+/** A screen with the dock floating over its foot; what runs on beneath it fades into the page's own ground. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun DockFrame(nav: Nav, shell: JsonObject?, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
-    val ground by animateColorAsState(if (atHome(nav, shell)) airs(p).page else p.paper, tween(240), label = "ground")
-    Scaffold(containerColor = ground, contentWindowInsets = WindowInsets(0), bottomBar = { if (nav.stack.last().kind == "screen") Tabs(nav, shell, ground, fades = !(atHome(nav, shell) && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480)) }) { padding ->
-        CompositionLocalProvider(LocalDock provides padding.calculateBottomPadding()) { Box(Modifier.fillMaxSize().then(if (nav.stack.last().kind in SKIES) Modifier else Modifier.navigationBarsPadding()), content = content) }
+    val ground = airs(p).page; val here = nav.stack.last(); val typing = WindowInsets.isImeVisible
+    Scaffold(containerColor = ground, contentWindowInsets = WindowInsets(0), bottomBar = { if (here.kind == "screen" && !typing && !writes(here)) Tabs(nav, shell, ground, fades = !(here.id != "mushaf" && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480)) }) { padding ->
+        CompositionLocalProvider(LocalDock provides padding.calculateBottomPadding()) { Box(Modifier.fillMaxSize().then(if (here.kind in SKIES) Modifier else Modifier.navigationBarsPadding()), content = content) }
     }
 }
 
@@ -409,18 +408,8 @@ private val SKIES = setOf("screen", "challenge", "draw", "timer")
     val shell = LocalShell.current; val home = remember(route.id) { atHome(nav, shell) && nav.tab == route.id }
     CompositionLocalProvider(LocalReload provides reload, LocalDesk provides desk[0]) {
         if (home) { HomeHost(route, screen, data?.i("rev"), blocks, if (dataKey != key) error else null, refreshing, { refreshing = true; tick++ }) { error = null; tick++ }; return@CompositionLocalProvider }
-        Box(Modifier.fillMaxSize().brandPage(p), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-            if (screen?.s("native") == "mushaf") Unit else if (nav.stack.size > 1 || route.id != nav.tab) TopBar(screen?.s("title") ?: route.title ?: "") { nav.pop() } else RootBar(screen?.s("title") ?: "", screen?.a("blocks")?.firstOrNull { it.s("type") == "hero" })
-            Box(Modifier.weight(1f)) {
-                when {
-                    error != null && dataKey != key -> Box(Modifier.padding(bottom = LocalDock.current)) { Failure(error!!) { error = null; tick++ } }
-                    screen != null && screen.s("native") == "mushaf" -> Box(Modifier.padding(bottom = LocalDock.current)) { MushafTab(screen.o("mushaf")!!) }
-                    screen != null && screen.a("blocks").any { it.s("type") == "garden" } -> Box(Modifier.padding(bottom = LocalDock.current)) { GardenHost(screen.a("blocks")) }
-                    screen != null -> PullToRefreshBox(refreshing, { refreshing = true; tick++ }) { Blocks(blocks, route.id) }
-                    else -> Skeleton()
-                }
-            }
-        } }
+        if (screen?.s("native") == "mushaf" || route.id == "mushaf" && screen == null && error == null) Box(Modifier.fillMaxSize().background(airs(p).page), Alignment.TopCenter) { Box(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(bottom = LocalDock.current)) { screen?.o("mushaf")?.let { MushafTab(it) } } }
+        else LowHost(route, screen, remember(blocks, route.params) { chosenBy(blocks, route.params) }, dataKey != key, if (dataKey != key) error else null, refreshing, { refreshing = true; tick++ }) { error = null; tick++ }
     }
 }
 /** The server's blocks as this phone draws them: what was just done, the touches that stand for many, and what belongs to the phone alone. */
@@ -434,28 +423,14 @@ internal fun drawn(id: String, screen: JsonObject, ahead: Set<String>): List<Jso
 }
 val LocalReload = compositionLocalOf<() -> Unit> { {} }
 
-/** A greeting in green over the screen's large title, the logo and the account beside it. */
-@Composable private fun RootBar(title: String, hero: JsonObject?) {
-    val p = LocalPalette.current; val nav = LocalNav.current
-    val name = hero?.s("name")?.let { calledBy(it, LocalShell.current?.s("name")) }
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            if (name != null) Text(hero.s("title") ?: "", color = p.greenInk, style = MaterialTheme.typography.titleSmall)
-            Text(name ?: title, style = MaterialTheme.typography.headlineLarge, color = p.head, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.clip(CircleShape).background(p.card).border(1.dp, p.line.copy(alpha = 0.7f), CircleShape).pressable { nav.push(Route("account", "الحساب")) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(if (p.dark) Color.White else p.tint), Alignment.Center) { Image(painterResource(R.drawable.nashie_mark), null, Modifier.size(28.dp)) }
-            Icon(Icons.Outlined.PersonOutline, "الحساب", tint = p.accent, modifier = Modifier.padding(horizontal = 9.dp).size(24.dp))
-        }
-    }
-}
 /** The account, where the bar has no room for the logo beside it. */
-@Composable fun AccountDot(onClick: () -> Unit) { val p = LocalPalette.current; Box(Modifier.size(44.dp).clip(CircleShape).background(p.card).border(1.dp, p.line.copy(alpha = 0.7f), CircleShape).pressable(onClick = onClick), Alignment.Center) { Icon(Icons.Outlined.PersonOutline, "الحساب", tint = p.accent, modifier = Modifier.size(24.dp)) } }
-@Composable fun TopBar(title: String, onBack: () -> Unit) {
-    val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack, Modifier.background(p.card, CircleShape)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = p.head) }
-        Text(title, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleLarge, color = p.head, maxLines = 1, overflow = TextOverflow.Ellipsis)
+@Composable fun AccountDot(onClick: () -> Unit) { val p = LocalPalette.current; Box(Modifier.size(44.dp).clip(CircleShape).background(airs(p).soft2).pressable(onClick = onClick), Alignment.Center) { Icon(Icons.Outlined.PersonOutline, "الحساب", tint = p.accent, modifier = Modifier.size(24.dp)) } }
+/** The slim bar of a page with no sky: the way back, the name, and what stands at its end. */
+@Composable internal fun TopBar(title: String, end: @Composable RowScope.() -> Unit = {}, onBack: () -> Unit) {
+    val p = LocalPalette.current; val back = once(onBack)
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 3.dp, bottom = 6.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.semantics { role = Role.Button }.clip(CircleShape).background(airs(p).soft2).pressable(onClick = back).size(44.dp), Alignment.Center) { BackSign(p.head) }; Spacer(Modifier.width(12.dp))
+        Words(title, Modifier.weight(1f).semantics { heading() }, color = p.head, style = plex(18, 28, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis); end()
     }
 }
 
@@ -465,13 +440,5 @@ val LocalReload = compositionLocalOf<() -> Unit> { {} }
         Icon(Icons.Outlined.CloudOff, null, tint = p.muted, modifier = Modifier.size(44.dp)); Spacer(Modifier.height(10.dp))
         Text(message, color = p.muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center); Spacer(Modifier.height(14.dp))
         BrandButton(if (LocalShell.current?.b("girl") == true) "حاولي مرّة أخرى" else "حاول مرّة أخرى", onClick = retry)
-    }
-}
-
-@Composable private fun Skeleton() {
-    val p = LocalPalette.current
-    val shimmer by rememberInfiniteTransition(label = "skeleton").animateFloat(0.45f, 0.95f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "alpha")
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        listOf(210, 74, 74, 74, 74).forEachIndexed { index, h -> Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(if (index == 0) 28.dp else 22.dp)).background((if (index == 0) p.accentSoft else p.card).copy(alpha = shimmer))) }
     }
 }

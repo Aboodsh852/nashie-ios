@@ -98,7 +98,7 @@ fun iconOf(name: String?): ImageVector = when (name) {
     "lock" -> Icons.Outlined.Lock; "shield" -> Icons.Outlined.PrivacyTip; "trash" -> Icons.Outlined.DeleteOutline; "logout" -> Icons.AutoMirrored.Outlined.Logout; "plus" -> Icons.Filled.Add; "edit" -> Icons.Outlined.Edit
     "send" -> Icons.AutoMirrored.Filled.Send; "flag" -> Icons.Outlined.Flag; "info" -> Icons.Outlined.Info; "seat" -> Icons.Outlined.ViewModule
     "search" -> Icons.Outlined.Search; "bookmark" -> Icons.Outlined.BookmarkBorder; "veil" -> Icons.Outlined.VisibilityOff; "size" -> Icons.Outlined.FormatSize; "share" -> Icons.Outlined.Share; "stop" -> Icons.Filled.Stop; "news" -> Icons.Outlined.NotificationsActive
-    "shuffle" -> Icons.Filled.Shuffle; "pause" -> Icons.Filled.Pause; "timer" -> Icons.Outlined.Timer; "again" -> Icons.Filled.Replay; "close" -> Icons.Outlined.Close; "passage" -> Icons.Outlined.ImportContacts
+    "shuffle" -> Icons.Filled.Shuffle; "pause" -> Icons.Filled.Pause; "timer" -> Icons.Outlined.Timer; "again" -> Icons.Filled.Replay; "close" -> Icons.Outlined.Close; "passage" -> Icons.Outlined.ImportContacts; "phone" -> Icons.Outlined.Phone
     else -> Icons.Outlined.Circle
 }
 

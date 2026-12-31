@@ -154,7 +154,7 @@ fun challengeRoute(steps: JsonObject?): Route {
     }) { }
 }
 @Composable private fun Waiting(room: Room, close: () -> Unit) {
-    SkyOver(room, room.top + 159.dp, { ToolTop(room, "تحدّي الوِرد", close) }) { CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp) }
+    SkyOver(room, room.top + 159.dp, room.depth, { ToolTop(room, "تحدّي الوِرد", close) }) { CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp) }
 }
 
 /* ——— A question ——— */
@@ -165,7 +165,7 @@ fun challengeRoute(steps: JsonObject?): Route {
     var heard by remember { mutableStateOf("") }
     // On a small phone the sky gives the ayah some of its height.
     val over = room.top + if (room.small) 56.dp else 65.dp
-    SkyOver(room, over + ruler.line(30, 42) + ruler.line(15, 24) + if (room.small) 18.dp else 28.dp, {
+    SkyOver(room, over + ruler.line(30, 42) + ruler.line(15, 24) + if (room.small) 18.dp else 28.dp, room.depth, {
         SkyTool("close", "إغلاق", Modifier.align(Alignment.TopStart).padding(top = room.top + 7.dp, start = 18.dp), close)
         Five(game.at, game.quests.size, Modifier.align(Alignment.TopCenter).padding(top = room.top + 7.dp).height(44.dp))
         if (!game.again) SkyTool("passage", if (girl) "اختاري مقطعاً آخر" else "اختر مقطعاً آخر", Modifier.align(Alignment.TopEnd).padding(top = room.top + 7.dp, end = 18.dp), other)

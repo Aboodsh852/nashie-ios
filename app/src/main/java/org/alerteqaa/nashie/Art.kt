@@ -41,7 +41,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /*
- * The site's own drawings (assets/art.json), drawn as curves: sharp at any size. A name that is not in the file draws
+ * The site's own drawings (assets/art.json) and the garden's trees (assets/trees.json), drawn as curves: sharp at any size. A name that is not in the file draws
  * nothing. They stand on a pale ground by day and by night, for white caps and dark clothes are both in them.
  */
 class Curve(val path: Path, val fill: Color?, val ink: Color?, val width: Float, val fade: Float, val clip: Path?, val dash: FloatArray?)
@@ -50,7 +50,8 @@ class Drawing(val x: Float, val y: Float, val w: Float, val h: Float, val curves
 object Arts {
     private var book: JsonObject? = null
     private val made = ConcurrentHashMap<String, Drawing>()
-    @Synchronized private fun all(context: Context): JsonObject = book ?: context.assets.open("art.json").bufferedReader().use { JsonParser.parseReader(it).asJsonObject }.also { book = it }
+    @Synchronized private fun all(context: Context): JsonObject = book ?: read(context, "art.json").also { all -> read(context, "trees.json").entrySet().forEach { (name, drawing) -> all.add(name, drawing) }; book = all }
+    private fun read(context: Context, file: String): JsonObject = context.assets.open(file).bufferedReader().use { JsonParser.parseReader(it).asJsonObject }
     private fun path(d: String): Path = PathParser().parsePathString(d).toPath()
     private fun colour(hex: String?): Color? = hex?.takeIf { it.length == 7 }?.let { Color(0xFF000000 or it.drop(1).toLong(16)) }
     private fun numbers(of: JsonObject, key: String): List<Float> = of.get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asFloat } ?: emptyList()
@@ -74,6 +75,7 @@ object Arts {
         val role = roleOf(shell)
         if (role == "student") of(context, named("student-boy", shell.b("girl")))
         if (role == "parent") { of(context, "welcome-family"); of(context, "welcome-family-girl") }
+        if (role == "student" || role == "parent") runCatching { all(context).keySet().filter { it.startsWith("tree-") }.forEach { of(context, it) } }
         if (role == "student" || role == "staff") runCatching { all(context).keySet().filter { it.startsWith("mate-") || it.startsWith("halaqa-") && it != "halaqa-girls" }.forEach { of(context, it) } }
     }
     /** The drawing if it was read already: it is on the screen from the first frame. */
@@ -90,7 +92,7 @@ object Arts {
 }
 
 /** In the drawing's own units. */
-private fun DrawScope.curves(of: Drawing, without: Set<Int> = emptySet()) {
+internal fun DrawScope.curves(of: Drawing, without: Set<Int> = emptySet()) {
     of.curves.forEachIndexed { index, q ->
         if (index in without) return@forEachIndexed
         val draw: DrawScope.() -> Unit = {

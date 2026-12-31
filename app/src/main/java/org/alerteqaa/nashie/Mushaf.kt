@@ -18,8 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,7 +49,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -182,6 +190,8 @@ fun marksSaid(n: Int) = when { n == 1 -> "علامة واحدة"; n == 2 -> "ع�
 data class WordMark(val tone: String?, val hidden: Boolean, val active: Boolean, val focus: Boolean)
 
 // The same four tones as the site's marks: each stays distinct by day and by night.
+/** The line under a marked word: ink for a mistake, blue for a hesitation, and the server's own tone for any other. */
+private fun markOf(p: Palette, tone: String?): Color = when (tone) { "error", "warn" -> p.head; "blue" -> if (p.dark) Brand.blue300 else Brand.blueMid; else -> toneOf(p, tone) }
 private fun toneOf(p: Palette, tone: String?): Color = when (tone) {
     "green" -> if (p.dark) Brand.green else Brand.greenDeep
     "navy" -> if (p.dark) p.ink else Brand.navy
@@ -218,7 +228,7 @@ private fun toneOf(p: Palette, tone: String?): Color = when (tone) {
         Column((if (tall) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()).onPlaced { sheet[0] = it }.drawBehind {
             // One shape for all the lines, so that no seam shows between two of them.
             val band = Path(); laid.values.forEach { focusOf(it, rowHeight.toPx(), mark)?.let(band::addRect) }
-            drawPath(band, Brand.green100.copy(alpha = if (p.dark) 0.14f else 0.8f))
+            drawPath(band, if (p.dark) Brand.nightRaised else Brand.green100)
             laid.values.forEach { washes(it, rowHeight.toPx(), p, mark) }
         }, verticalArrangement = if (loaded.lines.size < 10) Arrangement.Center else Arrangement.SpaceEvenly) {
             loaded.lines.forEachIndexed { index, line ->
@@ -256,15 +266,17 @@ private fun DrawScope.focusOf(laid: LaidLine, row: Float, mark: (String) -> Word
     val side = 3.dp.toPx()
     return band?.let { Rect(it.left - side, it.top - 0.5f, it.right + side, it.bottom + 0.5f) }
 }
-/** The washes of one line's marked words, each a tile of its own. */
+/** What lies under one line's words: a tile where one is hidden or being read, a line where one is marked. */
 private fun DrawScope.washes(laid: LaidLine, row: Float, p: Palette, mark: (String) -> WordMark?) {
     var from = 0
     val edge = 1.dp.toPx(); val round = CornerRadius(6.dp.toPx())
     for (word in laid.line.words) {
         val to = from + word.glyph.length
         val state = word.key?.let(mark)
-        val color = when { state == null -> null; state.hidden -> p.accentSoft; state.active -> Brand.blue; state.tone != null -> toneOf(p, state.tone).copy(alpha = 0.16f); else -> null }
+        val color = when { state == null -> null; state.hidden -> p.accentSoft; state.active -> Brand.blue; else -> null }
         if (color != null) laid.boxOf(from, to, row)?.let { box -> drawRoundRect(color, Offset(box.left + edge / 2, box.top + edge), Size(box.width - edge, box.height - 2 * edge), round) }
+        // A mark is a line under its word: nothing of the mushaf is coloured by it, and nothing covered.
+        else if (state?.tone != null) laid.boxOf(from, to, row)?.let { box -> drawRoundRect(markOf(p, state.tone), Offset(box.left + edge, box.bottom - 4 * edge), Size(box.width - 2 * edge, 4 * edge), CornerRadius(2 * edge)) }
         from = to
     }
 }
@@ -279,7 +291,6 @@ private fun DrawScope.washes(laid: LaidLine, row: Float, p: Palette, mark: (Stri
             val style = when {
                 state?.hidden == true -> SpanStyle(color = Color.Transparent)
                 state?.active == true -> SpanStyle(color = Color.White)
-                state?.tone != null -> SpanStyle(color = toneOf(p, state.tone))
                 else -> SpanStyle(color = p.ink)
             }
             pushStyle(style); append(word.glyph); pop()
@@ -561,9 +572,13 @@ private fun soundSaid(): String? = listOfNotNull(SPEEDS.firstOrNull { it.first =
     // The bar's arrow asks what the phone's own back asks: marks not yet saved are not dropped in silence.
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val onClose = { nav.pop(); Unit }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(route.title ?: "") { if (back?.hasEnabledCallbacks() == true) back.onBackPressed() else onClose() }
-        when (route.kind) { "wird" -> WirdScreen(data, onClose); "page" -> PageScreen(data.i("page") ?: 1, data.i("verse") ?: 0); else -> ReciteScreen(data, onClose) }
+    val leave: () -> Unit = { if (back?.hasEnabledCallbacks() == true) back.onBackPressed() else onClose() }
+    Column(Modifier.fillMaxSize().background(airs(LocalPalette.current).page)) {
+        when (route.kind) {
+            "wird" -> WirdScreen(data, route.title ?: data.s("label") ?: "", leave, onClose)
+            "page" -> { TopBar(route.title ?: "", onBack = leave); PageScreen(data.i("page") ?: 1, data.i("verse") ?: 0) }
+            else -> ReciteScreen(data, leave, onClose)
+        }
     }
 }
 
@@ -584,7 +599,7 @@ private fun soundSaid(): String? = listOfNotNull(SPEEDS.firstOrNull { it.first =
 internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().flatMap { it.words }.filter { w -> w.key != null && w.key.count { it == ':' } == 2 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun WirdScreen(a: JsonObject, close: () -> Unit) {
+@Composable private fun WirdScreen(a: JsonObject, title: String, leave: () -> Unit, close: () -> Unit) {
     val p = LocalPalette.current; val context = LocalContext.current; val scope = rememberCoroutineScope(); val toast = LocalToast.current
     val cheer = LocalCheer.current
     val from = a.i("from")!!; val to = a.i("to")!!; val studentId = a.s("studentId")!!; val girl = a.b("girl"); val reciter = a.i("reciter") ?: 6
@@ -609,24 +624,26 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
         val inside = code in from..to
         WordMark(null, inside && ((step == 1 && veiled(key, veil)) || (step == 2 && code !in revealed)), player.active == key, inside)
     }
-    val titles = listOf(if (girl) "استمعي إلى القارئ" else "استمع إلى القارئ", if (girl) "كرّري، والكلمات تختفي" else "كرّر، والكلمات تختفي", if (girl) "سمّعي، ثم اكشفي كلّ آية" else "سمّع، ثم اكشف كلّ آية")
+    // A step that was reached can be gone back to, and forward again.
+    var reached by remember { mutableIntStateOf(step) }; LaunchedEffect(step) { reached = maxOf(reached, step) }
+    val all = codes.isNotEmpty() && revealed.size >= codes.size; fun g(his: String, hers: String) = if (girl) hers else his
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("استمع", "كرّر", "سمّع").forEachIndexed { i, label -> Chip(label, step == i, if (i < step) "green" else null) { if (i <= step) step = i }; Spacer(Modifier.width(6.dp)) }
-        }
-        Text(titles[step], Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = p.ink, style = MaterialTheme.typography.titleSmall)
+        TopBar(title, end = { WirdSteps(step, reached, girl) { player.stop(); step = it } }, onBack = leave)
         HorizontalPager(pager, Modifier.weight(1f), key = { it }) { index ->
             PageView(firstPage + index, mark, { word, _ -> word.key?.takeIf { it.count { c -> c == ':' } == 2 }?.let { val code = codeOf(it); if (step == 2 && code in from..to && code !in revealed) revealed.add(code) } })
         }
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Foot(when {
+            step == 0 && player.failed -> "تعذّر الاستماع؛ يلزمه اتصالٌ بالشبكة."
+            step == 0 -> g("استمع إلى القارئ، وردّد معه.", "استمعي إلى القارئ، وردّدي معه.")
+            step == 1 -> if (veil < 3) g("كرّر بصوتك، والكلمات تختفي.", "كرّري بصوتكِ، والكلمات تختفي.") else g("اختفت كلّها: اقرأ من حفظك.", "اختفت كلّها: اقرئي من حفظكِ.")
+            all -> g("كشفت الآيات كلّها.", "كشفتِ الآيات كلّها.")
+            else -> g("سمّع من حفظك، ثم المس كلّ آيةٍ لتكشفها.", "سمّعي من حفظكِ، ثم المسي كلّ آيةٍ لتكشفيها.")
+        }) {
             when (step) {
-                0 -> { BrandButton(if (player.playing) "إيقاف" else if (girl) "شغّلي بصوت القارئ ثلاث مرّات" else "شغّل بصوت القارئ ثلاث مرّات", Modifier.fillMaxWidth(), "listen") { if (player.playing) player.stop() else scope.launch { if (player.play(reciter, codes.drop(codes.indexOf(player.last).coerceAtLeast(0)), 3)) listens += 3 } }
-                    if (player.failed) Text("تعذّر الاستماع؛ يلزمه اتصالٌ بالشبكة.", Modifier.fillMaxWidth(), color = p.accent, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                    BrandButton("التالي: كرّر", Modifier.fillMaxWidth(), style = "soft") { player.stop(); advance(1) } }
-                1 -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BrandButton(if (veil < 3) "أخفِ أكثر" else "مخفيّةٌ كلّها", Modifier.weight(1f), style = "soft", enabled = veil < 3) { veil++ }
-                    BrandButton("التالي: سمّع", Modifier.weight(1f)) { advance(2) } }
-                else -> BrandButton(if (revealed.size >= codes.size && codes.isNotEmpty()) (if (girl) "أتممتِ، بارك الله فيكِ" else "أتممت، بارك الله فيك") else "اكشف الآيات: ${revealed.size.ar()}/${codes.size.ar()}", Modifier.fillMaxWidth(), style = "green", enabled = revealed.size >= codes.size && codes.isNotEmpty()) {
+                0 -> { FootButton(if (player.playing) g("أوقفه", "أوقفيه") else g("شغّل بصوت القارئ ثلاث مرّات", "شغّلي بصوت القارئ ثلاث مرّات"), if (player.playing) "stop" else "listen") { if (player.playing) player.stop() else scope.launch { if (player.play(reciter, codes.drop(codes.indexOf(player.last).coerceAtLeast(0)), 3)) listens += 3 } }
+                    QuietTouch(g("التالي: كرّر", "التالي: كرّري")) { player.stop(); advance(1) } }
+                1 -> if (veil < 3) { FootButton(g("أخفِ أكثر", "أخفي أكثر"), "veil") { veil++ }; QuietTouch(g("التالي: سمّع", "التالي: سمّعي")) { advance(2) } } else FootButton(g("التالي: سمّع", "التالي: سمّعي"), "mic") { advance(2) }
+                else -> FootButton(if (all) g("أتممت، بارك الله فيك", "أتممتِ، بارك الله فيكِ") else "${revealed.size.let { if (it == 0) "صفر" else it.ar() }} من ${codes.size.ar()}", if (all) "check" else null, all) {
                     scope.launch {
                         val draft = JsonObject().apply { addProperty("studentId", studentId); addProperty("kind", "guided"); add("span", span); addProperty("listens", listens); addProperty("level", 3); add("marks", JsonArray()); addProperty("seconds", ((System.currentTimeMillis() - began) / 1000).toInt()) }
                         ReadDays.add(context)
@@ -638,9 +655,36 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
         }
     }
 }
+/** The three steps of the wird as beads on a thread, at the bar's end: done, now, next. */
+@Composable private fun WirdSteps(now: Int, reached: Int, girl: Boolean, go: (Int) -> Unit) {
+    val p = LocalPalette.current; val air = airs(p); val names = if (girl) listOf("استمعي", "كرّري", "سمّعي") else listOf("استمع", "كرّر", "سمّع")
+    Row(verticalAlignment = Alignment.CenterVertically) { listOf("listen", "repeat", "mic").forEachIndexed { i, icon ->
+        if (i > 0) Box(Modifier.width(if (LocalConfiguration.current.screenWidthDp < 380) 10.dp else 18.dp).height(2.5.dp).clip(CircleShape).background(if (i <= now) Brand.green else air.soft2))
+        val open = i <= reached && i != now
+        Box(Modifier.clearAndSetSemantics { selected = i == now; role = Role.Button; contentDescription = names[i] + if (i == now) "، الآن" else if (i < now) "، تمّت" else "، بعدها"; if (open) onClick { go(i); true } }.pressable(open) { go(i) }.size(38.dp, 44.dp), Alignment.Center) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(if (i < now) Brand.green else if (i == now) Brand.blue else air.soft2), Alignment.Center) { Icon(iconOf(icon), null, tint = if (i < now) Brand.navy else if (i == now) Color.White else p.muted, modifier = Modifier.size(17.dp)) }
+        }
+    } }
+}
+/** What stands under a page of the mushaf, on the page's own colour with a soft shadow over it: a line that says what to do, and what does it. */
+@Composable private fun Foot(say: String?, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current; val air = airs(p)
+    Column(Modifier.fillMaxWidth().glowing(0.dp, Glow((-6).dp, 20.dp, if (p.dark) Color.Black.copy(alpha = 0.35f) else Brand.navy.copy(alpha = 0.08f))).background(air.page).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (say != null) Words(say, Modifier.padding(bottom = 10.dp), color = p.muted, style = plex(15, 24, FontWeight.Medium), textAlign = TextAlign.Center); content()
+    }
+}
+/** The one green button of a foot; not yet, it is pale and says how far it is. */
+@Composable private fun FootButton(label: String, icon: String?, on: Boolean = true, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    val p = LocalPalette.current; val touch = once(onClick); val ink = if (on) Brand.navy else p.muted
+    Row(modifier.widthIn(max = 520.dp).semantics { role = Role.Button }.clip(RoundedCornerShape(28.dp)).background(if (on) Brand.green else airs(p).soft2).pressable(on, touch).heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { Icon(iconOf(it), null, tint = ink, modifier = Modifier.size(21.dp)); Spacer(Modifier.width(10.dp)) }; Words(label, color = ink, style = plex(17, 26, FontWeight.Bold), textAlign = TextAlign.Center)
+    }
+}
+/** «سُمّع بلا علامة», «سُمّع بعلامتين», «سُمّع بـ٣ علامات». */
+internal fun heardWith(n: Int): String = "سُمّع " + when { n == 0 -> "بلا علامة"; n == 1 -> "بعلامةٍ واحدة"; n == 2 -> "بعلامتين"; n % 100 in 3..10 -> "بـ${n.ar()} علامات"; else -> "بـ${n.ar()} علامة" }
 
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable private fun ReciteScreen(t: JsonObject, close: () -> Unit) {
+@Composable private fun ReciteScreen(t: JsonObject, leave: () -> Unit, close: () -> Unit) {
     val p = LocalPalette.current; val context = LocalContext.current; val scope = rememberCoroutineScope(); val toast = LocalToast.current
     val kinds = (LocalShell.current?.a("marks") ?: emptyList())
     val span = t.o("span")!!
@@ -650,7 +694,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
     val began = remember { System.currentTimeMillis() }
     var note by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }; var writing by remember { mutableStateOf(false) }
     BackHandler((marks.isNotEmpty() || note.isNotBlank()) && !saving) { leaving = true }
     if (leaving) AlertDialog({ leaving = false }, title = { Text("الخروج بلا حفظ؟", style = MaterialTheme.typography.titleMedium) }, text = { Text("ما علّمته على هذا التسميع لم يُحفظ بعد.") },
         confirmButton = { TextButton({ leaving = false; close() }) { Text("اخرج", color = p.warn) } }, dismissButton = { TextButton({ leaving = false }) { Text("أكمل التسميع") } })
@@ -676,10 +720,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Text("${t.s("studentName")}: ${if (scoped.isNotEmpty()) "اضغط الكلمة لتعليمها" else ""}", Modifier.padding(horizontal = 18.dp), color = p.muted, style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            scoped.forEach { k -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(10.dp).clip(CircleShape).background(toneOf(p, k.s("tone")))); Spacer(Modifier.width(4.dp)); Text(k.s("label") ?: "", color = p.muted, style = MaterialTheme.typography.labelSmall) } }
-        }
+        TopBar(listOfNotNull(t.s("studentName"), t.s("label")).joinToString(" · "), end = { if (marks.isNotEmpty()) Words(marksSaid(marks.size), Modifier.clip(CircleShape).background(airs(p).soft).heightIn(min = 44.dp).padding(horizontal = 13.dp, vertical = 11.dp), color = p.head, style = plex(14, 22, FontWeight.SemiBold), softWrap = false) }, onBack = leave)
         if (isMatn) {
             FlowRowMatn(t.a("matn"), marks, toneOfKind) { key, text -> toggle(key, text, null) }
         } else {
@@ -691,11 +732,34 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
                 PageView(first + index, mark, { word, page -> val key = word.key; if (key != null && key.count { it == ':' } == 2 && codeOf(key) in from..to) toggle(key, word.text ?: "", page.number) })
             }
         }
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!t.b("home")) Field(note, { note = it }, "ملاحظة (اختياري)")
-            BrandButton(if (saving) "لحظة…" else if (marks.isEmpty()) "سُمّع بلا علامة" else "احفظ (${marksSaid(marks.size)})", Modifier.fillMaxWidth(), style = "green", enabled = !saving, onClick = save)
+        Foot(null) {
+            if (scoped.isNotEmpty()) FlowRow(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)) {
+                Words(if (girlHears(t)) "المسي الكلمة لتعليمها" else "المس الكلمة لتعليمها", color = p.muted, style = plex(14, 22, FontWeight.Medium))
+                scoped.forEach { k -> Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(14.dp, 4.dp).clip(CircleShape).background(markOf(p, k.s("tone")))); Spacer(Modifier.width(6.dp)); Words(k.s("label") ?: "", color = p.head, style = plex(14, 22, FontWeight.Medium)) } }
+            }
+            Row(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // The note is a touch away, and a dot says that it was written.
+                if (!t.b("home")) { Box(Modifier.semantics { role = Role.Button; contentDescription = if (note.isBlank()) "ملاحظة (اختياري)" else "الملاحظة: $note" }.clip(CircleShape).background(airs(p).soft).pressable { writing = true }.size(56.dp), Alignment.Center) { Icon(iconOf("edit"), null, tint = p.accent, modifier = Modifier.size(22.dp)); if (note.isNotBlank()) Box(Modifier.align(Alignment.TopEnd).padding(top = 13.dp, end = 13.dp).size(9.dp).clip(CircleShape).background(Brand.green)) }; Spacer(Modifier.width(10.dp)) }
+                FootButton(if (saving) "لحظة…" else heardWith(marks.size), "check", !saving, Modifier.weight(1f), save)
+            }
         }
     }
+    if (writing) NoteSheet(note, { writing = false }) { note = it }
+}
+/** Whoever hears him in the house may be his mother; of the staff nothing tells, and they are spoken to as the site does. */
+private fun girlHears(t: JsonObject) = t.b("home") && t.s("by") == "الأم"
+/** A word on this recitation, for the report. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun NoteSheet(note: String, close: () -> Unit, set: (String) -> Unit) {
+    val p = LocalPalette.current; val air = airs(p); val style = plex(16, 27); val focus = remember { FocusRequester() }
+    ModalBottomSheet(close, containerColor = air.page) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+            Head("ملاحظةٌ على التسميع", "تصل مع التقرير، وليست لازمة", 0.dp)
+            BasicTextField(note, { if (it.length <= 600) set(it) }, Modifier.padding(top = 12.dp).fillMaxWidth().focusRequester(focus).semantics { contentDescription = "نصّ الملاحظة" }, textStyle = style.copy(color = p.head, textAlign = TextAlign.Start), minLines = 3, cursorBrush = SolidColor(p.accent)) { field -> Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(air.soft).padding(horizontal = 16.dp, vertical = 12.dp)) { if (note.isEmpty()) Words("اكتب ما تلاحظه…", Modifier.clearAndSetSemantics { }, color = p.muted, style = style); field() } }
+            SoftButton("تمّ", Modifier.padding(top = 14.dp), "check") { close() }
+        }
+    }
+    LaunchedEffect(Unit) { delay(300); runCatching { focus.requestFocus() } }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -707,7 +771,7 @@ internal fun wordsOf(page: Page) = page.lines.filterIsInstance<Line.Words>().fla
                 line.a("words").forEach { w ->
                     val key = w.s("key")!!
                     val tone = marks[key]?.s("kind")?.let { tones[it] }
-                    Text(w.s("text") ?: "", Modifier.clip(RoundedCornerShape(8.dp)).background(if (tone != null) toneOf(p, tone).copy(alpha = 0.16f) else Color.Transparent).pressable { onTap(key, w.s("text") ?: "") }.padding(horizontal = 4.dp), fontFamily = Hafs, fontSize = 24.sp, color = if (tone != null) toneOf(p, tone) else p.ink)
+                    val line = markOf(p, tone); Text(w.s("text") ?: "", Modifier.pressable { onTap(key, w.s("text") ?: "") }.drawBehind { if (tone != null) drawRoundRect(line, Offset(2.dp.toPx(), size.height - 4.dp.toPx()), Size(size.width - 4.dp.toPx(), 4.dp.toPx()), CornerRadius(2.dp.toPx())) }.heightIn(min = 44.dp).padding(horizontal = 4.dp), fontFamily = Hafs, fontSize = 24.sp, lineHeight = 44.sp, color = p.head)
                 }
             }
         }

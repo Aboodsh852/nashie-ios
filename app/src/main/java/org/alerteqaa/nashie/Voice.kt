@@ -151,30 +151,23 @@ fun voiceRoute(portion: IntRange?, reciter: Int): Route = Route("voice", native 
     }
     val begin = { refused = false; player.stop(); if (!Takes.begin(context, passage)) toast(if (girl) "تعذّر فتح الميكروفون. أغلقي ما يستعمله ثم أعيدي." else "تعذّر فتح الميكروفون. أغلق ما يستعمله ثم أعد.") }
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) begin() else refused = true }
-    Column(Modifier.fillMaxSize().brandPage(p), horizontalAlignment = Alignment.CenterHorizontally) {
-        TopBar(if (girl) "سجّلي واسمعي نفسكِ" else "سجّل واسمع نفسك") { nav.pop() }
-        LazyColumn(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SkyHost { room -> SkyOver(room, room.top + 65.dp, QUIET_DEPTH, { BackTo(room, if (girl) "سجّلي واسمعي نفسكِ" else "سجّل واسمع نفسك") { nav.pop() } }) { Column(Modifier.fillMaxSize().padding(top = QUIET_DEPTH), horizontalAlignment = Alignment.CenterHorizontally) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // A page is laid out only when it is reached: a whole surah may be asked for, and the longest has forty-eight of them.
             val numbers = (pageOf(passage.first)..pageOf(passage.last)).toList()
             items(numbers, key = { "page-$it" }) { number ->
-                WhiteCard {
-                    if (number == numbers[0]) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(passageName(passage.first, passage.last), Modifier.weight(1f), color = p.head, style = MaterialTheme.typography.titleLarge)
-                            if (!Takes.on) Box(Modifier.clip(CircleShape).background(p.accentSoft).pressable { picking = true }.heightIn(min = 44.dp).padding(horizontal = 16.dp), Alignment.Center) { Text("مقطعٌ آخر", color = p.accent, style = MaterialTheme.typography.labelLarge) }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
+                Column(Modifier.fillMaxWidth()) {
+                    if (number == numbers[0]) { Head(passageName(passage.first, passage.last), top = 0.dp, action = if (Takes.on) null else "مقطعٌ آخر") { picking = true }; Spacer(Modifier.height(12.dp)) }
                     Passage(number, passage, player.active)
                 }
             }
             if (Takes.list.isNotEmpty() && !Takes.on) {
-                item { Column(Modifier.padding(start = 6.dp, top = 6.dp)) { Text(if (girl) "تسجيلاتكِ" else "تسجيلاتك", color = p.head, style = MaterialTheme.typography.titleLarge); Text("آخر اثني عشر", color = p.muted, style = MaterialTheme.typography.bodySmall) } }
+                item { Head(if (girl) "تسجيلاتكِ" else "تسجيلاتك", "آخر اثني عشر", 14.dp) }
                 items(Takes.list, key = { it.file.name }) { take -> TakeRow(take, { player.stop(); if (!Takes.play(take)) toast("تعذّر تشغيل التسجيل.") }) { leaving = take } }
             }
         }
         // Said right over the panel, within sight however long the passage above it is.
-        if (refused || Takes.silent && !Takes.on) Column(Modifier.widthIn(max = 720.dp).padding(horizontal = 18.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (refused || Takes.silent && !Takes.on) Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (refused) Said(if (girl) "لم تسمحي بالميكروفون. افتحي إعدادات الهاتف، ثم «الأذونات»، واسمحي به لتسجّلي." else "لم تسمح بالميكروفون. افتح إعدادات الهاتف، ثم «الأذونات»، واسمح به لتسجّل.", if (girl) "افتحي الإعدادات" else "افتح الإعدادات") { context.openAppSettings() }
             if (Takes.silent && !Takes.on) Said(if (girl) "لم يصل صوتٌ إلى الميكروفون، فلم يُحفظ شيء. اقتربي منه وأعيدي." else "لم يصل صوتٌ إلى الميكروفون، فلم يُحفظ شيء. اقترب منه وأعد.")
         }
@@ -183,7 +176,7 @@ fun voiceRoute(portion: IntRange?, reciter: Int): Route = Route("voice", native 
             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin()
             else allow.launch(Manifest.permission.RECORD_AUDIO)
         }, his = { player.stop(); mine?.let { if (!Takes.play(it)) toast("تعذّر تشغيل التسجيل.") } }, theirs = { Takes.hush(); if (player.playing) player.stop() else scope.launch { player.play(reciter, codesOf(passage.first, passage.last), 1); if (player.failed) toast("تعذّر الاستماع؛ يلزمه اتصالٌ بالشبكة.") } })
-    }
+    } } }
     leaving?.let { take ->
         AlertDialog({ leaving = null }, title = { Text("حذف هذا التسجيل؟", style = MaterialTheme.typography.titleMedium) }, text = { Text("${passageName(take.from, take.to)}، ${daySaid(take.at)}. لا يمكن استرجاعه.") },
             confirmButton = { TextButton({ leaving = null; Takes.drop(context, take) }) { Text(if (girl) "احذفيه" else "احذفه", color = p.warn) } }, dismissButton = { TextButton({ leaving = null }) { Text("تراجع") } })
@@ -194,9 +187,9 @@ fun voiceRoute(portion: IntRange?, reciter: Int): Route = Route("voice", native 
 /** What records and what compares, always within reach while the passage is read above it. */
 @Composable internal fun VoicePanel(girl: Boolean, mine: Take?, player: AyahPlayer, record: () -> Unit, his: () -> Unit, theirs: () -> Unit) {
     val on = Takes.on
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(heroBrush).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(DeepBlue).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(76.dp).clip(CircleShape).background(if (on) Color.White else Brand.greenStrong).pressable(onClick = record), Alignment.Center) { Icon(if (on) Icons.Filled.Stop else Icons.Outlined.Mic, if (on) "إنهاء التسجيل" else "بدء التسجيل", tint = if (on) Brand.blue else Color.White, modifier = Modifier.size(36.dp)) }
+            Box(Modifier.size(76.dp).clip(CircleShape).background(if (on) Color.White else Brand.green).pressable(onClick = record), Alignment.Center) { Icon(if (on) Icons.Filled.Stop else Icons.Outlined.Mic, if (on) "إنهاء التسجيل" else "بدء التسجيل", tint = if (on) Brand.blue else Brand.navy, modifier = Modifier.size(36.dp)) }
             Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 var seconds by remember { mutableIntStateOf(0) }
                 LaunchedEffect(on) { while (Takes.on) { seconds = ((System.currentTimeMillis() - Takes.since) / 1000).toInt(); delay(500) } }
@@ -221,8 +214,8 @@ fun secondsSaid(n: Int): String = if (n < 60) (if (n == 0) "لحظة…" else co
 
 @Composable private fun TakeRow(take: Take, play: () -> Unit, remove: () -> Unit) {
     val p = LocalPalette.current; val on = Takes.playing == take.file.name; val name = passageName(take.from, take.to)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).pressable(onClick = play).heightIn(min = 64.dp).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Brand.greenStrong else p.greenSoft), Alignment.Center) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (on) "إيقاف تسجيل $name" else "سماع تسجيل $name", tint = if (on) Color.White else p.greenInk, modifier = Modifier.size(24.dp)) }
+    Row(Modifier.fillMaxWidth().pressable(onClick = play).heightIn(min = 68.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(if (on) Brand.green else airs(p).greenSoft), Alignment.Center) { Icon(if (on) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (on) "إيقاف تسجيل $name" else "سماع تسجيل $name", tint = if (on) Brand.navy else p.head, modifier = Modifier.size(24.dp)) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(name, color = p.head, style = MaterialTheme.typography.titleMedium); Text("${daySaid(take.at)} · ${secondsSaid(take.seconds)}", color = p.muted, style = MaterialTheme.typography.bodySmall) }
         Box(Modifier.size(48.dp).pressable(onClick = remove), Alignment.Center) { Icon(Icons.Outlined.DeleteOutline, "حذف تسجيل $name", tint = p.muted, modifier = Modifier.size(22.dp)) }
     }
