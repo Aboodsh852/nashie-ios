@@ -1,236 +1,171 @@
 import SwiftUI
 
 // «بستاني»: a tree for every juz kept, the oldest far off and the newest before him; the one that grows among them, and the
-// next three waiting as seeds. The garden one walks in (Garden3D.swift) opens from here.
-
-/* ——— Where each tree stands ——— */
-struct GrovePlace: Identifiable { let id: Int; let row: Int; let x: CGFloat; let foot: CGFloat; let high: CGFloat; let grown: Bool }
-/// The rows from the back to the front. When there are many the front one is thinned: what has no room there goes behind.
-/// The first third on the left of the front is his. `ground` is where the land begins, as a share of the height.
-func groveOf(_ juz: Int, _ part: Double, wide: CGFloat, high: CGFloat, ground: CGFloat = 0.34) -> [GrovePlace] {
-    let grows: Bool = juz < 30 && (part > 0 || juz == 0), all: Int = min(30, juz + (grows ? 1 : 0))
-    // Before a screen is laid out its room is nothing, and nothing can be divided by it.
-    if all == 0 || wide < 60 || high < 60 { return [] }
-    let k: CGFloat = min(1, high / 548) * between(wide / 390, 1, 1.25)
-    let front: CGFloat = (all <= 2 ? 196 : all <= 7 ? 166 : all <= 14 ? 136 : 112) * k
-    func share(_ part: Double) -> Int { Int((Double(all) * part).rounded()) }
-    var rows: [Int]
-    if all <= 2 { rows = [all] } else if all <= 7 { rows = [all / 2, all - all / 2] }
-    else if all <= 14 { rows = [share(0.4), share(0.33)] } else { rows = [share(0.32), share(0.27), share(0.23)] }
-    if all > 7 { rows.append(all - rows.reduce(0, +)) }
-    let last: Int = rows.count - 1
-    let feet: [CGFloat] = [[0.80], [0.545, 0.86], [0.52, 0.67, 0.87], [0.47, 0.57, 0.70, 0.88]][last]
-    let back: CGFloat = last == 1 ? 0.68 : 0.5
-    let tall: [CGFloat] = rows.indices.map { last == 0 ? front : front * (back + (1 - back) * CGFloat($0) / CGFloat(last)) }
-    func span(_ row: Int) -> (CGFloat, CGFloat) { let edge: CGFloat = tall[row] * 0.48; return (row == last ? max(0.36 * wide, edge) : edge, wide - edge) }
-    for row in stride(from: last, to: 0, by: -1) {
-        let (a, b) = span(row), step: CGFloat = tall[row] * (row == last ? (last == 1 ? 0.5 : 0.62) : 0.56)
-        let fits: Int = max(1, Int(((b - a) / step).rounded(.down)) + 1)
-        if rows[row] > fits { rows[row - 1] += rows[row] - fits; rows[row] = fits }
-    }
-    var out: [GrovePlace] = [], i: Int = 0
-    for row in rows.indices {
-        let count: Int = rows[row]
-        var (a, b) = span(row)
-        // Between the first row and the last they stand a little inwards, so that no column is seen.
-        if row > 0 && row < last && count > 1 && count < 6 { let inward: CGFloat = (b - a) / CGFloat(count) * 0.24; a += inward; b -= inward }
-        let step: CGFloat = count > 1 ? (b - a) / CGFloat(count - 1) : 0, stray: CGFloat = min(6, step * 0.15)
-        for at in 0..<max(0, count) {
-            // The same tree is always in the same place and of the same size.
-            let seed: Int = (i * 37 + 11) % 23
-            var x: CGFloat = count == 1 ? (a + b) / 2 : b - step * CGFloat(at)
-            if at > 0 && at < count - 1 { x += CGFloat(seed % 13 - 6) / 6 * stray }
-            let place: CGFloat = ground + (feet[row] - 0.34) / 0.66 * (1 - ground)
-            out.append(GrovePlace(id: i, row: row, x: x, foot: place * high + CGFloat(seed % 5 - 2) * 1.5, high: tall[row] * (1 - CGFloat(seed % 11) / 100), grown: i < juz))
-            i += 1
-        }
-    }
-    return out
-}
+// next three waiting as seeds. The pictures and their places are Orchard.swift's; the garden one walks in is Garden3D.swift's.
 
 /* ——— The land and what is on it ——— */
 struct GardenScene: View {
     @Environment(\.palette) private var p
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.displayScale) private var points
     let garden: J; let height: CGFloat
-    var ground: CGFloat = 0.34
-    /// It may be drawn before anything is touched in it, or behind something else.
+    /// The strip of the clock, and where the words over the sky end.
+    var down: CGFloat = 0
+    var words: CGFloat = 0
+    /// Behind something else: nothing is touched in it, and nothing moves.
     var quiet = false
+    @State private var land: Painted?
+    @State private var cast: [GroveSprite] = []
+    @State private var whole: Painted?
+    /// The scene that is seen now.
+    @State private var shown = ""
     @State private var here = false
-    @State private var phase: CGFloat = 0
     @State private var chosen: Int?
     /// How many trees stood here when he last looked: only what has grown since then grows before his eyes.
     @State private var seen = 0
-    private var juz: Int { min(30, max(0, garden.i("juz") ?? 0)) }
-    private var part: Double { min(1, max(0, garden.d("part") ?? 0)) }
-    private var girl: Bool { garden.b("girl") }
-    private var key: String { String((garden.s("name") ?? "").hashValueStable) }
+    @State private var letting: Task<Void, Never>?
 
+    private func spec(_ wide: CGFloat) -> GroveSpec {
+        // On a wide screen no more points are painted than can be told apart.
+        let fine: CGFloat = max(1, min(points, 2200 / max(1, wide)))
+        return GroveSpec(juz: min(30, max(0, garden.i("juz") ?? 0)), part: min(1, max(0, garden.d("part") ?? 0)), decor: Set(garden.strings("decor")).sorted(), dark: p.dark, name: garden.s("name") ?? "",
+                         wide: wide, crest: height, down: down, words: words, scale: fine)
+    }
     var body: some View {
         GeometryReader { geo in
-            let wide: CGFloat = geo.size.width, trees: [GrovePlace] = groveOf(juz, part, wide: wide, high: height, ground: ground)
+            let own: GroveSpec = spec(geo.size.width), places: [GrovePlace] = own.places
             ZStack(alignment: .topLeading) {
-                Land(height: height, ground: ground).frame(width: wide, height: height + 60)
-                ForEach(trees) { one in tree(one, wide) }
-                seeds(wide)
-                gifts(wide)
-                himself(wide)
-                ForEach(trees) { one in tag(one, wide) }
-            }.frame(width: wide, height: height, alignment: .topLeading)
+                FarLand(dark: own.dark).frame(width: own.wide, height: own.full)
+                if let land { picture(land, own).transition(.opacity) }
+                ForEach(cast) { one in sprite(one, own) }
+                if let whole { picture(whole, own).transition(.opacity) }
+                ForEach(places) { one in touched(one, own) }
+                ForEach(places) { one in tag(one, own) }
+            }
+            .frame(width: own.wide, height: height, alignment: .topLeading)
+            .task(id: own.key) { await open(own) }
         }
         .frame(height: height).environment(\.layoutDirection, .leftToRight)
-        .accessibilityElement(children: .contain).accessibilityLabel(said).accessibilityIdentifier("garden")
-        .onAppear(perform: enter)
-        .task { await sway() }
+        .accessibilityElement(children: .contain).accessibilityLabel(said).accessibilityIdentifier(whole == nil ? "garden" : "garden-drawn")
+        .onAppear { letting?.cancel(); letting = nil }
+        .onDisappear(perform: leave)
     }
-    private var said: String { juz == 0 ? "بستانٌ أوّل ما يُغرس" : "بستانٌ فيه " + manyOf(juz, Noun(one: "شجرةٌ واحدة", two: "شجرتان", few: "أشجار", joined: "أشجارٍ", many: "شجرةً", her: true)) + "، لكلّ جزءٍ شجرة" }
-    private func enter() {
-        if here { return }
-        let kept: [Substring] = (UserDefaults.standard.string(forKey: "grove-seen") ?? "").split(separator: "|")
-        seen = kept.count == 2 && String(kept[0]) == key ? Int(kept[1]) ?? 0 : 0
-        if still || quiet { here = true } else { DispatchQueue.main.async { here = true } }
-        if quiet { return }
-        if seen > 0 && juz > seen { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-        UserDefaults.standard.set(key + "|" + String(juz), forKey: "grove-seen")
+    private func picture(_ one: Painted, _ own: GroveSpec) -> some View {
+        Image(decorative: one.image, scale: own.scale).resizable().frame(width: own.wide, height: own.full).allowsHitTesting(false)
     }
-    private func sway() async {
-        if still || quiet { return }
-        try? await Task.sleep(nanoseconds: 1_600_000_000)
-        if Task.isCancelled { return }
-        withAnimation(.linear(duration: 9)) { phase = 1 }
-    }
-    /// The back row first; or, where something has grown since he last looked, that alone and slowly.
-    private func grows(_ one: GrovePlace) -> Animation? {
-        if still || quiet { return nil }
-        let fresh: Bool = seen > 0 && juz > seen
-        if fresh { return one.id >= seen ? .easeOut(duration: 1.2).delay(0.4) : nil }
-        return .spring(response: 0.55, dampingFraction: 0.72).delay(min(0.9, Double(one.id) * 0.04) + 0.1)
-    }
-    private func size(_ one: GrovePlace) -> CGFloat { one.grown ? one.high : one.high * CGFloat(0.34 + 0.62 * part) }
-    private func number(_ one: GrovePlace) -> Int { 30 - one.id }
 
-    private func tree(_ one: GrovePlace, _ wide: CGFloat) -> some View {
-        let high: CGFloat = size(one), k: CGFloat = high / 100
-        return ZStack(alignment: .topLeading) {
-            Ellipse().fill(Brand.blueDeep.opacity(p.dark ? 0.34 : 0.16)).frame(width: 66 * k, height: 14 * k).position(x: one.x, y: one.foot)
-            Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(still ? nil : .spring(response: 0.35, dampingFraction: 0.8)) { chosen = chosen == one.id ? nil : one.id } } label: {
-                TreeArt(kind: one.id, bare: !one.grown, high: high).contentShape(Rectangle())
-            }
-            .buttonStyle(Plain()).allowsHitTesting(!quiet)
-            .modifier(Sway(phase: phase, lag: Double(one.id) * 0.7))
-            .scaleEffect(here ? 1 : 0.02, anchor: UnitPoint(x: 0.5, y: 0.964)).animation(grows(one), value: here)
-            .position(x: one.x, y: one.foot - 52 * k)
-            .accessibilityLabel("الجزء " + ar(number(one)) + "، " + speciesName(number(one)) + "، " + juzStanding(number(one), held: juz, part: part, girl: girl))
+    /* The ground first, then all that stands on it, and then one picture in the place of them all. */
+    private func open(_ own: GroveSpec) async {
+        if own.wide < 60 || own.crest < 60 || (shown == own.key && whole != nil) { return }
+        if let kept = Grove.shared.kept(own.key) { land = nil; cast = []; whole = kept; shown = own.key; here = true; note(own); return }
+        let first: Bool = whole == nil
+        let ground: Painted? = await Task.detached(priority: .userInitiated) { GrovePainter.land(own) }.value
+        if Task.isCancelled { return }
+        guard let ground else { here = true; return }
+        if first { withAnimation(still || quiet ? nil : .easeOut(duration: 0.2)) { land = ground } }
+        let all: [GroveSprite] = await Task.detached(priority: .userInitiated) { GrovePainter.cast(own) }.value
+        if Task.isCancelled { return }
+        read()
+        let fresh: Bool = seen > 0 && own.juz > seen, moves: Bool = !still && !quiet && (first || fresh)
+        if moves {
+            here = false; land = ground; cast = all; whole = nil
+            // They are laid small, and grow in the next breath.
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            here = true
+            if fresh { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        }
+        note(own)
+        let painted: Painted? = await Task.detached(priority: .userInitiated) { GrovePainter.bake(own, ground, all) }.value
+        guard let painted else { land = ground; cast = all; here = true; return }
+        Grove.shared.keep(own.key, painted)
+        if moves { try? await Task.sleep(nanoseconds: 1_900_000_000) }
+        if Task.isCancelled { return }
+        withAnimation(still || quiet ? nil : .easeOut(duration: 0.25)) { whole = painted }
+        shown = own.key; here = true
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        if !Task.isCancelled { land = nil; cast = [] }
+    }
+    /// Left for long, the pictures are let go of: they are the heaviest thing the app holds.
+    private func leave() {
+        letting?.cancel()
+        letting = Task {
+            try? await Task.sleep(nanoseconds: 90_000_000_000)
+            if Task.isCancelled { return }
+            whole = nil; land = nil; cast = []; shown = ""
+            Grove.shared.clear()
         }
     }
+    private var key: String { String((garden.s("name") ?? "").hashValueStable) }
+    private func read() {
+        let kept: [Substring] = (UserDefaults.standard.string(forKey: "grove-seen") ?? "").split(separator: "|")
+        seen = kept.count == 2 && String(kept[0]) == key ? Int(kept[1]) ?? 0 : 0
+    }
+    private func note(_ own: GroveSpec) { if !quiet { UserDefaults.standard.set(key + "|" + String(own.juz), forKey: "grove-seen") } }
+
+    /* What moves: each grows out of the ground about its own foot. */
+    /// The back row first; or, where something has grown since he last looked, that alone and slowly.
+    private func grows(_ one: GroveSprite, _ own: GroveSpec) -> Animation? {
+        let fresh: Bool = seen > 0 && own.juz > seen
+        if let tree = one.tree {
+            if fresh { return tree >= seen && tree < own.juz ? .easeOut(duration: 1.2).delay(0.4) : nil }
+            return .spring(response: 0.55, dampingFraction: 0.74).delay(min(0.9, Double(tree) * 0.04) + 0.05)
+        }
+        return fresh ? nil : .easeOut(duration: 0.35).delay(0.1)
+    }
+    @ViewBuilder private func sprite(_ one: GroveSprite, _ own: GroveSpec) -> some View {
+        let small: CGFloat = one.tree == nil ? 0.86 : 0.02
+        // What was here when he last looked stands already; only what is new comes up.
+        let fresh: Bool = seen > 0 && own.juz > seen, new: Bool = (one.tree ?? -1) >= seen && (one.tree ?? 99) < own.juz, up: Bool = here || (fresh && !new)
+        Image(decorative: one.image, scale: own.scale).resizable().frame(width: one.rect.width, height: one.rect.height)
+            .scaleEffect(up ? 1 : small, anchor: one.foot).opacity(up || one.tree != nil ? 1 : 0).animation(grows(one, own), value: up)
+            .offset(x: one.rect.minX, y: one.rect.minY).allowsHitTesting(false)
+    }
+
+    /* What is touched, and what it says. */
+    private func label(_ one: GrovePlace, _ own: GroveSpec) -> String {
+        let juz: Int = 30 - one.id, what: String = one.id < own.juz ? speciesName(juz) : leftPercent(ar(Int((own.part * 100).rounded())) + "٪")
+        return "الجزء " + ar(juz) + " · " + what
+    }
+    /// The tree without its shadow; the nearer one is touched before the one behind it.
+    private func touched(_ one: GrovePlace, _ own: GroveSpec) -> some View {
+        let tall: CGFloat = own.tall(one), wide: CGFloat = max(40, tall * 0.8), high: CGFloat = max(40, tall)
+        let heard: String = label(one, own).replacingOccurrences(of: " · ", with: "، ") + (one.id < own.juz ? "" : "، تنمو الآن")
+        return Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(still ? nil : .spring(response: 0.35, dampingFraction: 0.8)) { chosen = chosen == one.id ? nil : one.id } } label: {
+            Color.clear.frame(width: wide, height: high).contentShape(Rectangle())
+        }.buttonStyle(Plain()).disabled(quiet).accessibilityLabel(heard).position(x: one.x, y: own.down + one.foot - high / 2)
+    }
     /// Its share over the one that grows; over any other, once touched, its juz and its kind.
-    @ViewBuilder private func tag(_ one: GrovePlace, _ wide: CGFloat) -> some View {
-        let on: Bool = chosen == one.id, percent: String = leftPercent(ar(Int((part * 100).rounded())) + "٪")
-        let kept: String = "الجزء " + ar(number(one)) + " · " + speciesName(number(one)), next: String = "الجزء " + juzOrdinal(juz + 1) + " · " + percent
-        let text: String = one.grown ? kept : on ? next : percent
-        if on || (!one.grown && part > 0) {
-            let half: CGFloat = max(23, (lineWidth(text, 13.5, .bold) + 24) / 2)
+    @ViewBuilder private func tag(_ one: GrovePlace, _ own: GroveSpec) -> some View {
+        let on: Bool = chosen == one.id, growing: Bool = one.id >= own.juz
+        if on || growing {
+            let text: String = on ? label(one, own) : leftPercent(ar(Int((own.part * 100).rounded())) + "٪")
+            let half: CGFloat = max(23, (lineWidth(text, 13.5, .bold) + 24) / 2), up: CGFloat = own.down + one.foot - own.tall(one) - (on ? 14 : 18)
             Text(text).font(.custom("IBMPlexSansArabic-Bold", fixedSize: 13.5)).foregroundStyle(Brand.navy).lineLimit(1).frame(width: half * 2, height: on ? 30 : 24)
-                .background(Color.white, in: Capsule()).shadow(color: Brand.navy.opacity(on ? 0.18 : 0), radius: 5, y: 2)
+                .background(Color.white, in: Capsule()).shadow(color: Brand.navy.opacity(0.22), radius: 5, y: 2)
                 .environment(\.layoutDirection, .rightToLeft).opacity(here ? 1 : 0).animation(still || quiet ? nil : .easeOut(duration: 0.3).delay(0.9), value: here)
-                .position(x: between(one.x, half + 6, max(half + 6, wide - half - 6)), y: max(24, one.foot - size(one) - (on ? 14 : 18)))
+                .position(x: between(one.x, half + 6, max(half + 6, own.wide - half - 6)), y: max(24, up))
                 .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity)).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
-    /// The next three juz: two leaves in a ring of dots.
-    private func seeds(_ wide: CGFloat) -> some View {
-        let count: Int = max(0, min(3, 29 - juz)), spots: [(CGFloat, CGFloat)] = [(0.58, 0.968), (0.75, 0.956), (0.91, 0.974)]
-        return ForEach(0..<count, id: \.self) { n in
-            SeedArt().frame(width: 40, height: 24).position(x: spots[n].0 * wide, y: spots[n].1 * height)
-        }.accessibilityHidden(true)
-    }
-    private func himself(_ wide: CGFloat) -> some View {
-        let k: CGFloat = min(1, height / 548), x: CGFloat = 0.17 * wide, foot: CGFloat = 0.9 * height, size: CGFloat = 74 * k
-        return ZStack(alignment: .topLeading) {
-            GreenRug(width: 110 * k).position(x: x, y: foot)
-            Art(girl ? "student-girl" : "student-boy").frame(width: size, height: size * 234 / 169.2).position(x: x, y: foot + 3 - size * 0.63)
-        }.allowsHitTesting(false).accessibilityHidden(true)
-    }
-    /// What he bought for it, each once: the roses along the front, the lantern and the bench beside him.
-    @ViewBuilder private func gifts(_ wide: CGFloat) -> some View {
-        let own = Set(garden.strings("decor"))
-        if !own.isEmpty {
-            Canvas { g, size in
-                func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)) }
-                if own.contains("lantern") {
-                    let x: CGFloat = wide * 0.045 + 6, y: CGFloat = height * 0.77
-                    g.fill(Path(roundedRect: CGRect(x: x - 1.5, y: y, width: 3, height: height * 0.12), cornerRadius: 1.5), with: .color(Brand.navy))
-                    g.fill(dot(x, y - 6, 17), with: .color(.white.opacity(0.36)))
-                    g.fill(Path(roundedRect: CGRect(x: x - 6, y: y - 15, width: 12, height: 17), cornerRadius: 4), with: .color(Brand.blue))
-                    g.fill(Path(roundedRect: CGRect(x: x - 3.5, y: y - 12, width: 7, height: 11), cornerRadius: 3), with: .color(.white))
-                }
-                if own.contains("bench") {
-                    let x: CGFloat = wide * 0.37, y: CGFloat = height * 0.925
-                    for (dy, tall) in [(-19.0, 5.0), (-11.0, 5.0)] as [(CGFloat, CGFloat)] { g.fill(Path(roundedRect: CGRect(x: x - 25, y: y + dy, width: 50, height: tall), cornerRadius: 2), with: .color(Color(hex: 0xCF9A72))) }
-                    for dx in [-19.0, 16.0] as [CGFloat] { g.fill(Path(CGRect(x: x + dx, y: y - 19, width: 3, height: 22)), with: .color(Color(hex: 0xC08A62))) }
-                }
-                if own.contains("flowers") {
-                    for n in 0..<9 {
-                        let x: CGFloat = wide * (CGFloat(n) + 0.5) / 9, y: CGFloat = height * 0.985 + 34 * hillFall(x / wide) - 9 - CGFloat(n % 2) * 6
-                        for k in 0..<5 { let a: Double = Double(k) * 2 * Double.pi / 5; g.fill(dot(x + CGFloat(cos(a)) * 3.4, y + CGFloat(sin(a)) * 3.4, 3), with: .color(.white)) }
-                        g.fill(dot(x, y, 2.4), with: .color(Brand.blue))
-                    }
-                }
-            }.frame(width: wide, height: height + 40).allowsHitTesting(false).accessibilityHidden(true)
-        }
+    /// The garden in words, as Android says it.
+    private var said: String {
+        let juz: Int = min(30, max(0, garden.i("juz") ?? 0)), part: Int = Int((min(1, max(0, garden.d("part") ?? 0)) * 100).rounded())
+        var out: [String] = []
+        if juz > 0 { out.append(manyOf(juz, Noun(one: "شجرةٌ واحدة", two: "شجرتان", few: "أشجار", joined: "أشجارٍ", many: "شجرةً", her: true)) + "، لكلّ جزءٍ شجرة") }
+        if juz < 30 && part > 0 { out.append((juz > 0 ? "و" : "") + "شجرةٌ تنمو، " + ar(part) + "٪ من جزئها") }
+        if juz < 30 { out.append("وما بعدها بذورٌ تنتظر") }
+        return out.isEmpty ? "بستاني" : out.joined(separator: "، ")
     }
 }
 private struct Plain: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label } }
-/// Three slow breaths of wind, a degree to each side, and then it stands.
-private struct Sway: GeometryEffect {
-    var phase: CGFloat
-    let lag: Double
-    var animatableData: CGFloat { get { phase } set { phase = newValue } }
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        if phase <= 0 || phase >= 1 { return ProjectionTransform(.identity) }
-        let calm: Double = min(1, Double(min(phase, 1 - phase)) * 8), angle: Double = sin(Double(phase) * 6 * Double.pi + lag) * calm * Double.pi / 180
-        let foot = CGPoint(x: size.width / 2, y: size.height * 0.964)
-        return ProjectionTransform(CGAffineTransform(translationX: foot.x, y: foot.y).rotated(by: CGFloat(angle)).translatedBy(x: -foot.x, y: -foot.y))
+/// For the moment before the ground itself is there: its own colours, and no white between.
+private struct FarLand: View {
+    let dark: Bool
+    private var stops: [Gradient.Stop] {
+        if dark { return [.init(color: Color(hex: 0x05183A), location: 0), .init(color: Color(hex: 0x0F3A73), location: 0.24), .init(color: Color(hex: 0x274269), location: 0.36), .init(color: Color(hex: 0x233C4C), location: 0.42), .init(color: Color(hex: 0x1B303D), location: 1)] }
+        return [.init(color: Color(hex: 0x02489D), location: 0), .init(color: Color(hex: 0x1F62AF), location: 0.2), .init(color: Color(hex: 0x88ABC1), location: 0.36), .init(color: Color(hex: 0x738D4B), location: 0.41), .init(color: Color(hex: 0x5B7A2A), location: 1)]
     }
-}
-/// Four hills over each other, in tints of the logo's green; by night the same under its navy.
-private struct Land: View {
-    @Environment(\.palette) private var p
-    let height: CGFloat; let ground: CGFloat
-    var body: some View {
-        let dark: Bool = p.dark
-        Canvas { g, size in
-            let starts: [CGFloat] = [0.34, 0.46, 0.60, 0.76], shade: [Double] = [0.66, 0.62, 0.57, 0.53]
-            let day: [UInt32] = [0xE4F1D4, 0xD5EABC, 0xC6E2A4, 0xB4D98A], night: [UInt32] = [0xADD480, 0x93C55B, 0x93C55B, 0x79B547]
-            let waves: [[CGFloat]] = [[0.03, -0.02, 0.02, -0.01], [-0.02, 0.03, -0.01, 0.015], [0.015, -0.02, 0.02, -0.012], [0, 0.03, -0.02, 0.02]]
-            for n in 0..<4 {
-                let base: CGFloat = ground + (starts[n] - 0.34) / 0.66 * (1 - ground), w: [CGFloat] = waves[n]
-                func y(_ at: Int) -> CGFloat { (base + w[at]) * height }
-                var hill = Path()
-                hill.move(to: CGPoint(x: 0, y: y(0)))
-                hill.addCurve(to: CGPoint(x: size.width, y: y(3)), control1: CGPoint(x: size.width * 0.3, y: y(1)), control2: CGPoint(x: size.width * 0.66, y: y(2)))
-                hill.addLine(to: CGPoint(x: size.width, y: size.height)); hill.addLine(to: CGPoint(x: 0, y: size.height)); hill.closeSubpath()
-                g.fill(hill, with: .color(Color(hex: dark ? night[n] : day[n])))
-                if dark { g.fill(hill, with: .color(Brand.blueDeep.opacity(shade[n]))) }
-            }
-        }.allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-private struct SeedArt: View {
-    var body: some View {
-        Canvas { g, size in
-            let c = CGPoint(x: size.width / 2, y: size.height * 0.62)
-            g.stroke(Path(ellipseIn: CGRect(x: c.x - 17, y: c.y - 6.5, width: 34, height: 13)), with: .color(.white), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.5, 5]))
-            for side in [-1.0, 1.0] as [CGFloat] {
-                var leaf = Path()
-                leaf.move(to: c)
-                leaf.addCurve(to: CGPoint(x: c.x + side * 12, y: c.y - 7), control1: CGPoint(x: c.x + side * 2, y: c.y - 7), control2: CGPoint(x: c.x + side * 8, y: c.y - 8))
-                leaf.addCurve(to: c, control1: CGPoint(x: c.x + side * 10, y: c.y - 1), control2: CGPoint(x: c.x + side * 5, y: c.y + 1))
-                leaf.closeSubpath()
-                g.fill(leaf, with: .color(Brand.greenStrong))
-            }
-        }
-    }
+    var body: some View { LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom).allowsHitTesting(false).accessibilityHidden(true) }
 }
 
 /* ——— The whole tab ——— */
@@ -246,11 +181,13 @@ struct GardenHome: View {
     private var garden: J { low.garden ?? J([:]) }
     /// The words alone: here the trees have a land of their own.
     private func plan(_ room: SkyRoom) -> LowPlan { var words = low; words.living = .nothing; return LowPlan.of(words, room, unit, root: root, offline: !session.online, seam: false) }
+    /// Two thirds of the screen; lower only where large words need the room.
+    private func crest(_ room: SkyRoom, _ words: CGFloat) -> CGFloat { min(room.height * 0.85, max(room.height * 0.66, words / 0.4)) }
     var body: some View {
         SkyPage(id: own, title: low.name, go: go, cut: LowCut(fall: 36, part: 0.9, back: back, whole: true), refresh: refresh) { room in
-            let high: CGFloat = room.height * 0.65, own: LowPlan = plan(room), ground: CGFloat = max(0.34, (own.s + 4) / high)
+            let own: LowPlan = plan(room), words: CGFloat = own.s - own.foot + 4, high: CGFloat = crest(room, words)
             ZStack(alignment: .top) {
-                GardenScene(garden: garden, height: high, ground: min(0.6, ground))
+                GardenScene(garden: garden, height: high, down: room.top * 0.75, words: words)
                 LowSky(low: low, plan: own, room: room, root: root, waiting: false, himself: false, offline: !session.online, account: account, choose: { _, _ in }, act: perform)
             }.frame(width: room.width, height: high, alignment: .top)
         } sheet: { room in
@@ -291,21 +228,18 @@ struct GardenHome: View {
             }
         }
     }
-    /// What he has that this scene does not show, for it has no sky and no gate: it is in the garden one walks in, and that is said.
-    private var onlyThere: String? {
-        let own = Set(garden.strings("decor")), her: Bool = garden.b("girl")
-        var names: [String] = []
-        if own.contains("sign") { names.append(her ? "لوحةٌ باسمكِ" : "لوحةٌ باسمك") }
-        if own.contains("moon") { names.append("هلالٌ في السماء") }
-        if own.contains("stars") { names.append("سماءٌ مرصّعة") }
-        if names.isEmpty { return nil }
-        let him: Bool = names.count == 1 && own.contains("moon"), see: String = her ? (him ? "ترينه" : "ترينها") : (him ? "تراه" : "تراها")
-        return names.joined(separator: "، و") + "، " + see + (her ? " في بستانكِ المجسّم" : " في بستانك المجسّم")
+    /// The crescent and the stars are seen by night alone: by day it is said where they are.
+    private var byNight: String? {
+        let own = Set(garden.strings("decor")), her: Bool = garden.b("girl"), moon: Bool = own.contains("moon"), stars: Bool = own.contains("stars")
+        if p.dark || (!moon && !stars) { return nil }
+        let names: String = [moon ? "هلالٌ في السماء" : "", stars ? "سماءٌ مرصّعة" : ""].filter { !$0.isEmpty }.joined(separator: "، و")
+        let see: String = moon && stars ? (her ? "ترينهما" : "تراهما") : moon ? (her ? "ترينه" : "تراه") : (her ? "ترينها" : "تراها")
+        return names + "، " + see + (her ? " في بستانكِ ليلًا" : " في بستانك ليلًا")
     }
     /// The rows that have no tile, and after them the garden one walks in.
     private var others: [J] {
         let way: [String: Any] = ["type": "walk"]
-        let walk: [String: Any] = ["id": "walk", "title": speak("تجوّل في البستان", "تجوّلي في البستان"), "sub": onlyThere ?? "يُدار ويُقرَّب، ولكلّ شجرةٍ جزؤها", "icon": "garden", "tone": "green", "action": way]
+        let walk: [String: Any] = ["id": "walk", "title": speak("تجوّل في البستان", "تجوّلي في البستان"), "sub": byNight ?? "يُدار ويُقرَّب، ولكلّ شجرةٍ جزؤها", "icon": "garden", "tone": "green", "action": way]
         var out: [J] = []
         for block in low.page {
             guard block.type == "rows" else { out.append(block); continue }

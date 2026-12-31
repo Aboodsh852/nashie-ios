@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 // «بستاني» in three dimensions, the same scene as Android's (garden-scene/scene.js, packed as garden.html): it is drawn on
-// the phone and needs no network; everything written or pressed around it is native. The flat garden stays behind it.
+// the phone and needs no network; everything written or pressed around it is native. The painted garden stays behind it.
 
 private let speciesNames = ["زيتون", "تين", "رمّان", "نخلة", "عنب"]
 /// Juz 30 is an olive, 29 a fig, and so on round the five, as on the site.
@@ -91,7 +91,7 @@ struct GardenWalk: View {
                 LinearGradient(colors: p.dark ? [Brand.navy, Brand.blueStrong] : [Brand.blue, Color(hex: 0x7DB4F0), Color(hex: 0xD3E6FB)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
                 if !bridge.failed { GardenPage(bridge: bridge).environment(\.layoutDirection, .leftToRight).ignoresSafeArea(edges: .bottom).accessibilityElement().accessibilityLabel("بستانٌ ثلاثيّ الأبعاد فيه \(ar(held)) من ٣٠ شجرة. اضغط شجرةً لتعرف جزءها.").accessibilityIdentifier(bridge.drawn ? "garden3d-drawn" : "garden3d") }
                 // Until the first frame is drawn, and on a phone that cannot draw it, the drawn garden.
-                if !bridge.drawn || bridge.failed { GardenScene(garden: garden, height: geo.size.height, quiet: true).transition(.opacity) }
+                if !bridge.drawn || bridge.failed { GardenScene(garden: garden, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom, quiet: true).ignoresSafeArea().transition(.opacity) }
             }
             .overlay(alignment: .topLeading) { BackFace(on: true) { dismiss() }.background(Brand.blueStrong.opacity(0.55), in: Circle()).padding(.leading, 18).padding(.top, 5) }
             .overlay(alignment: .bottom) { if bridge.picked > 0 { card.padding(.horizontal, 14).padding(.bottom, 18).frame(maxWidth: 560).transition(.move(edge: .bottom).combined(with: .opacity)) } }

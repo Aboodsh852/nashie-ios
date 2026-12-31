@@ -22,6 +22,11 @@ targets:
       - path: Sources
       - path: Shared
       - path: Resources
+        excludes: [garden]
+      # The pictures of the garden, found by the names in its own list.
+      - path: Resources/garden
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: NashieWidgets
         embed: true

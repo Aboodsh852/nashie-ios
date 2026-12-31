@@ -32,6 +32,12 @@ final class ShotsTests: XCTestCase {
         XCTAssertGreaterThan(greenShare(), 0.08, "the 3D garden says it is drawn, and the sky is empty")
     }
 
+    /// The trees grow one after another, and then the whole garden is one picture: it is that which is pictured.
+    private func painted(_ app: XCUIApplication, _ name: String) {
+        XCTAssertTrue(app.descendants(matching: .any)["garden-drawn"].waitForExistence(timeout: 45), "\(name): the garden was not painted")
+        Thread.sleep(forTimeInterval: 0.6)
+    }
+
     private func walk(_ role: String, limit: Int = 60) throws {
         let folder = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "screens", withExtension: nil), "the saved answers are not in the test bundle")
         let app = XCUIApplication()
@@ -43,8 +49,7 @@ final class ShotsTests: XCTestCase {
         XCTAssertGreaterThan(count, 0, "\(role): no saved screens")
         for number in 1...max(1, min(count, limit)) {
             Thread.sleep(forTimeInterval: number == 1 ? 1.8 : 1.1)
-            // The trees grow one after another before they are pictured.
-            if app.descendants(matching: .any)["garden"].exists { Thread.sleep(forTimeInterval: 1.4) }
+            if app.descendants(matching: .any)["garden"].exists { painted(app, "\(role) \(number)") }
             let listen = app.buttons.matching(NSPredicate(format: "label IN {'استمع', 'استمعي'}")).firstMatch, dock = app.buttons["tab-mushaf"]
             if listen.exists && dock.exists { XCTAssertLessThan(listen.frame.maxY, dock.frame.minY + 1, "\(role) \(number): the mushaf's tools are behind the dock") }
             XCTAssertFalse(app.buttons["حاول مرّة أخرى"].exists || app.buttons["حاول مرّةً أخرى"].exists, "\(role) \(number): a failure screen")
@@ -109,7 +114,8 @@ final class ShotsTests: XCTestCase {
         XCTAssertGreaterThan(count, 0, "\(role): no inner states")
         for number in 1...max(1, count) {
             let name = next.value as? String ?? "\(number)"
-            Thread.sleep(forTimeInterval: name.hasPrefix("garden") ? 2.4 : number == 1 ? 2 : 1.2)
+            Thread.sleep(forTimeInterval: number == 1 ? 2 : 1.2)
+            if name.hasPrefix("garden") && !name.contains("fail") { painted(app, "\(role) \(name)") }
             if name.contains("offline") { XCTAssertTrue(app.descendants(matching: .any)["offline"].exists, "\(role) \(name): nothing says the network is gone") }
             XCTAssertEqual(app.buttons["حاول مرّةً أخرى"].exists, name.contains("fail"), "\(role) \(name): the way to ask again")
             keep("\(role)-inner-\(name)")
@@ -141,7 +147,19 @@ final class ShotsTests: XCTestCase {
         let wanted = table(try String(contentsOf: file, encoding: .utf8))
         let app = XCUIApplication()
         app.launchEnvironment = ["NASHIE_SCREENS": folder.path, "NASHIE_ROLE": "student", "NASHIE_TABLE": "1"]
+        // The gardens as the artist's own tool lays them, in the same file as Android's.
+        let laid: [String] = try String(contentsOf: XCTUnwrap(bundle.url(forResource: "garden", withExtension: "txt"), "the gardens' table is not in the test bundle"), encoding: .utf8).split(separator: "\n").map(String.init)
+        app.launchEnvironment["NASHIE_GARDENS"] = laid.filter { $0.hasPrefix("#") }.joined(separator: ";")
         app.launch()
+        let gardens = app.staticTexts["table-garden"]
+        XCTAssertTrue(gardens.waitForExistence(timeout: 20), "no table of gardens")
+        let painted: [String] = gardens.label.split(separator: "\n").map(String.init)
+        XCTAssertEqual(painted.count, laid.count, "a picture is missing from one of the two gardens")
+        for (own, other) in zip(painted, laid) where !other.hasPrefix("#") {
+            let a: [String] = own.split(separator: " ").map(String.init), b: [String] = other.split(separator: " ").map(String.init)
+            XCTAssertEqual(a.first, b.first, "another picture in its place: \(own) / \(other)")
+            for at in 1..<max(1, min(a.count, b.count)) { XCTAssertEqual(Double(a[at]) ?? -1, Double(b[at]) ?? -2, accuracy: at < 3 ? 0.02 : 0.0002, "\(own) / \(other)") }
+        }
         var said: [String: String] = [:]
         for role in ["student", "student-girl", "parent", "teacher", "supervisor", "admin"] {
             let words = app.staticTexts["table-" + role]
@@ -379,6 +397,8 @@ final class ShotsTests: XCTestCase {
         XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 10), "a page opened over another has no way back"); Thread.sleep(forTimeInterval: 1); keep("use-17-medals")
         reachable(app, "back").tap()
         Thread.sleep(forTimeInterval: 1.2); keep("use-17-garden-again")
+        // Seen once, it is there at once: nothing is painted again.
+        XCTAssertTrue(app.descendants(matching: .any)["garden-drawn"].waitForExistence(timeout: 3), "the garden was painted anew")
         XCTAssertFalse(app.buttons["back"].exists, "the way back did not leave the page")
         let walk = app.buttons["row-walk"].firstMatch
         let there = walk.waitForExistence(timeout: 10)

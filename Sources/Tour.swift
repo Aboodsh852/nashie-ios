@@ -244,7 +244,7 @@ private struct TourInnerStand: View {
         let size: DynamicTypeSize = how == "big" ? .xxxLarge : how == "huge" ? .accessibility3 : letters
         Group {
             if how == "small" { page.frame(width: 360, height: 640).border(Color.gray.opacity(0.4)) }
-            else if how == "wide" { GeometryReader { geo in page.frame(width: 900, height: 1200).scaleEffect(geo.size.width / 900, anchor: .topLeading) }.environment(\.layoutDirection, .leftToRight) }
+            else if how == "wide" { GeometryReader { geo in page.frame(width: 1024, height: 1366).scaleEffect(geo.size.width / 1024, anchor: .topLeading) }.environment(\.layoutDirection, .leftToRight) }
             else { page }
         }.dynamicTypeSize(size)
         .onAppear { UserDefaults.standard.removeObject(forKey: "grove-seen") }
@@ -256,7 +256,18 @@ private struct TourInnerStand: View {
 /// What the sky of every saved screen says, role by role: the test reads it, prints it, and compares it with Tests/low.txt.
 struct TourTable: View {
     static let roles: [String] = ["student", "student-girl", "parent", "teacher", "supervisor", "admin"]
-    var body: some View { VStack { ForEach(Self.roles, id: \.self) { role in Text(role).accessibilityLabel(Tour.lines(role)).accessibilityIdentifier("table-" + role) } } }
+    var body: some View { VStack { ForEach(Self.roles, id: \.self) { role in Text(role).accessibilityLabel(Tour.lines(role)).accessibilityIdentifier("table-" + role) }; Text("garden").accessibilityLabel(garden).accessibilityIdentifier("table-garden") } }
+    /// The gardens the test asks for by their own headings: «# 30 0.0 - day 390 540».
+    private var garden: String {
+        let asked: [String] = (ProcessInfo.processInfo.environment["NASHIE_GARDENS"] ?? "").components(separatedBy: ";")
+        return asked.map { head -> String in
+            let words: [String] = head.split(separator: " ").map(String.init)
+            guard words.count == 7, let juz = Int(words[1]), let part = Double(words[2]), let wide = Double(words[5]), let high = Double(words[6]) else { return "" }
+            let decor: [String] = words[3] == "-" ? [] : words[3].split(separator: ",").map(String.init)
+            let spec = GroveSpec(juz: juz, part: part, decor: decor, dark: words[4] == "night", name: "", wide: CGFloat(wide), crest: CGFloat(high) - 10, down: 0, words: 0, scale: 1)
+            return ([head] + GrovePainter.told(spec)).joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
 }
 extension Tour {
     fileprivate static func lines(_ role: String) -> String {
