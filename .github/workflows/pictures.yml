@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Project, fonts of the mushaf pages, phone
+        env: { WORDS: "${{ github.event.head_commit.message }}" }
         run: |
           sudo xcode-select -s /Applications/Xcode_16.4.app
           brew install xcodegen >/dev/null
@@ -27,6 +28,8 @@ jobs:
           xcodegen generate
           id=$(xcrun simctl list devices available | grep -E "iPhone 16 \(" | head -1 | grep -oE "[0-9A-F-]{36}")
           echo "PHONE=$id" >> "$GITHUB_ENV"
+          # «[only testName]» in the message runs that one test, in light alone: ten minutes in place of fifty when one thing is looked for.
+          one=$(sed -nE 's/.*\[only ([A-Za-z0-9]+)\].*/\1/p' <<< "$WORDS" | head -1); [ -z "$one" ] || echo "ONLY=-only-testing:NashieUITests/ShotsTests/$one" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
       - name: Build
         id: build
@@ -38,16 +41,16 @@ jobs:
         run: |
           xcrun simctl ui "$PHONE" appearance light
           xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
-            -derivedDataPath build -resultBundlePath light.xcresult > out/test-light.txt 2>&1
+            -derivedDataPath build $ONLY -resultBundlePath light.xcresult > out/test-light.txt 2>&1
       - name: Every screen, dark
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.ONLY == '' }}
         run: |
           xcrun simctl ui "$PHONE" appearance dark
           xcodebuild test-without-building -project Nashie.xcodeproj -scheme Nashie -destination "platform=iOS Simulator,id=$PHONE" \
             -derivedDataPath build -resultBundlePath dark.xcresult > out/test-dark.txt 2>&1
       # Only whether it compiles is asked here: nothing of it is run or sent, so the machine does not spend its time on making it fast.
       - name: Release build compiles
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.ONLY == '' }}
         run: |
           xcodebuild build -project Nashie.xcodeproj -scheme Nashie -configuration Release -destination "generic/platform=iOS" \
             -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \

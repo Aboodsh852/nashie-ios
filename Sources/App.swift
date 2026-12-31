@@ -64,7 +64,7 @@ func stepUp(_ size: DynamicTypeSize) -> DynamicTypeSize {
 extension Root {
     @ViewBuilder fileprivate var inside: some View {
         #if DEBUG
-        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .topLeading) { StudioKnobs() } } else if Tour.table { TourTable() } else if Tour.on { TourView() } else if Tour.door { SignIn() } else { opened }
+        if Tour.use { Group { if session.signedIn { Shell() } else { SignIn() } }.overlay(alignment: .trailing) { StudioKnobs() } /* at the far edge, halfway down: at the top it lay over the way back and took its touch */ } else if Tour.table { TourTable() } else if Tour.on { TourView() } else if Tour.door { SignIn() } else { opened }
         #else
         opened
         #endif
